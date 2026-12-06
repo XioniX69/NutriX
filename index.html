@@ -221,17 +221,17 @@
                         <div class="nx-ring-number" id="home-kcal-rem">0</div>
                         <div class="nx-ring-sub">ккал осталось</div>
                         <div class="nx-ring-brand" aria-label="NutriX">
-                            <svg class="nx-ring-logo-svg" width="22" height="22" viewBox="0 0 100 100" fill="none" aria-hidden="true">
+                            <svg class="nx-ring-logo-svg" width="28" height="20" viewBox="0 0 120 88" fill="none" aria-hidden="true">
                                 <defs>
                                     <mask id="nx-ring-cut">
                                         <rect x="-100" y="-100" width="400" height="400" fill="white" />
-                                        <line x1="50.06" y1="71.69" x2="79.81" y2="28.31" stroke="black" stroke-width="16.61" stroke-linecap="round" />
+                                        <line x1="60.09" y1="76.83" x2="105.12" y2="11.17" stroke="black" stroke-width="25.14" stroke-linecap="round" />
                                     </mask>
                                 </defs>
-                                <path d="M 45.97 35.87 Q 45.97 27.56 50.43 28.43 L 79.69 71.44" fill="none" stroke="var(--nx-mint)" stroke-width="11.2" stroke-linecap="round" stroke-linejoin="round" mask="url(#nx-ring-cut)" />
-                                <path d="M 18.45 71.44 L 18.45 28.43 L 46.72 71.44 L 45.97 35.87" fill="none" stroke="var(--nx-mint)" stroke-width="11.2" stroke-linecap="round" stroke-linejoin="round" />
-                                <line x1="50.06" y1="71.69" x2="79.81" y2="28.31" stroke="var(--nx-text)" stroke-width="11" stroke-linecap="round" />
-                                <circle cx="82.31" cy="49.91" r="4.9" fill="var(--nx-mint-2)" />
+                                <path d="M 53.9 22.61 Q 53.9 10.04 60.66 11.36 L 104.93 76.46" fill="none" stroke="var(--nx-mint)" stroke-width="16.51" stroke-linecap="round" stroke-linejoin="round" mask="url(#nx-ring-cut)" />
+                                <path d="M 12.25 76.46 L 12.25 11.36 L 55.03 76.46 L 53.9 22.61" fill="none" stroke="var(--nx-mint)" stroke-width="16.51" stroke-linecap="round" stroke-linejoin="round" />
+                                <line x1="60.09" y1="76.83" x2="105.12" y2="11.17" stroke="var(--nx-text)" stroke-width="16.32" stroke-linecap="round" />
+                                <circle cx="108.91" cy="43.87" r="7.04" fill="var(--nx-text)" />
                             </svg>
                         </div>
                     </div>
@@ -318,39 +318,48 @@
             </div>
             <div id="home-meals-preview" data-nx-stagger></div>
 
-            <div class="nx-two-col" data-nx-stagger>
-                <div class="nx-mini-widget" onclick="openWaterModal()">
+            <div class="nx-two-col nx-bento-pair" data-nx-stagger>
+                <div class="nx-mini-widget nx-bento-tile nx-bento-tile--water" onclick="openWaterModal()">
                     <div id="home-water-bg" class="nx-water-bg" style="--water-pct: 0%;"></div>
+                    <svg class="nx-bento-wave-deco" viewBox="0 0 180 54" preserveAspectRatio="none" aria-hidden="true">
+                        <path d="M0 32 C 35 12, 70 46, 115 24 C 145 10, 165 20, 180 14 L 180 54 L 0 54 Z" fill="currentColor" />
+                    </svg>
                     <div class="nx-mini-content">
-                        <div>
-                            <div class="nx-mini-top">
-                                <svg class="nx-icon nx-icon--active" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="icon-duotone" d="M12 3.25 6.25 10.6a7.25 7.25 0 1 0 11.5 0L12 3.25Z"/> <path d="M12 3.25 6.25 10.6a7.25 7.25 0 1 0 11.5 0L12 3.25Z"/></svg>
-                                <span>Вода</span>
-                            </div>
-                            <div class="nx-mini-big">
-                                <strong id="home-water-cur">0.0</strong>
-                                <span id="home-water-goal">/ 2.5 л</span>
-                            </div>
+                        <div class="nx-bento-top">
+                            <span class="nx-bento-chip">вода</span>
+                            <button type="button" class="nx-bento-circle nx-bento-circle--accent" aria-label="Добавить 250 мл воды" onclick="event.stopPropagation(); quickAddWater250();">
+                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+                            </button>
                         </div>
-                        <div class="nx-mini-footer-row">
-                            <span class="nx-mini-action">Подробнее</span>
-                            <button type="button" class="nx-water-quick-btn" onclick="event.stopPropagation(); quickAddWater250();">+250</button>
+                        <div class="nx-bento-metric">
+                            <strong id="home-water-cur" class="nx-bento-num tabular">0.0</strong>
+                            <span id="home-water-goal" class="nx-bento-unit">/ 2.5 л</span>
+                        </div>
+                        <div class="nx-bento-foot">
+                            <span class="nx-bento-sub">гидратация</span>
+                            <span class="nx-bento-pill-mini">+250 мл</span>
                         </div>
                     </div>
                 </div>
 
-                <div class="nx-mini-widget" onclick="openSingleStepEditor('activityLevel')">
+                <div class="nx-mini-widget nx-bento-tile nx-bento-tile--act" onclick="openSingleStepEditor('activityLevel')">
+                    <div class="nx-bento-eq" aria-hidden="true">
+                        <span style="height:32%"></span><span style="height:58%"></span><span style="height:42%"></span><span style="height:82%"></span><span style="height:64%"></span><span style="height:95%"></span><span style="height:52%"></span><span style="height:74%"></span>
+                    </div>
                     <div class="nx-mini-content">
-                        <div>
-                            <div class="nx-mini-top">
-                                <svg class="nx-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h3.75l2.5-6.5 4.5 13 2.75-6.5H21"/></svg>
-                                <span>Активность</span>
-                            </div>
-                            <div class="nx-mini-big">
-                                <strong id="home-act-score">5</strong><span> / 10</span>
-                            </div>
+                        <div class="nx-bento-top">
+                            <span class="nx-bento-chip">тонус</span>
+                            <span class="nx-bento-arrow" aria-hidden="true">
+                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M9 7h8v8"/></svg>
+                            </span>
                         </div>
-                        <div class="nx-mini-action" id="home-act-pal">PAL ×1.50 · Базовый</div>
+                        <div class="nx-bento-metric">
+                            <strong id="home-act-score" class="nx-bento-num tabular">5</strong>
+                            <span class="nx-bento-unit">/ 10</span>
+                        </div>
+                        <div class="nx-bento-foot">
+                            <span class="nx-bento-sub" id="home-act-pal">PAL ×1.50 · Базовый</span>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -393,21 +402,22 @@
                 </div>
                 <div class="nx-week-ovals" id="week-strip-container"></div>
 
-                <div class="nx-day-energy-compact">
-                    <div class="day-energy-top">
-                        <div class="nx-row">
-                            <span class="day-energy-val" id="nut-kcal-eaten">0</span>
-                            <span class="day-energy-goal" id="nut-kcal-goal">/ 0 ккал</span>
-                        </div>
-                        <span class="day-energy-left" id="nut-kcal-left">0 осталось</span>
+                <div class="nx-day-energy-compact nx-bento-plate">
+                    <div class="nx-bento-top nx-mb-8">
+                        <span class="nx-bento-chip">баланс дня</span>
+                        <span class="nx-bento-pill-tag" id="nut-kcal-left">0 осталось</span>
                     </div>
-                    <div class="nx-bar-track nx-bar-track--md">
+                    <div class="nx-bento-metric nx-mb-10">
+                        <span class="nx-bento-num tabular" id="nut-kcal-eaten">0</span>
+                        <span class="nx-bento-unit" id="nut-kcal-goal">/ 0 ккал</span>
+                    </div>
+                    <div class="nx-bar-track nx-bar-track--md nx-mb-10">
                         <div id="nut-kcal-bar" class="nx-bar-fill protein" style="width: 0%;"></div>
                     </div>
-                    <div class="day-macros-inline">
-                        <span>Б: <strong id="nut-p-val">0 / 0 г</strong></span>
-                        <span>Ж: <strong id="nut-f-val">0 / 0 г</strong></span>
-                        <span>У: <strong id="nut-c-val">0 / 0 г</strong></span>
+                    <div class="day-macros-inline nx-bento-macros">
+                        <span class="nx-bm-pill"><i class="nx-bm-dot p"></i>Б <strong id="nut-p-val">0 / 0 г</strong></span>
+                        <span class="nx-bm-pill"><i class="nx-bm-dot f"></i>Ж <strong id="nut-f-val">0 / 0 г</strong></span>
+                        <span class="nx-bm-pill"><i class="nx-bm-dot c"></i>У <strong id="nut-c-val">0 / 0 г</strong></span>
                     </div>
                 </div>
 
@@ -494,12 +504,15 @@
                     </span>
                     <span class="store-launch-cta-sub">Крупный экран · не гаснет</span>
                 </button>
-                <button type="button" class="store-launch-cta store-launch-cta--delivery" onclick="openDeliveryExportModal()">
-                    <span class="nx-row">
+                <button type="button" class="nx-delivery-card" onclick="openDeliveryExportModal()">
+                    <span class="nx-delivery-icon">
                         <svg class="nx-icon nx-icon--active" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.8 6.5h11v9.5h-11z"/><path d="M13.8 9.5h4.2l2.6 3v3.5h-6.8V9.5Z"/><circle cx="7" cy="17.5" r="2"/><circle cx="17.2" cy="17.5" r="2"/></svg>
-                        <span>Заказать доставку</span>
                     </span>
-                    <span class="store-launch-cta-sub">Купер, ВкусВилл, Лавка, 5ka · PDF</span>
+                    <span class="nx-delivery-body">
+                        <span class="nx-delivery-title">Заказать доставку</span>
+                        <span class="nx-delivery-sub">Купер · ВкусВилл · Лавка · 5ka · PDF</span>
+                    </span>
+                    <svg class="nx-icon nx-text-muted" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg>
                 </button>
 
                 <div id="grocery-pantry-bar" class="pantry-summary-bar hidden" onclick="openPantryModal()">
@@ -576,16 +589,23 @@
                 <div class="nx-bar-chart" id="prog-bar-chart"></div>
             </div>
 
-            <div class="nx-card tap prog-weight-card" onclick="openCheckInModal()" data-nx-stagger>
-                <div>
-                    <div class="bio-label">Динамика веса</div>
-                    <div class="nx-row">
-                        <span class="prog-big-num" id="prog-weight-val">70.0</span>
-                        <span class="nx-text-muted">кг</span>
-                    </div>
-                    <div class="prog-weight-delta" id="prog-weight-delta">Внести замер</div>
+            <div class="nx-card tap prog-weight-card nx-bento-plate nx-bento-weight" onclick="openCheckInModal()" data-nx-stagger>
+                <div class="nx-bento-top nx-mb-8">
+                    <span class="nx-bento-chip">динамика веса</span>
+                    <span class="nx-bento-circle nx-bento-circle--accent" aria-hidden="true">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+                    </span>
                 </div>
-                <svg id="prog-weight-svg" width="144" height="60" viewBox="0 0 144 60"></svg>
+                <div class="nx-bento-weight-row">
+                    <div>
+                        <div class="nx-bento-metric">
+                            <span class="nx-bento-num tabular" id="prog-weight-val">70.0</span>
+                            <span class="nx-bento-unit">кг</span>
+                        </div>
+                        <div class="prog-weight-delta" id="prog-weight-delta">Внести замер</div>
+                    </div>
+                    <svg id="prog-weight-svg" width="144" height="60" viewBox="0 0 144 60"></svg>
+                </div>
             </div>
 
             <div class="section-header" data-nx-stagger>
@@ -712,11 +732,50 @@
                 <button id="cloud-retry-btn" class="cloud-retry-btn hidden" onclick="forceCloudSyncNow()">Повторить</button>
             </div>
 
-            <button class="nx-btn-ghost nx-mt-0 nx-mb-8" onclick="openWelcomeReplay()">О NutriX</button>
-            <button class="nx-btn-ghost nx-mt-0 nx-mb-8" onclick="replayNikoTourFromProfile()">Повторить тур с Нико</button>
-            <button class="nx-btn-ghost nx-mt-0 nx-mb-8" onclick="openExclusionsModal()">Исключить нежелательные продукты</button>
-            <button class="nx-btn-ghost nx-mt-0 nx-mb-8" onclick="openPushPrefsModal()">Напоминания Нико</button>
-            <button class="nx-btn-ghost nx-mt-0 nx-mb-10" onclick="openQuickQuiz()">Быстрая настройка с Нико</button>
+            <div class="nx-bento-prof-grid" data-nx-stagger>
+                <button type="button" class="nx-bento-tile nx-bento-prof-tile" onclick="openExclusionsModal()">
+                    <div class="nx-bento-top">
+                        <span class="nx-bento-chip">фильтр</span>
+                        <span class="nx-bento-arrow" aria-hidden="true">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M9 7h8v8"/></svg>
+                        </span>
+                    </div>
+                    <div class="nx-bento-prof-title">Исключения</div>
+                    <div class="nx-bento-prof-sub">Убрать нелюбимые продукты из меню</div>
+                </button>
+                <button type="button" class="nx-bento-tile nx-bento-prof-tile nx-bento-prof-tile--eq" onclick="openPushPrefsModal()">
+                    <div class="nx-bento-eq" aria-hidden="true">
+                        <span style="height:28%"></span><span style="height:68%"></span><span style="height:44%"></span><span style="height:88%"></span><span style="height:56%"></span><span style="height:76%"></span>
+                    </div>
+                    <div class="nx-bento-top">
+                        <span class="nx-bento-chip">сигналы</span>
+                        <span class="nx-bento-arrow" aria-hidden="true">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M9 7h8v8"/></svg>
+                        </span>
+                    </div>
+                    <div class="nx-bento-prof-title">Напоминания</div>
+                    <div class="nx-bento-prof-sub">Ритм воды и приёмов с Нико</div>
+                </button>
+            </div>
+
+            <div class="nx-bento-pills-stack" data-nx-stagger>
+                <button type="button" class="nx-bento-pill-row" onclick="openQuickQuiz()">
+                    <span>Быстрая настройка с Нико</span>
+                    <span class="nx-bento-pill-btn">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+                    </span>
+                </button>
+                <button type="button" class="nx-bento-pill-row" onclick="replayNikoTourFromProfile()">
+                    <span>Повторить тур с Нико</span>
+                    <span class="nx-bento-circle nx-bento-circle--accent">
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
+                    </span>
+                </button>
+                <button type="button" class="nx-bento-pill-row" onclick="openWelcomeReplay()">
+                    <span>О приложении NutriX</span>
+                    <span class="nx-bento-pill-badge">v16</span>
+                </button>
+            </div>
 
             <button id="owner-admin-btn" class="nx-btn-ghost nx-btn-ghost--accent nx-mb-8 hidden" onclick="openAdminModal()">
                 <svg class="nx-icon nx-icon--active" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="icon-duotone" d="M12 3.25 5 6.25v5.5c0 4.4 3 7.8 7 9 4-1.2 7-4.6 7-9v-5.5l-7-3Z"/> <path d="M12 3.25 5 6.25v5.5c0 4.4 3 7.8 7 9 4-1.2 7-4.6 7-9v-5.5l-7-3Z"/><path d="m9.25 12 2 2 3.75-3.75"/></svg>

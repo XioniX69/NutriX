@@ -609,6 +609,33 @@ async function getWeeklyPhotoCount(db, tgId) {
     return Number(row?.c || 0);
 }
 
+
+async function sendSupportBotMessage(env, chatId, text, replyMarkup = null) {
+    const token = env.SUPPORT_BOT_TOKEN || env.TELEGRAM_BOT_TOKEN || env.BOT_TOKEN;
+    if (!token || !chatId) return null;
+    try {
+        const payload = { chat_id: chatId, text };
+        if (replyMarkup) payload.reply_markup = replyMarkup;
+        const r = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+        });
+        const j = await r.json().catch(() => null);
+        return j?.result || null;
+    } catch (e) {
+        return null;
+    }
+}
+
+function getPrimaryAdminTgId(env) {
+    const admins = String(env?.ADMIN_TG_IDS || "1696224717")
+        .split(",")
+        .map(s => Number(s.trim()))
+        .filter(Boolean);
+    return admins[0] || 1696224717;
+}
+
 function isAdminTgUser(tgId, env) {
     const id = Number(tgId);
     if (!id) return false;
@@ -1404,6 +1431,193 @@ export default {
             return jsonRes({ item: item || null });
         }
 
+        // 3.7 Тикет-система бота «NutriX Поддержка» (/support/ticket и /support/webhook)
+        if (path === "/support/ticket" && request.method === "POST") {
+            if (!env.DB) return jsonRes({ error: "DB not configured" }, 503);
+            const tgUser = await verifyTelegramInitData(request.headers.get("X-Telegram-Init-Data"), (env.TELEGRAM_BOT_TOKEN || env.BOT_TOKEN));
+            if (!tgUser) return jsonRes({ error: "Unauthorized" }, 401);
+            const rl = checkRateLimit(`sup:${tgUser.id}`, 5, 10 * 60 * 1000);
+            if (!rl.allowed) return jsonRes({ error: "Слишком много заявок. Подожди немного." }, 429);
+
+            const body = await request.json().catch(() => ({}));
+            const topic = String(body.topic || "Общий вопрос").trim().slice(0, 60) || "Общий вопрос";
+            const text = String(body.message || "").trim().slice(0, 1500);
+            if (text.length < 5) return jsonRes({ error: "Опиши вопрос подробнее (минимум 5 символов)." }, 400);
+
+            const now = Date.now();
+            const code = `NX-${String(Math.floor(1000 + Math.random() * 9000))}`;
+            const ins = await env.DB.prepare(
+                `INSERT INTO support_tickets (code, user_tg_id, user_name, user_username, topic, status, admin_msg_id, created_at, updated_at)
+                 VALUES (?, ?, ?, ?, ?, 'open', 0, ?, ?)`
+            ).bind(code, tgUser.id, tgUser.first_name || "Пользователь", tgUser.username || "", topic, now, now).run();
+            const ticketId = Number(ins?.meta?.last_row_id || 0);
+
+            if (ticketId) {
+                await env.DB.prepare(
+                    `INSERT INTO support_ticket_messages (ticket_id, sender_role, text, created_at) VALUES (?, 'user', ?, ?)`
+                ).bind(ticketId, text, now).run().catch(() => {});
+            }
+
+            const adminId = getPrimaryAdminTgId(env);
+            const uTag = tgUser.username ? `@${tgUser.username}` : `ID ${tgUser.id}`;
+            const adminText = `Новая заявка #${code} (из приложения)
+От: ${tgUser.first_name || "Пользователь"} (${uTag})
+Тема: ${topic}
+
+${text}
+
+Чтобы ответить пользователю — просто сделай Reply на это сообщение.`;
+            const sent = await sendSupportBotMessage(env, adminId, adminText, {
+                inline_keyboard: [[{ text: `Закрыть #${code}`, callback_data: `close_ticket:${code}` }]]
+            });
+            if (sent?.message_id) {
+                await env.DB.prepare(`UPDATE support_tickets SET admin_msg_id = ? WHERE code = ?`)
+                    .bind(Number(sent.message_id), code).run().catch(() => {});
+            }
+
+            return jsonRes({
+                ok: true,
+                code,
+                supportBotUsername: env.SUPPORT_BOT_USERNAME || ""
+            });
+        }
+
+        if (path === "/support/webhook" && request.method === "POST") {
+            const expectedSecret = env.SUPPORT_WEBHOOK_SECRET || env.TELEGRAM_WEBHOOK_SECRET;
+            const providedSecret = request.headers.get("X-Telegram-Bot-Api-Secret-Token") || "";
+            if (!expectedSecret || providedSecret !== expectedSecret) {
+                return jsonRes({ error: "Forbidden" }, 403);
+            }
+            if (!env.DB) return jsonRes({ ok: true });
+            const update = await request.json().catch(() => ({}));
+            const now = Date.now();
+            const adminId = getPrimaryAdminTgId(env);
+
+            // 1) Callback-кнопка «Закрыть тикет»
+            if (update.callback_query) {
+                const cq = update.callback_query;
+                const fromId = Number(cq.from?.id || 0);
+                const data = String(cq.data || "");
+                if (data.startsWith("close_ticket:") && isAdminTgUser(fromId, env)) {
+                    const code = data.slice("close_ticket:".length).trim();
+                    const tk = await env.DB.prepare(`SELECT * FROM support_tickets WHERE code = ?`).bind(code).first().catch(() => null);
+                    if (tk && tk.status === "open") {
+                        await env.DB.prepare(`UPDATE support_tickets SET status = 'closed', updated_at = ? WHERE code = ?`).bind(now, code).run();
+                        await sendSupportBotMessage(env, tk.user_tg_id, `Заявка #${code} закрыта. Если появятся новые вопросы — просто напиши сюда снова.`);
+                        await sendSupportBotMessage(env, adminId, `Заявка #${code} закрыта.`);
+                    }
+                }
+                return jsonRes({ ok: true });
+            }
+
+            const msg = update.message;
+            if (!msg || !msg.from) return jsonRes({ ok: true });
+            const fromId = Number(msg.from.id);
+            const text = String(msg.text || msg.caption || "").trim();
+            if (!text) return jsonRes({ ok: true });
+
+            // 2) Сообщения от менеджера (админа)
+            if (isAdminTgUser(fromId, env)) {
+                if (text === "/tickets") {
+                    const rows = await env.DB.prepare(`SELECT code, user_name, topic FROM support_tickets WHERE status = 'open' ORDER BY updated_at DESC LIMIT 15`).all().catch(() => ({ results: [] }));
+                    const list = (rows?.results || []).map(r => `• #${r.code} — ${r.user_name} (${r.topic})`).join("\n");
+                    await sendSupportBotMessage(env, adminId, list ? `Открытые заявки:
+${list}` : "Открытых заявок сейчас нет.");
+                    return jsonRes({ ok: true });
+                }
+
+                const closeMatch = text.match(/^\/close\s+#?(NX-\d+)/i);
+                if (closeMatch) {
+                    const code = closeMatch[1].toUpperCase();
+                    const tk = await env.DB.prepare(`SELECT * FROM support_tickets WHERE code = ?`).bind(code).first().catch(() => null);
+                    if (tk) {
+                        await env.DB.prepare(`UPDATE support_tickets SET status = 'closed', updated_at = ? WHERE code = ?`).bind(now, code).run();
+                        await sendSupportBotMessage(env, tk.user_tg_id, `Заявка #${code} закрыта. Спасибо за обращение в NutriX!`);
+                        await sendSupportBotMessage(env, adminId, `Заявка #${code} закрыта.`);
+                    }
+                    return jsonRes({ ok: true });
+                }
+
+                // Reply на карточку тикета или команда /reply NX-1234 Текст
+                let targetTicket = null;
+                let replyText = text;
+                const replyCmd = text.match(/^\/reply\s+#?(NX-\d+)\s+([\s\S]+)/i);
+                if (replyCmd) {
+                    targetTicket = await env.DB.prepare(`SELECT * FROM support_tickets WHERE code = ?`).bind(replyCmd[1].toUpperCase()).first().catch(() => null);
+                    replyText = replyCmd[2].trim();
+                } else if (msg.reply_to_message?.message_id) {
+                    targetTicket = await env.DB.prepare(`SELECT * FROM support_tickets WHERE admin_msg_id = ? ORDER BY updated_at DESC LIMIT 1`)
+                        .bind(Number(msg.reply_to_message.message_id)).first().catch(() => null);
+                }
+
+                if (targetTicket) {
+                    await env.DB.prepare(`INSERT INTO support_ticket_messages (ticket_id, sender_role, text, created_at) VALUES (?, 'admin', ?, ?)`)
+                        .bind(targetTicket.id, replyText, now).run().catch(() => {});
+                    await env.DB.prepare(`UPDATE support_tickets SET updated_at = ? WHERE id = ?`).bind(now, targetTicket.id).run().catch(() => {});
+                    await sendSupportBotMessage(env, targetTicket.user_tg_id, `Менеджер NutriX (#${targetTicket.code}):
+
+${replyText}`);
+                    await sendSupportBotMessage(env, adminId, `Ответ отправлен по заявке #${targetTicket.code}.`);
+                } else {
+                    await sendSupportBotMessage(env, adminId, "Чтобы ответить клиенту, сделай Reply на сообщение заявки или напиши /reply NX-0000 Текст. Список открытых: /tickets");
+                }
+                return jsonRes({ ok: true });
+            }
+
+            // 3) Сообщения от пользователя
+            if (text.startsWith("/start")) {
+                await sendSupportBotMessage(
+                    env,
+                    fromId,
+                    "Привет! Это служба поддержки NutriX.\n\nОпиши свой вопрос одним сообщением — я сразу оформлю заявку, и к диалогу подключится менеджер."
+                );
+                return jsonRes({ ok: true });
+            }
+
+            let openTk = await env.DB.prepare(`SELECT * FROM support_tickets WHERE user_tg_id = ? AND status = 'open' ORDER BY updated_at DESC LIMIT 1`)
+                .bind(fromId).first().catch(() => null);
+            let isNew = false;
+            if (!openTk) {
+                isNew = true;
+                const code = `NX-${String(Math.floor(1000 + Math.random() * 9000))}`;
+                const uName = msg.from.first_name || "Пользователь";
+                const uUser = msg.from.username || "";
+                const ins = await env.DB.prepare(
+                    `INSERT INTO support_tickets (code, user_tg_id, user_name, user_username, topic, status, admin_msg_id, created_at, updated_at)
+                     VALUES (?, ?, ?, ?, 'Чат бота', 'open', 0, ?, ?)`
+                ).bind(code, fromId, uName, uUser, now, now).run();
+                openTk = { id: Number(ins?.meta?.last_row_id || 0), code, user_tg_id: fromId, user_name: uName, user_username: uUser };
+            }
+
+            if (openTk.id) {
+                await env.DB.prepare(`INSERT INTO support_ticket_messages (ticket_id, sender_role, text, created_at) VALUES (?, 'user', ?, ?)`)
+                    .bind(openTk.id, text, now).run().catch(() => {});
+            }
+
+            const uTag = openTk.user_username ? `@${openTk.user_username}` : `ID ${fromId}`;
+            const header = isNew ? `Новая заявка #${openTk.code}` : `Новое сообщение по заявке #${openTk.code}`;
+            const sent = await sendSupportBotMessage(
+                env,
+                adminId,
+                `${header}
+От: ${openTk.user_name} (${uTag})
+
+${text}
+
+Сделай Reply на это сообщение, чтобы ответить.`,
+                { inline_keyboard: [[{ text: `Закрыть #${openTk.code}`, callback_data: `close_ticket:${openTk.code}` }]] }
+            );
+            if (sent?.message_id) {
+                await env.DB.prepare(`UPDATE support_tickets SET admin_msg_id = ?, updated_at = ? WHERE code = ?`)
+                    .bind(Number(sent.message_id), now, openTk.code).run().catch(() => {});
+            }
+
+            if (isNew) {
+                await sendSupportBotMessage(env, fromId, `Заявка #${openTk.code} принята! Менеджер скоро подключится и ответит прямо сюда.`);
+            }
+            return jsonRes({ ok: true, code: openTk.code });
+        }
+
         // 4. Админ-статистика (скрыта под 404 для посторонних + HMAC initData + rate limit)
         if (path === "/admin/pro-toggle" && request.method === "POST") {
             if (!env.DB) return jsonRes({ error: "DB not configured" }, 503);
@@ -1442,10 +1656,19 @@ export default {
             const online = await env.DB.prepare(`SELECT COUNT(*) AS c FROM telemetry_users WHERE last_seen >= ?`).bind(fiveMinAgo).first();
             const total = await env.DB.prepare(`SELECT COUNT(*) AS c FROM telemetry_users`).first();
             const aiSum = await env.DB.prepare(`SELECT COALESCE(SUM(req_count), 0) AS s FROM ai_usage_daily`).first().catch(() => ({ s: 0 }));
+            const nowTs = Date.now();
+            const proActive = await env.DB.prepare(`SELECT COUNT(*) AS c FROM user_subscriptions WHERE pro_until > ?`).bind(nowTs).first().catch(() => ({ c: 0 }));
+            const txStats = await env.DB.prepare(`SELECT COUNT(*) AS c, COALESCE(SUM(amount_rub), 0) AS rub, COALESCE(SUM(amount_stars), 0) AS stars FROM payment_transactions WHERE status = 'confirmed'`).first().catch(() => ({ c: 0, rub: 0, stars: 0 }));
+            const openTickets = await env.DB.prepare(`SELECT COUNT(*) AS c FROM support_tickets WHERE status = 'open'`).first().catch(() => ({ c: 0 }));
             return jsonRes({
                 online_5m: online?.c || 1,
                 total_users: total?.c || 1,
-                ai_requests: Number(aiSum?.s || 0)
+                ai_requests: Number(aiSum?.s || 0),
+                pro_active: Number(proActive?.c || 0),
+                tx_confirmed: Number(txStats?.c || 0),
+                revenue_rub: Number(txStats?.rub || 0),
+                revenue_stars: Number(txStats?.stars || 0),
+                open_tickets: Number(openTickets?.c || 0)
             });
         }
 

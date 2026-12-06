@@ -1,17 +1,18 @@
 /* =========================================================================
-   NUTRIX v15 — Service Worker (public/sw.js)
+   NUTRIX v1.0 — Service Worker (public/sw.js)
    Офлайн-поддержка для режима «Я в магазине» и мгновенного старта WebView:
    • Cache-First + фоновое обновление для базы рецептов и спрайтов Нико
    • Network-First с кэш-фолбэком для навигации (index.html)
    • Пропуск API-запросов Worker / OpenFoodFacts
    ========================================================================= */
 
-const CACHE_NAME = "nutrix-shell-v15.0";
+const CACHE_NAME = "nutrix-shell-v1.0";
 const PRECACHE_URLS = [
     "./",
     "./index.html",
     "./manifest.json",
-    "./nutrix_db_lite_2000.json",
+    "./nutrix_db_lite_5500.json",
+    "./legal.html",
     "./nutrix_cooking_guides.json",
     "./assets/niko/idle.webp",
     "./assets/niko/guide.webp",

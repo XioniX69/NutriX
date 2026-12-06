@@ -2356,3 +2356,87 @@ export function applyProAutopilotNow(reopenMode = "") {
         else closeSmartModal();
     });
 }
+
+/* -------------------------------------------------------------------------
+   16. ПОДДЕРЖКА NUTRIX — ОФОРМЛЕНИЕ ЗАЯВКИ (ТИКЕТА) ДЛЯ МЕНЕДЖЕРА
+   ------------------------------------------------------------------------- */
+let _supportTopic = "Оплата и PRO";
+const SUPPORT_TOPICS = ["Оплата и PRO", "Ошибка / баг", "База продуктов", "Предложение", "Другое"];
+
+export function openSupportModal() {
+    hapticSelect();
+    const chipsHtml = SUPPORT_TOPICS.map(tp => `
+        <button type="button" class="nx-sup-chip ${_supportTopic === tp ? "is-active" : ""}" onclick="selectSupportTopic('${tp}')">${tp}</button>
+    `).join("");
+
+    showSmartSheet("Поддержка NutriX", "help", `
+        <div class="nx-smart-hero-row">
+            <img src="${NIKO_POSES.support}" width="72" height="72" alt="Нико">
+            <div>
+                <div class="nx-smart-badge">Заявка менеджеру</div>
+                <p class="nx-smart-copy">Опиши вопрос — оформим тикет и подключим живого менеджера. Ответ придёт прямо в Telegram.</p>
+            </div>
+        </div>
+        <div class="nx-sup-chips" id="nx-sup-chips">${chipsHtml}</div>
+        <textarea id="nx-sup-text" class="nx-sup-textarea" rows="4" maxlength="1500" placeholder="Опиши проблему или вопрос (например: не прошла оплата, ошибка в блюде или идея)…"></textarea>
+        <div id="nx-sup-status" class="nx-sup-status"></div>
+        <button type="button" class="nx-scan-submit" id="nx-sup-submit" onclick="submitSupportTicket()">
+            ${renderIcon("send", 17)}<span>Отправить заявку</span>
+        </button>
+    `);
+}
+
+export function selectSupportTopic(topic) {
+    _supportTopic = topic;
+    hapticSelect();
+    document.querySelectorAll("#nx-sup-chips .nx-sup-chip").forEach(btn => {
+        btn.classList.toggle("is-active", btn.innerText.trim() === topic);
+    });
+}
+
+export async function submitSupportTicket() {
+    const txtEl = document.getElementById("nx-sup-text");
+    const statusEl = document.getElementById("nx-sup-status");
+    const btn = document.getElementById("nx-sup-submit");
+    const message = String(txtEl?.value || "").trim();
+    if (message.length < 5) {
+        if (statusEl) statusEl.innerText = "Напиши чуть подробнее (минимум 5 символов).";
+        return;
+    }
+    if (btn) { btn.disabled = true; btn.innerText = "Создаём заявку…"; }
+    if (statusEl) statusEl.innerText = "";
+
+    try {
+        const base = typeof getWorkerBaseUrl === "function" ? getWorkerBaseUrl() : "https://nutrix.zaharshitov222.workers.dev";
+        const res = await fetch(`${base}/support/ticket`, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "X-Telegram-Init-Data": tg?.initData || ""
+            },
+            body: JSON.stringify({ topic: _supportTopic, message })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) {
+            throw new Error(data.error || "Не удалось отправить заявку. Попробуй позже.");
+        }
+        haptic("medium");
+        const botLink = data.supportBotUsername
+            ? `<a class="nx-scan-submit" style="margin-top:10px;text-decoration:none;display:flex;align-items:center;justify-content:center;gap:8px;" href="https://t.me/${escapeHtml(data.supportBotUsername)}" target="_blank" rel="noopener">Открыть чат «NutriX Поддержка»</a>`
+            : "";
+        showSmartSheet("Заявка оформлена", "check", `
+            <div class="nx-smart-hero-row">
+                <img src="${NIKO_POSES.celebrate}" width="72" height="72" alt="Нико">
+                <div>
+                    <div class="nx-smart-badge">Тикет #${escapeHtml(data.code)}</div>
+                    <p class="nx-smart-copy">Заявка передана менеджеру. Чтобы получить ответ прямо в Telegram, убедись, что запущен бот «NutriX Поддержка».</p>
+                </div>
+            </div>
+            ${botLink}
+            <button type="button" class="nx-scan-submit" style="margin-top:10px;" onclick="closeSmartModal()">Готово</button>
+        `);
+    } catch (err) {
+        if (statusEl) statusEl.innerText = err.message || "Ошибка отправки";
+        if (btn) { btn.disabled = false; btn.innerText = "Отправить заявку"; }
+    }
+}

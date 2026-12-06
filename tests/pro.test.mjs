@@ -643,3 +643,22 @@ test("17. Vegan opt-in filter: hides vegan/tofu dishes for non-vegans and allows
     assert.equal(recipeMatchesUserConstraints(tofuDish, { isVegan: true }), true, "Vegan receives vegan dish");
     assert.equal(recipeMatchesUserConstraints(chickenDish, { isVegan: true }), false, "Vegan must not receive chicken dish");
 });
+
+test("18. Support Bot webhook rejects bad secret (403) and accepts valid user ticket", async () => {
+    const { default: worker } = await import("../worker/worker.js");
+    const reqBad = new Request("https://nutrix.zaharshitov222.workers.dev/support/webhook", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Telegram-Bot-Api-Secret-Token": "wrong" },
+        body: JSON.stringify({ message: { from: { id: 555, first_name: "Test" }, text: "Помогите" } })
+    });
+    const resBad = await worker.fetch(reqBad, { SUPPORT_WEBHOOK_SECRET: "sup-secret-123" });
+    assert.equal(resBad.status, 403);
+
+    const reqStart = new Request("https://nutrix.zaharshitov222.workers.dev/support/webhook", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Telegram-Bot-Api-Secret-Token": "sup-secret-123" },
+        body: JSON.stringify({ message: { from: { id: 555, first_name: "Test" }, text: "/start" } })
+    });
+    const resStart = await worker.fetch(reqStart, { SUPPORT_WEBHOOK_SECRET: "sup-secret-123" });
+    assert.equal(resStart.status, 200);
+});

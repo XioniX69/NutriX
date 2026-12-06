@@ -241,3 +241,32 @@ CREATE TABLE IF NOT EXISTS catalog_products (
 
 CREATE INDEX IF NOT EXISTS idx_cat_type ON catalog_products(type);
 CREATE INDEX IF NOT EXISTS idx_cat_barcode ON catalog_products(barcode);
+
+
+-- =========================================================================
+-- NUTRIX v1.0 — Тикет-система бота «NutriX Поддержка»
+-- =========================================================================
+
+CREATE TABLE IF NOT EXISTS support_tickets (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    code TEXT NOT NULL UNIQUE,
+    user_tg_id INTEGER NOT NULL,
+    user_name TEXT DEFAULT '',
+    user_username TEXT DEFAULT '',
+    topic TEXT DEFAULT 'Общий вопрос',
+    status TEXT NOT NULL DEFAULT 'open', -- 'open' | 'closed'
+    admin_msg_id INTEGER DEFAULT 0,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_support_user ON support_tickets(user_tg_id, status);
+CREATE INDEX IF NOT EXISTS idx_support_admin_msg ON support_tickets(admin_msg_id);
+
+CREATE TABLE IF NOT EXISTS support_ticket_messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ticket_id INTEGER NOT NULL,
+    sender_role TEXT NOT NULL, -- 'user' | 'admin'
+    text TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+);

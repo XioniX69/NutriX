@@ -217,17 +217,73 @@ export function saveExclusionsFromModal() {
    ------------------------------------------------------------------------- */
 let _fridgeCache = [];
 
+const QUICK_PANTRY_SUGGESTIONS = ["Яйца", "Куриная грудка", "Гречка", "Рис", "Творог", "Сыр", "Помидоры", "Овсянка"];
+
+export function addCustomPantryItem(explicitName = "") {
+    const input = document.getElementById("nx-fridge-add-input");
+    const raw = String(explicitName || input?.value || "").trim();
+    if (!raw) return;
+    if (!appState.pantryItems || typeof appState.pantryItems !== "object") appState.pantryItems = {};
+    const parts = raw.split(/[,;\n]+/).map(s => s.trim()).filter(Boolean);
+    for (const p of parts) {
+        const clean = p.charAt(0).toUpperCase() + p.slice(1);
+        appState.pantryItems[clean] = true;
+    }
+    try { rebuildGroceryList(); } catch (e) {}
+    saveState();
+    haptic("light");
+    _hooks.onStateUpdated();
+    openFridgeMatchModal();
+}
+
+export function removePantryItemFromFridge(encName) {
+    const name = decodeURIComponent(encName || "").trim();
+    if (!name) return;
+    if (appState.pantryItems && appState.pantryItems[name]) {
+        delete appState.pantryItems[name];
+    }
+    if (Array.isArray(appState.fridge)) {
+        appState.fridge = appState.fridge.filter(x => (typeof x === "string" ? x : x?.name) !== name);
+    }
+    try { rebuildGroceryList(); } catch (e) {}
+    saveState();
+    hapticSelect();
+    _hooks.onStateUpdated();
+    openFridgeMatchModal();
+}
+
 export function openFridgeMatchModal() {
     hapticSelect();
     const fridgeList = getPantryNamesList();
     const recipes = Array.isArray(store.MASTER_RECIPES_DB) ? store.MASTER_RECIPES_DB : [];
 
+    const addBarHtml = `
+        <div class="nx-scan-input-row" style="margin-bottom:10px;">
+            <input id="nx-fridge-add-input" type="text" placeholder="Добавить продукт (яйца, курица, гречка...)" onkeydown="if(event.key==='Enter') addCustomPantryItem()">
+            <button type="button" class="nx-scan-btn-sm" onclick="addCustomPantryItem()">Добавить</button>
+        </div>
+    `;
+
+    const myChipsHtml = fridgeList.length ? `
+        <div class="nx-smart-sub" style="margin-bottom:6px;">Уже есть дома (${fridgeList.length}) — нажми, чтобы убрать:</div>
+        <div class="nx-quiz-chips" style="margin-bottom:14px;">
+            ${fridgeList.map(n => `<button type="button" class="nx-quiz-chip is-selected" onclick="removePantryItemFromFridge('${encodeURIComponent(n)}')">${escapeHtml(n)} ×</button>`).join("")}
+        </div>
+    ` : `
+        <div class="nx-smart-sub" style="margin-bottom:6px;">Быстро отметить базовые продукты (или нажми «Есть дома» прямо в Списке покупок):</div>
+        <div class="nx-quiz-chips" style="margin-bottom:14px;">
+            ${QUICK_PANTRY_SUGGESTIONS.map(n => `<button type="button" class="nx-quiz-chip" onclick="addCustomPantryItem('${escapeHtml(n)}')">+ ${escapeHtml(n)}</button>`).join("")}
+        </div>
+    `;
+
     if (!fridgeList.length) {
-        showSmartSheet("Что приготовить из того, что дома", "fridge", `
+        showSmartSheet("Что есть в холодильнике", "fridge", `
+            ${addBarHtml}
+            ${myChipsHtml}
             <div class="nx-smart-empty">
-                <img src="${NIKO_POSES.thinking}" width="84" height="84" alt="Нико">
-                <h4>Список «Есть дома» пока пуст</h4>
-                <p>Отметь продукты, которые уже лежат в холодильнике (в разделе «Корзина -> Есть дома»), и я подберу блюда из 2 000 рецептов.</p>
+                <img src="${NIKO_POSES.thinking}" width="78" height="78" alt="Нико">
+                <h4>Отметь продукты, которые уже дома</h4>
+                <p>Я сразу подберу блюда с максимальным совпадением из 2 000 рецептов — и уберу эти продукты из Списка покупок.</p>
             </div>
         `);
         return;
@@ -235,11 +291,13 @@ export function openFridgeMatchModal() {
 
     _fridgeCache = rankRecipesByFridge(recipes, fridgeList, 12);
     if (!_fridgeCache.length) {
-        showSmartSheet("Что приготовить из того, что дома", "fridge", `
+        showSmartSheet("Что есть в холодильнике", "fridge", `
+            ${addBarHtml}
+            ${myChipsHtml}
             <div class="nx-smart-empty">
-                <img src="${NIKO_POSES.support}" width="84" height="84" alt="Нико">
+                <img src="${NIKO_POSES.support}" width="78" height="78" alt="Нико">
                 <h4>Пока мало совпадений</h4>
-                <p>Добавь ещё 2–3 базовых продукта в «Есть дома» (крупы, яйца, курица, овощи), чтобы я собрал подборку.</p>
+                <p>Добавь ещё 1–2 базовых продукта выше (крупы, яйца, курица, овощи), чтобы я собрал подборку блюд.</p>
             </div>
         `);
         return;
@@ -265,7 +323,9 @@ export function openFridgeMatchModal() {
     `).join("");
 
     showSmartSheet("Что приготовить из того, что дома", "fridge", `
-        <div class="nx-smart-sub">Продуктов дома: <strong>${fridgeList.length}</strong>. Лучшие совпадения из базы:</div>
+        ${addBarHtml}
+        ${myChipsHtml}
+        <div class="nx-smart-sub">Лучшие совпадения из базы рецептов:</div>
         <div class="nx-fridge-list">${cards}</div>
     `);
 }

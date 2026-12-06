@@ -2647,7 +2647,10 @@ export function renderGroceriesList() {
                             <div class="g-title">${escapeHtml(item.name)}${waveHtml}</div>
                             ${item.note ? `<div class="store-item-note">${escapeHtml(item.note)}</div>` : ""}
                             <div class="g-meta-dishes">${escapeHtml(item.dishes || "")}${item.isDeferred ? " · отложено" : ""}${item.isChecked && item.checkedBy ? ` · взял(а) ${escapeHtml(item.checkedBy)}` : ""}</div>
-                            ${hasSubs ? `<button type="button" class="sub-trigger-btn" onclick="event.stopPropagation(); openSubstitutionModal('${encName}', '${encAlt}')">${renderIcon("swap", { size: 12 })}<span>Заменить</span></button>` : ""}
+                            <div class="g-inline-actions">
+                                <button type="button" class="sub-trigger-btn sub-trigger-btn--pantry" onclick="event.stopPropagation(); markGroceryAsPantry('${encName}')">${renderIcon("fridge", { size: 12 })}<span>Есть дома</span></button>
+                                ${hasSubs ? `<button type="button" class="sub-trigger-btn" onclick="event.stopPropagation(); openSubstitutionModal('${encName}', '${encAlt}')">${renderIcon("swap", { size: 12 })}<span>Заменить</span></button>` : ""}
+                            </div>
                         </div>
                     </div>
                     <div class="g-weight-col">
@@ -2664,6 +2667,20 @@ export function renderGroceriesList() {
 
 let activeSubSourceName = null;
 let activeSubFallbackAlt = "";
+
+
+export function markGroceryAsPantry(encName) {
+    const name = decodeURIComponent(encName || "").trim();
+    if (!name) return;
+    if (!appState.pantryItems || typeof appState.pantryItems !== "object") appState.pantryItems = {};
+    appState.pantryItems[name] = true;
+    if (appState.checkedGroceries) delete appState.checkedGroceries[name];
+    rebuildGroceryList();
+    saveState();
+    haptic("light");
+    renderGroceries();
+    showToast(`«${name}» добавлено в «Есть дома»`);
+}
 
 export function openSubstitutionModal(encName, encAlt = "") {
     activeSubSourceName = decodeURIComponent(encName);

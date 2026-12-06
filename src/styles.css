@@ -6167,3 +6167,17 @@ html.nx-low-power .nx-scanner-modal { transition: none; }
     color: #fff;
     text-shadow: 0 1px 4px rgba(0,0,0,0.8);
 }
+
+.g-inline-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 6px;
+}
+.g-inline-actions .sub-trigger-btn {
+    margin-top: 0;
+}
+.sub-trigger-btn--pantry {
+    color: var(--nx-mint);
+    border-color: var(--nx-mint-line, var(--nx-border));
+}

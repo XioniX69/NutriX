@@ -126,7 +126,9 @@ import {
     selectDeliveryService,
     openDeliveryAllInKuper,
     sendItemToDeliveryApp,
-    exportGroceryListPdf
+    exportGroceryListPdf,
+    addCustomPantryItem,
+    removePantryItemFromFridge
 } from "./smartTools.js";
 import {
     registerShareCardHooks,
@@ -195,6 +197,7 @@ import {
     addCustomGroceryItem,
     clearGroceryChecks,
     openSubstitutionModal,
+    markGroceryAsPantry,
     applyIngredientSubstitution,
     copyGroceriesToClipboard,
     shareGroceriesToTelegram,
@@ -365,6 +368,7 @@ Object.assign(window, {
     generateAndShareStoryCard,
     openExclusionsModal, toggleExclChip, saveExclusionsFromModal,
     selectDeliveryService, openDeliveryAllInKuper, sendItemToDeliveryApp, exportGroceryListPdf,
+    addCustomPantryItem, removePantryItemFromFridge,
 
     getTodayDayIndex,
     haptic,
@@ -425,6 +429,7 @@ Object.assign(window, {
     addCustomGroceryItem,
     clearGroceryChecks,
     openSubstitutionModal,
+    markGroceryAsPantry,
     applyIngredientSubstitution,
     copyGroceriesToClipboard,
     shareGroceriesToTelegram,

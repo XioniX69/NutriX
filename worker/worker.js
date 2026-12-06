@@ -115,7 +115,7 @@ async function verifyTelegramInitData(initData, botToken) {
    TELEGRAM BOT API (УВЕДОМЛЕНИЯ ОТ МАСКОТА НИКО)
    ========================================================================= */
 async function sendTelegramMessage(env, chatId, text, replyMarkup = null) {
-    if (!(env.TELEGRAM_BOT_TOKEN || env.BOT_TOKEN) || !chatId) return false;
+    if (!((env.TELEGRAM_BOT_TOKEN || env.BOT_TOKEN) || env.BOT_TOKEN) || !chatId) return false;
     try {
         const body = {
             chat_id: chatId,
@@ -124,7 +124,7 @@ async function sendTelegramMessage(env, chatId, text, replyMarkup = null) {
             disable_web_page_preview: true
         };
         if (replyMarkup) body.reply_markup = replyMarkup;
-        const res = await fetch(`https://api.telegram.org/bot${(env.TELEGRAM_BOT_TOKEN || env.BOT_TOKEN)}/sendMessage`, {
+        const res = await fetch(`https://api.telegram.org/bot${((env.TELEGRAM_BOT_TOKEN || env.BOT_TOKEN) || env.BOT_TOKEN)}/sendMessage`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(body)
@@ -136,9 +136,9 @@ async function sendTelegramMessage(env, chatId, text, replyMarkup = null) {
 }
 
 async function answerCallbackQuery(env, callbackQueryId, text = "") {
-    if (!(env.TELEGRAM_BOT_TOKEN || env.BOT_TOKEN) || !callbackQueryId) return;
+    if (!((env.TELEGRAM_BOT_TOKEN || env.BOT_TOKEN) || env.BOT_TOKEN) || !callbackQueryId) return;
     try {
-        await fetch(`https://api.telegram.org/bot${(env.TELEGRAM_BOT_TOKEN || env.BOT_TOKEN)}/answerCallbackQuery`, {
+        await fetch(`https://api.telegram.org/bot${((env.TELEGRAM_BOT_TOKEN || env.BOT_TOKEN) || env.BOT_TOKEN)}/answerCallbackQuery`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ callback_query_id: callbackQueryId, text })
@@ -354,8 +354,8 @@ async function dispatchNikoAchievement(env, db, fam, actor, eventType, payload =
    ========================================================================= */
 async function resolveAiUserKey(request, env) {
     const initData = request.headers.get("X-Telegram-Init-Data");
-    if ((env.TELEGRAM_BOT_TOKEN || env.BOT_TOKEN)) {
-        const tgUser = await verifyTelegramInitData(initData, (env.TELEGRAM_BOT_TOKEN || env.BOT_TOKEN));
+    if (((env.TELEGRAM_BOT_TOKEN || env.BOT_TOKEN) || env.BOT_TOKEN)) {
+        const tgUser = await verifyTelegramInitData(initData, ((env.TELEGRAM_BOT_TOKEN || env.BOT_TOKEN) || env.BOT_TOKEN));
         if (tgUser) return { key: `tg:${tgUser.id}`, tgUser };
         // Разрешаем dev-запросы с localhost, но блокируем анонимный трафик в проде
         const origin = request.headers.get("Origin") || "";
@@ -536,7 +536,7 @@ async function handleAiPhoto(request, env) {
    УМНЫЕ CRON-УВЕДОМЛЕНИЯ НИКО (УТРО / ВЕЧЕР / ВОСКРЕСЕНЬЕ)
    ========================================================================= */
 async function runScheduledNikoPushes(env) {
-    if (!env.DB || !(env.TELEGRAM_BOT_TOKEN || env.BOT_TOKEN)) return;
+    if (!env.DB || !((env.TELEGRAM_BOT_TOKEN || env.BOT_TOKEN) || env.BOT_TOKEN)) return;
     const nowMs = Date.now();
     const appUrl = env.BOT_USERNAME ? `https://t.me/${env.BOT_USERNAME}` : "https://xionix69.github.io/NutriX/";
 
@@ -657,7 +657,7 @@ export default {
         // 2b. Настройки умных уведомлений Нико (/user/push-prefs)
         if (path === "/user/push-prefs") {
             if (!env.DB) return jsonRes({ error: "DB not configured" }, 503);
-            const tgUser = await verifyTelegramInitData(request.headers.get("X-Telegram-Init-Data"), (env.TELEGRAM_BOT_TOKEN || env.BOT_TOKEN));
+            const tgUser = await verifyTelegramInitData(request.headers.get("X-Telegram-Init-Data"), ((env.TELEGRAM_BOT_TOKEN || env.BOT_TOKEN) || env.BOT_TOKEN));
             if (!tgUser) return jsonRes({ error: "Unauthorized" }, 401);
             if (request.method === "GET") {
                 const row = await env.DB.prepare(`SELECT * FROM user_push_prefs WHERE tg_id = ?`).bind(tgUser.id).first();
@@ -719,7 +719,7 @@ export default {
 
         // 4. Админ-статистика (строго с проверкой HMAC initData)
         if (path === "/admin/stats" && request.method === "GET") {
-            const tgUser = await verifyTelegramInitData(request.headers.get("X-Telegram-Init-Data"), (env.TELEGRAM_BOT_TOKEN || env.BOT_TOKEN));
+            const tgUser = await verifyTelegramInitData(request.headers.get("X-Telegram-Init-Data"), ((env.TELEGRAM_BOT_TOKEN || env.BOT_TOKEN) || env.BOT_TOKEN));
             const admins = String(env.ADMIN_TG_IDS || "1696224717").split(",").map(s => Number(s.trim()));
             if (!tgUser || !admins.includes(tgUser.id)) {
                 return jsonRes({ error: "Unauthorized" }, 403);
@@ -740,7 +740,7 @@ export default {
         if (path.startsWith("/family/")) {
             if (!env.DB) return jsonRes({ error: "D1 database (DB) is not configured" }, 503);
 
-            const tgUser = await verifyTelegramInitData(request.headers.get("X-Telegram-Init-Data"), (env.TELEGRAM_BOT_TOKEN || env.BOT_TOKEN));
+            const tgUser = await verifyTelegramInitData(request.headers.get("X-Telegram-Init-Data"), ((env.TELEGRAM_BOT_TOKEN || env.BOT_TOKEN) || env.BOT_TOKEN));
             if (!tgUser) {
                 return jsonRes({ error: "Требуется авторизация через Telegram Mini App" }, 401);
             }

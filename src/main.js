@@ -72,8 +72,13 @@ import {
     registerMascotHooks,
     startNikoOnboardingTour,
     nextNikoTourStep,
+    prevNikoTourStep,
     skipNikoTour,
+    dismissNiko,
     dismissNikoHint,
+    showNikoMoment,
+    showNikoSpotlight,
+    toggleNikoMuted,
     checkNikoReturnGreeting,
     replayNikoTourFromProfile
 } from "./mascot.js";
@@ -243,6 +248,7 @@ registerStoreModeHooks({
 
 registerMascotHooks({
     onSwitchTab: switchTab,
+    onSwitchNutritionSubtab: switchNutritionSubtab,
     onToast: showToast
 });
 
@@ -419,9 +425,15 @@ Object.assign(window, {
     openDeptOrderModal,
     moveDeptOrder,
     resetDeptOrder,
+    startNikoOnboardingTour,
     nextNikoTourStep,
+    prevNikoTourStep,
     skipNikoTour,
+    dismissNiko,
     dismissNikoHint,
+    showNikoMoment,
+    showNikoSpotlight,
+    toggleNikoMuted,
     replayNikoTourFromProfile
 });
 

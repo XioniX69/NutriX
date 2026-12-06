@@ -7,7 +7,7 @@
    ========================================================================= */
 
 import { renderIcon } from "./icons.js";
-import { startNikoOnboardingTour, maybeShowNikoHint } from "./mascot.js";
+import { startNikoOnboardingTour, maybeShowNikoHint, showNikoMoment } from "./mascot.js";
 
 import {
     WEEK_DAYS,
@@ -1346,6 +1346,9 @@ export function toggleCompleteWholeDay(dayIdx) {
     renderApp();
     showToast(allDone ? "Отметка выполнения дня снята" : "План дня выполнен на 100%");
     NutriXPerf.notify("success");
+    if (!allDone && dayIdx === getTodayDayIndex()) {
+        setTimeout(() => showNikoMoment("day_done"), 260);
+    }
 }
 
 export function renderHomeOverview() {
@@ -3666,6 +3669,7 @@ export function openFamilyModal() {
     renderFamilyModal();
     document.getElementById("family-modal")?.classList.remove("hidden");
     if (tg?.initData) fetchFamilyState(true).then(() => renderFamilyModal());
+    if (isFamilyActive()) maybeShowNikoHint("family");
     haptic("light");
 }
 
@@ -3716,6 +3720,7 @@ export async function submitJoinFamilyByCode() {
         renderApp();
         showToast(`Ты в семье «${familyStore.family?.name || "Семья"}»`);
         NutriXPerf.notify("success");
+        setTimeout(() => showNikoMoment("family_joined"), 260);
     }
 }
 

@@ -16,3 +16,12 @@ database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
 # - OPENROUTER_API_KEY   (ключ OpenRouter для AI-расчёта КБЖУ)
 # - BOT_USERNAME         (например: NutriX_App_Bot — без @, для диплинков)
 # - ADMIN_TG_IDS         (опционально, по умолчанию 1696224717)
+
+# Почасовой Cron Trigger для умных напоминаний Нико (утро / вечер / воскресенье)
+[triggers]
+crons = ["0 * * * *"]
+
+# Опциональные переменные окружения:
+# [vars]
+# ALLOWED_ORIGINS = "https://xionix69.github.io"
+# AI_DAILY_LIMIT = "25"

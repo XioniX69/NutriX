@@ -123,3 +123,42 @@ CREATE TABLE IF NOT EXISTS telemetry_users (
     db_count INTEGER DEFAULT 0,
     last_seen INTEGER NOT NULL
 );
+
+-- =========================================================================
+-- NUTRIX v15 — AI-кэш, дневные квоты в D1 и умные уведомления Нико (Cron)
+-- =========================================================================
+
+CREATE TABLE IF NOT EXISTS ai_nutrition_cache (
+    query_hash TEXT PRIMARY KEY,
+    query_text TEXT NOT NULL,
+    result_json TEXT NOT NULL,
+    hits INTEGER NOT NULL DEFAULT 1,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS ai_usage_daily (
+    user_key TEXT NOT NULL,
+    date_str TEXT NOT NULL,
+    req_count INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (user_key, date_str)
+);
+
+CREATE INDEX IF NOT EXISTS idx_ai_usage_date ON ai_usage_daily(date_str);
+
+CREATE TABLE IF NOT EXISTS user_push_prefs (
+    tg_id INTEGER PRIMARY KEY,
+    first_name TEXT DEFAULT '',
+    tz_offset_min INTEGER NOT NULL DEFAULT 180,
+    morning_enabled INTEGER NOT NULL DEFAULT 1,
+    evening_enabled INTEGER NOT NULL DEFAULT 1,
+    sunday_enabled INTEGER NOT NULL DEFAULT 1,
+    daily_kcal INTEGER NOT NULL DEFAULT 2000,
+    streak_days INTEGER NOT NULL DEFAULT 0,
+    last_day_done_date TEXT DEFAULT '',
+    last_morning_date TEXT DEFAULT '',
+    last_evening_date TEXT DEFAULT '',
+    last_sunday_date TEXT DEFAULT '',
+    updated_at INTEGER NOT NULL
+);

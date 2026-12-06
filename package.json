@@ -1,12 +1,13 @@
 {
   "name": "nutrix-mini-app",
-  "version": "10.0.0",
+  "version": "15.0.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "node --test tests/core.test.mjs"
   },
   "devDependencies": {
     "vite": "^6.0.0"

@@ -1189,3 +1189,94 @@ export function getActiveSubTable() {
         ? store.DYNAMIC_SUBS_V4
         : SUBSTITUTIONS_V4;
 }
+
+export async function lookupOpenFoodFactsByBarcode(barcode, weightG = 100) {
+    const clean = String(barcode || "").replace(/[^0-9]/g, "");
+    if (clean.length < 6) return null;
+    try {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 5500);
+        const res = await fetch(
+            `https://world.openfoodfacts.org/api/v2/product/${clean}.json?fields=product_name,product_name_ru,brands,quantity,serving_size,nutriments`,
+            { signal: ctrl.signal }
+        );
+        clearTimeout(timer);
+        if (!res.ok) return null;
+        const data = await res.json();
+        const p = data?.product;
+        if (!p || !p.nutriments) return null;
+        const n = p.nutriments;
+        const kcal100 = Number(n["energy-kcal_100g"] ?? n["energy-kcal"] ?? (n["energy-kj_100g"] ? n["energy-kj_100g"] / 4.184 : 0));
+        if (!kcal100 || kcal100 <= 0) return null;
+        const g = Math.max(10, Number(weightG) || 100);
+        const ratio = g / 100;
+        const base = reconcileMealMacros(
+            Math.round(kcal100 * ratio),
+            Number(n.proteins_100g || 0) * ratio,
+            Number(n.fat_100g || 0) * ratio,
+            Number(n.carbohydrates_100g || 0) * ratio
+        );
+        const title = String(p.product_name_ru || p.product_name || `Продукт ${clean}`).trim().slice(0, 72);
+        return {
+            barcode: clean,
+            title,
+            brand: String(p.brands || "").split(",")[0].trim().slice(0, 40),
+            quantity: String(p.quantity || "").slice(0, 32),
+            grams: g,
+            per100: {
+                kcal: Math.round(kcal100),
+                protein: Math.round(Number(n.proteins_100g || 0) * 10) / 10,
+                fat: Math.round(Number(n.fat_100g || 0) * 10) / 10,
+                carbs: Math.round(Number(n.carbohydrates_100g || 0) * 10) / 10
+            },
+            ...base
+        };
+    } catch (e) {
+        return null;
+    }
+}
+
+export async function analyzeFoodPhotoWithAI(imageBase64, hint = "") {
+    const url = getWorkerUrl().replace(/\/$/, "");
+    if (!url) return { error: "AI Worker URL не настроен" };
+    try {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 18000);
+        const res = await fetch(`${url}/ai/photo`, {
+            method: "POST",
+            headers: getWorkerHeaders(true),
+            body: JSON.stringify({ image_base64: imageBase64, hint: String(hint || "").slice(0, 160) }),
+            signal: ctrl.signal
+        });
+        clearTimeout(timer);
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) return { error: data.error || `Ошибка AI (${res.status})` };
+        return data;
+    } catch (e) {
+        return { error: "Не удалось связаться с AI-сервером. Проверь сеть и повтори." };
+    }
+}
+
+export async function syncPushPrefsToWorker(prefs = {}) {
+    const url = getWorkerUrl().replace(/\/$/, "");
+    if (!url || !tg?.initData) return { ok: false, offline: true };
+    try {
+        const tzOffsetMin = -new Date().getTimezoneOffset();
+        const res = await fetch(`${url}/user/push-prefs`, {
+            method: "POST",
+            headers: getWorkerHeaders(true),
+            body: JSON.stringify({
+                morningEnabled: prefs.morningEnabled !== false,
+                eveningEnabled: prefs.eveningEnabled !== false,
+                sundayEnabled: prefs.sundayEnabled !== false,
+                tzOffsetMin,
+                dailyKcal: Math.round(Number(appState.targets?.dailyKcal) || 2000),
+                streakDays: Math.round(Number(appState.streakDays) || 0),
+                lastDayDoneDate: String(prefs.lastDayDoneDate || "")
+            })
+        });
+        return { ok: res.ok };
+    } catch (e) {
+        return { ok: false };
+    }
+}

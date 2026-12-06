@@ -1103,3 +1103,81 @@ export function evaluatePlanAdherence(dailyHistory, startDateStr, endDateStr, fa
         isReliable: coverageRatio >= 0.70 && deviationRatio <= 0.15
     };
 }
+
+/* =========================================================================
+   NUTRIX v15 — АДАПТИВНЫЙ TDEE (ПО 14-ДНЕВНОМУ EMA ВЕСА) И ДЕНЬ ТРЕНИРОВКИ
+   ========================================================================= */
+export function computeAdaptiveTdeeAdjustment(weightHistory = [], currentTargetKcal = 2000, goal = "maintain") {
+    const valid = (Array.isArray(weightHistory) ? weightHistory : [])
+        .filter(e => e && e.date && Number(e.weight) > 25)
+        .sort((a, b) => String(a.date).localeCompare(String(b.date)));
+
+    if (valid.length < 4) {
+        return {
+            ready: false,
+            deltaKcal: 0,
+            suggestedKcal: Math.round(currentTargetKcal),
+            weeklyKgRate: 0,
+            reason: `Нужно минимум 4 замера веса за 10+ дней (сейчас: ${valid.length}).`
+        };
+    }
+
+    const firstMs = new Date(valid[0].date).getTime();
+    const lastMs = new Date(valid[valid.length - 1].date).getTime();
+    const spanDays = Math.max(1, (lastMs - firstMs) / 86400000);
+    if (spanDays < 10) {
+        return {
+            ready: false,
+            deltaKcal: 0,
+            suggestedKcal: Math.round(currentTargetKcal),
+            weeklyKgRate: 0,
+            reason: `Собрано ${Math.round(spanDays)} дн. данных — адаптация откроется после 10 дней наблюдений.`
+        };
+    }
+
+    const trend = computeSmoothedWeightTrend(valid);
+    const pts = Array.isArray(trend?.points) && trend.points.length >= 2 ? trend.points : null;
+    const startW = pts ? pts[0].ema : Number(valid[0].weight);
+    const endW = pts ? pts[pts.length - 1].ema : Number(valid[valid.length - 1].weight);
+    const weeklyKgRate = Math.round(((endW - startW) / (spanDays / 7)) * 100) / 100;
+
+    const expectedMap = { cut: -0.45, recomp: -0.18, maintain: 0.0, bulk: 0.25 };
+    const expected = expectedMap[goal] ?? 0;
+    const diff = weeklyKgRate - expected; // >0 значит вес выше ожидаемого
+
+    let deltaKcal = 0;
+    let reason = "Тренд веса совпадает с планом — корректировка калорий не требуется.";
+
+    if (diff > 0.18) {
+        deltaKcal = diff > 0.35 ? -100 : -60;
+        reason = `EMA-тренд (${weeklyKgRate > 0 ? "+" : ""}${weeklyKgRate} кг/нед) идет чуть выше целевого. Снизим планку на ${Math.abs(deltaKcal)} ккал.`;
+    } else if (diff < -0.18) {
+        deltaKcal = diff < -0.35 ? 100 : 60;
+        reason = `EMA-тренд (${weeklyKgRate > 0 ? "+" : ""}${weeklyKgRate} кг/нед) снижается быстрее плана. Добавим +${deltaKcal} ккал для сохранения энергии и мышц.`;
+    }
+
+    const suggestedKcal = Math.max(1250, Math.min(4800, Math.round(currentTargetKcal + deltaKcal)));
+    return {
+        ready: true,
+        deltaKcal: suggestedKcal - Math.round(currentTargetKcal),
+        suggestedKcal,
+        weeklyKgRate,
+        spanDays: Math.round(spanDays),
+        reason
+    };
+}
+
+export function computeTrainingDayMacros(baseTargets, isTrainingDay = false) {
+    if (!baseTargets) return baseTargets;
+    if (!isTrainingDay) return { ...baseTargets, isTrainingDay: false };
+    const extraCarbs = Math.max(20, Math.round((Number(baseTargets.carbs) || 200) * 0.12));
+    const carbs = Math.round((Number(baseTargets.carbs) || 200) + extraCarbs);
+    const dailyKcal = Math.round((Number(baseTargets.dailyKcal) || 2000) + extraCarbs * 4);
+    return {
+        ...baseTargets,
+        carbs,
+        dailyKcal,
+        extraCarbs,
+        isTrainingDay: true
+    };
+}

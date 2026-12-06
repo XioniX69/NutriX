@@ -995,3 +995,102 @@ export function getAllManagedDepartments() {
     (appState.deptOrder || []).forEach(k => set.add(k));
     return sortDepartmentKeys(Array.from(set));
 }
+
+/* =========================================================================
+   NUTRIX v15 — «ЧТО ЕСТЬ В ХОЛОДИЛЬНИКЕ», ZERO-GUILT РЕБАЛАНС И БЮДЖЕТ РФ
+   ========================================================================= */
+export function rankRecipesByFridge(recipes = [], fridgeItems = [], limit = 12) {
+    const inv = (Array.isArray(fridgeItems) ? fridgeItems : [])
+        .map(x => normalizeIngRoot(typeof x === "string" ? x : (x?.name || "")))
+        .filter(Boolean);
+    if (!inv.length || !Array.isArray(recipes) || !recipes.length) return [];
+
+    const scored = [];
+    for (const r of recipes) {
+        const ings = Array.isArray(r.ingredients) ? r.ingredients : [];
+        if (!ings.length) continue;
+        let matched = 0;
+        const missingNames = [];
+        for (const ing of ings) {
+            const root = normalizeIngRoot(ing?.name || "");
+            if (!root) continue;
+            const hit = inv.some(f => root.includes(f) || f.includes(root));
+            if (hit) matched++;
+            else missingNames.push(ing.name);
+        }
+        if (matched === 0) continue;
+        const matchPct = Math.round((matched / ings.length) * 100);
+        scored.push({
+            recipe: r,
+            matchPct,
+            matchedCount: matched,
+            totalCount: ings.length,
+            missingCount: missingNames.length,
+            missingNames: missingNames.slice(0, 4)
+        });
+    }
+
+    scored.sort((a, b) => (b.matchPct - a.matchPct) || (a.missingCount - b.missingCount) || (b.matchedCount - a.matchedCount));
+    return scored.slice(0, Math.max(1, limit));
+}
+
+export function computeZeroGuiltRebalance(eatenKcal, targetKcal, spreadDays = 4) {
+    const surplus = Math.round(Number(eatenKcal || 0) - Number(targetKcal || 2000));
+    if (surplus < 180) {
+        return { needed: false, surplus: Math.max(0, surplus), dailyOffset: 0, days: 0, message: "" };
+    }
+    const days = Math.max(2, Math.min(6, Number(spreadDays) || 4));
+    const dailyOffset = Math.min(150, Math.max(40, Math.round(surplus / days)));
+    const newDailyKcal = Math.max(1300, Math.round(Number(targetKcal) - dailyOffset));
+    return {
+        needed: true,
+        surplus,
+        dailyOffset,
+        days,
+        newDailyKcal,
+        message: `Превышение +${surplus} ккал — это абсолютно нормально. Можно мягко вычесть по ${dailyOffset} ккал на следующие ${days} дн. (до ${newDailyKcal} ккал/день), и недельный баланс останется в цели.`
+    };
+}
+
+const RF_PRICE_PER_KG = {
+    "Мясо и птица": 460,
+    "Рыба и морепродукты": 680,
+    "Молочные продукты и яйца": 250,
+    "Молочное и яйца": 250,
+    "Овощи, фрукты и зелень": 190,
+    "Овощи и фрукты": 190,
+    "Крупы, макароны и хлеб": 140,
+    "Бакалея и крупы": 150,
+    "Орехи, масла и соусы": 620
+};
+
+export function estimateGroceryBudgetAndSavings(groceryItems = [], fridgeItems = []) {
+    const list = Array.isArray(groceryItems) ? groceryItems : [];
+    const inv = (Array.isArray(fridgeItems) ? fridgeItems : [])
+        .map(x => normalizeIngRoot(typeof x === "string" ? x : (x?.name || "")))
+        .filter(Boolean);
+
+    let totalRub = 0;
+    let savedRub = 0;
+
+    for (const item of list) {
+        const g = Math.max(30, Number(item.rawGrams || item.grams || 200));
+        const priceKg = RF_PRICE_PER_KG[item.dept] || 240;
+        const est = Math.round((g / 1000) * priceKg);
+        const root = normalizeIngRoot(item.name || "");
+        const inFridge = item.inFridge || (root && inv.some(f => root.includes(f) || f.includes(root)));
+        if (inFridge) {
+            savedRub += est;
+        } else {
+            totalRub += est;
+        }
+    }
+
+    // Округляем до 50 ₽ для реалистичной оценки
+    const round50 = (n) => Math.round(n / 50) * 50;
+    return {
+        estimatedRub: round50(totalRub),
+        savedRub: round50(savedRub),
+        itemsCount: list.length
+    };
+}

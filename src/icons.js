@@ -215,7 +215,11 @@ export const ICONS = {
 
     listOrdered: `<path d="M9.5 6.5h10.5"/><path d="M9.5 12h10.5"/><path d="M9.5 17.5h10.5"/><path d="M4.5 6.5h1.5"/><path d="M4.5 12h1.5"/><path d="M4.5 17.5h1.5"/>`
 
-
+,
+    camera: `<path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.6l1.2-1.7A1.5 1.5 0 0 1 10.5 3.7h3a1.5 1.5 0 0 1 1.2.6L15.9 6h1.6A2.5 2.5 0 0 1 20 8.5v8.5a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17V8.5Z" fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="12.5" r="3.4" stroke="currentColor" stroke-width="1.8"/>`,
+    barcode: `<path d="M4 6v12M7.5 6v12M10.5 6v12M14 6v12M16.5 6v12M20 6v12" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><rect x="3" y="4" width="18" height="16" rx="2" fill="currentColor" fill-opacity="0.08"/>`,
+    fridge: `<rect x="5" y="2.8" width="14" height="18.4" rx="2.6" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.8"/><path d="M5 10h14M8.5 6v2M8.5 13v3.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>`,
+    truck: `<path d="M2.8 6.5h11v9.5h-11z" fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M13.8 9.5h4.2l2.6 3v3.5h-6.8V9.5Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="7" cy="17.5" r="2" stroke="currentColor" stroke-width="1.8"/><circle cx="17.2" cy="17.5" r="2" stroke="currentColor" stroke-width="1.8"/>`,
 };
 
 /**

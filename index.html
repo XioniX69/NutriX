@@ -115,6 +115,9 @@
                     <span>Настроить мой рацион</span>
                     <svg class="nx-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg>
                 </button>
+                <button type="button" class="nx-btn-ghost nx-mt-8" style="width:100%; max-width:340px;" onclick="openQuickQuiz()">
+                    Быстрый квиз с Нико (30 сек)
+                </button>
                 <div class="welcome-footnote">
                     Займёт меньше минуты · Автосинхронизация через Telegram Cloud
                 </div>
@@ -254,6 +257,29 @@
                 </span>
                 <span id="home-complete-day-meta" class="nx-complete-day-meta">0 / 4</span>
             </button>
+
+            <div class="nx-v15-tools" data-nx-stagger>
+                <button type="button" class="nx-v15-pill" onclick="openPhotoFoodScanner()">
+                    <svg class="nx-icon nx-icon--active" width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.6l1.2-1.7A1.5 1.5 0 0 1 10.5 3.7h3a1.5 1.5 0 0 1 1.2.6L15.9 6h1.6A2.5 2.5 0 0 1 20 8.5v8.5a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17V8.5Z" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12.5" r="3.2" stroke="currentColor" stroke-width="1.8"/></svg>
+                    <span>AI-фото</span>
+                </button>
+                <button type="button" class="nx-v15-pill" onclick="openBarcodeScanner()">
+                    <svg class="nx-icon nx-icon--active" width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M4 6v12M7.5 6v12M10.5 6v12M14 6v12M16.5 6v12M20 6v12" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
+                    <span>Штрих-код</span>
+                </button>
+                <button type="button" class="nx-v15-pill" onclick="openFridgeMatchModal()">
+                    <svg class="nx-icon nx-icon--active" width="16" height="16" viewBox="0 0 24 24" fill="none"><rect x="5" y="2.8" width="14" height="18.4" rx="2.6" stroke="currentColor" stroke-width="1.8"/><path d="M5 10h14M8.5 6v2M8.5 13v3.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+                    <span>Холодильник</span>
+                </button>
+                <button type="button" class="nx-v15-pill" onclick="toggleTrainingDayMode()">
+                    <svg class="nx-icon nx-icon--active" width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+                    <span>Тренировка</span>
+                </button>
+                <button type="button" class="nx-v15-pill" onclick="openRebalanceModal()">
+                    <svg class="nx-icon nx-icon--active" width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M12 4v16M5 8h14M7 8l-2 6h4l-2-6Zm10 0-2 6h4l-2-6Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+                    <span>Ребаланс</span>
+                </button>
+            </div>
 
             <div class="nx-action-strip" onclick="openZeroGuiltModal()" data-nx-stagger>
                 <div class="nx-row nx-minw0">
@@ -444,6 +470,9 @@
                     </span>
                     <span class="store-launch-cta-sub">Крупный экран · не гаснет</span>
                 </button>
+                <button type="button" class="nx-btn-ghost nx-mt-8" style="width:100%;" onclick="openDeliveryExportModal()">
+                    Доставка РФ, список и оценка бюджета
+                </button>
 
                 <div id="grocery-pantry-bar" class="pantry-summary-bar hidden" onclick="openPantryModal()">
                     <span class="nx-row"><svg class="nx-icon nx-text-accent" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="icon-duotone" d="M12 3.25 4.5 7.25v9.5L12 20.75l7.5-4v-9.5L12 3.25Z"/> <path d="M12 3.25 4.5 7.25v9.5L12 20.75l7.5-4v-9.5L12 3.25Z"/><path d="M4.5 7.25 12 11.25l7.5-4"/><path d="M12 11.25v9.5"/><path d="m8.25 5.25 7.5 4"/></svg><span>Есть дома: <strong id="grocery-pantry-count">0</strong></span></span>
@@ -488,6 +517,14 @@
                 </div>
                 <button class="nx-icon-circle" onclick="openCheckInModal()" title="Внести замер" aria-label="Внести замер">
                     <svg class="nx-icon nx-text-accent" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+                </button>
+            </div>
+            <div class="nx-v15-prog-row">
+                <button type="button" class="nx-v15-pill nx-v15-pill--wide" onclick="openAdaptiveTdeeModal()">
+                    <span>Адаптивный TDEE (EMA)</span>
+                </button>
+                <button type="button" class="nx-v15-pill nx-v15-pill--wide" onclick="generateAndShareStoryCard()">
+                    <span>Карточка для Stories</span>
                 </button>
             </div>
 
@@ -648,7 +685,9 @@
             </div>
 
             <button class="nx-btn-ghost nx-mt-0 nx-mb-8" onclick="openWelcomeReplay()">О NutriX</button>
-            <button class="nx-btn-ghost nx-mt-0 nx-mb-10" onclick="replayNikoTourFromProfile()">Повторить тур с Нико</button>
+            <button class="nx-btn-ghost nx-mt-0 nx-mb-8" onclick="replayNikoTourFromProfile()">Повторить тур с Нико</button>
+            <button class="nx-btn-ghost nx-mt-0 nx-mb-8" onclick="openPushPrefsModal()">Умные напоминания Нико</button>
+            <button class="nx-btn-ghost nx-mt-0 nx-mb-10" onclick="openQuickQuiz()">Пройти быстрый квиз заново</button>
 
             <button id="owner-admin-btn" class="nx-btn-ghost nx-btn-ghost--accent nx-mb-8 hidden" onclick="openAdminModal()">
                 <svg class="nx-icon nx-icon--active" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="icon-duotone" d="M12 3.25 5 6.25v5.5c0 4.4 3 7.8 7 9 4-1.2 7-4.6 7-9v-5.5l-7-3Z"/> <path d="M12 3.25 5 6.25v5.5c0 4.4 3 7.8 7 9 4-1.2 7-4.6 7-9v-5.5l-7-3Z"/><path d="m9.25 12 2 2 3.75-3.75"/></svg>
@@ -1527,36 +1566,6 @@
         </div>
     </div>
     <!-- МАСКОТ НИКО: 3-ШАГОВЫЙ ТУР ДЛЯ НОВИЧКОВ -->
-    <div id="niko-tour-overlay" class="niko-tour-overlay hidden" aria-live="polite">
-        <div class="niko-tour-card">
-            <div class="niko-tour-top">
-                <div class="niko-tour-img-wrap">
-                    <img id="niko-tour-img" class="niko-sprite niko-breathe" src="./assets/niko/idle.webp" width="76" height="76" alt="Нико">
-                </div>
-                <div class="nx-flex-1">
-                    <div id="niko-tour-step" class="niko-tour-step">Шаг 1 из 3</div>
-                    <div id="niko-tour-title" class="niko-tour-title">Привет! Я Нико</div>
-                    <div id="niko-tour-text" class="niko-tour-text"></div>
-                </div>
-            </div>
-            <div class="niko-tour-actions">
-                <button type="button" class="text-btn nx-text-muted" onclick="skipNikoTour()">Пропустить</button>
-                <button type="button" id="niko-tour-next-btn" class="btn-submit" style="flex:0 0 auto; padding:10px 22px;" onclick="nextNikoTourStep()">Дальше</button>
-            </div>
-        </div>
-    </div>
-
-    <!-- МАСКОТ НИКО: КОНТЕКСТНАЯ ПОДСКАЗКА «ПЕРВАЯ ВСТРЕЧА» -->
-    <div id="niko-hint-banner" class="niko-hint-banner hidden" aria-live="polite">
-        <div class="niko-hint-img-wrap">
-            <img id="niko-hint-img" class="niko-sprite" src="./assets/niko/guide.webp" width="50" height="50" alt="Нико">
-        </div>
-        <div class="nx-flex-1">
-            <div id="niko-hint-title" class="niko-hint-title">Нико</div>
-            <div id="niko-hint-text" class="niko-hint-text"></div>
-        </div>
-        <button type="button" class="niko-hint-ok" onclick="dismissNikoHint()">Понял</button>
-    </div>
-    <script type="module" src="/src/main.js"></script>
+<script type="module" src="/src/main.js"></script>
 </body>
 </html>

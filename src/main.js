@@ -83,6 +83,49 @@ import {
     replayNikoTourFromProfile
 } from "./mascot.js";
 import {
+    registerOnboardingHooks,
+    openQuickQuiz,
+    closeQuickQuiz,
+    quizSelectGoal,
+    quizSelectGender,
+    quizSelectMode,
+    quizToggleExclusion,
+    quizNextStep,
+    quizPrevStep,
+    completeQuickQuiz
+} from "./onboarding.js";
+import {
+    registerScannerHooks,
+    openBarcodeScanner,
+    openPhotoFoodScanner,
+    closeFoodScanner,
+    runBarcodeLookup,
+    setBarcodeWeight,
+    handlePhotoFoodFileChange,
+    runPhotoFoodAnalysis,
+    commitScannedMealToDiary
+} from "./scanner.js";
+import {
+    registerSmartToolsHooks,
+    closeSmartModal,
+    openFridgeMatchModal,
+    addFridgeRecipeToToday,
+    openRebalanceModal,
+    applyZeroGuiltRebalance,
+    openAdaptiveTdeeModal,
+    applyAdaptiveTdeeKcal,
+    toggleTrainingDayMode,
+    openDeliveryExportModal,
+    copyCleanGroceryList,
+    openPushPrefsModal,
+    savePushPrefsFromModal
+} from "./smartTools.js";
+import {
+    registerShareCardHooks,
+    generateAndShareStoryCard
+} from "./shareCard.js";
+
+import {
     showToast,
     applyTheme,
     showWelcomeScreen,
@@ -271,6 +314,37 @@ document.addEventListener("visibilitychange", () => {
 });
 
 // 4. Экспорт всех обработчиков HTML-атрибутов в глобальный window
+
+registerOnboardingHooks({
+    onQuizComplete: () => {
+        document.getElementById("welcome-view")?.classList.add("hidden");
+        document.getElementById("onboarding-view")?.classList.add("hidden");
+        document.getElementById("main-view")?.classList.remove("hidden");
+        document.getElementById("bottom-nav")?.classList.remove("hidden");
+        renderApp();
+        switchTab("home");
+        setTimeout(() => startNikoOnboardingTour(false), 450);
+    },
+    onOpenFullOnboarding: () => showOnboarding(false)
+});
+
+registerScannerHooks({
+    onMealLogged: (title, kcal) => {
+        renderApp();
+        showToast(`Добавлено: ${title} (${kcal} ккал)`);
+    },
+    onShowToast: (msg) => showToast(msg)
+});
+
+registerSmartToolsHooks({
+    onStateUpdated: () => renderApp(),
+    onShowToast: (msg) => showToast(msg)
+});
+
+registerShareCardHooks({
+    onShowToast: (msg) => showToast(msg)
+});
+
 Object.assign(window, {
     getTodayDayIndex,
     haptic,
@@ -444,7 +518,18 @@ function withTimeout(promise, ms = 1500) {
     ]);
 }
 
+
+function registerOfflineServiceWorker() {
+    if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
+    const isSecure = location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1";
+    if (!isSecure) return;
+    window.addEventListener("load", () => {
+        navigator.serviceWorker.register("./sw.js").catch(() => {});
+    }, { once: true });
+}
+
 function bootstrapNutriX() {
+    registerOfflineServiceWorker();
     try {
         NutriXPerf.init();
         initStoreModeSystem();

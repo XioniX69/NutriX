@@ -7,17 +7,49 @@
      «Ужин готов», срочный дозаказ в магазине, inline-кнопка «Отбить пять»)
    ========================================================================= */
 
-const CORS_HEADERS = {
-    "Access-Control-Allow-Origin": "*",
+const DEFAULT_ALLOWED_ORIGINS = [
+    "https://xionix69.github.io",
+    "http://localhost:5173",
+    "http://localhost:4173",
+    "http://127.0.0.1:5173",
+    "http://127.0.0.1:4173"
+];
+
+let _activeCorsHeaders = {
+    "Access-Control-Allow-Origin": "https://xionix69.github.io",
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type, X-Telegram-Init-Data"
+    "Access-Control-Allow-Headers": "Content-Type, X-Telegram-Init-Data",
+    "Vary": "Origin"
 };
 
-function jsonRes(data, status = 200) {
+function buildCorsHeaders(request, env) {
+    const origin = (request.headers.get("Origin") || "").trim();
+    const custom = String(env?.ALLOWED_ORIGINS || "")
+        .split(",")
+        .map(s => s.trim())
+        .filter(Boolean);
+    const allowed = new Set([...DEFAULT_ALLOWED_ORIGINS, ...custom]);
+    const allowOrigin = (origin && allowed.has(origin))
+        ? origin
+        : (custom[0] || DEFAULT_ALLOWED_ORIGINS[0]);
+    return {
+        "Access-Control-Allow-Origin": allowOrigin,
+        "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+        "Access-Control-Allow-Headers": "Content-Type, X-Telegram-Init-Data",
+        "Vary": "Origin"
+    };
+}
+
+function jsonRes(data, status = 200, cors = _activeCorsHeaders) {
     return new Response(JSON.stringify(data), {
         status,
-        headers: { ...CORS_HEADERS, "Content-Type": "application/json; charset=utf-8" }
+        headers: { ...cors, "Content-Type": "application/json; charset=utf-8" }
     });
+}
+
+async function sha256Hex(str) {
+    const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(str));
+    return toHex(new Uint8Array(buf));
 }
 
 function getTodayDateStr() {
@@ -318,13 +350,77 @@ async function dispatchNikoAchievement(env, db, fam, actor, eventType, payload =
 }
 
 /* =========================================================================
-   AI-РАСЧЁТ КБЖУ (OPENROUTER)
+   AI-РАСЧЁТ КБЖУ (OPENROUTER): ТЕКСТ + ФОТО + КЭШ И КВОТЫ В D1
    ========================================================================= */
+async function resolveAiUserKey(request, env) {
+    const initData = request.headers.get("X-Telegram-Init-Data");
+    if (env.TELEGRAM_BOT_TOKEN) {
+        const tgUser = await verifyTelegramInitData(initData, env.TELEGRAM_BOT_TOKEN);
+        if (tgUser) return { key: `tg:${tgUser.id}`, tgUser };
+        // Разрешаем dev-запросы с localhost, но блокируем анонимный трафик в проде
+        const origin = request.headers.get("Origin") || "";
+        if (origin.startsWith("http://localhost") || origin.startsWith("http://127.0.0.1")) {
+            return { key: "dev:local", tgUser: null };
+        }
+        return { key: null, tgUser: null };
+    }
+    const ip = request.headers.get("CF-Connecting-IP") || "anon";
+    return { key: `ip:${ip}`, tgUser: null };
+}
+
+async function checkAndIncrementAiQuota(db, userKey, env, cost = 1) {
+    const limit = Math.max(5, Number(env?.AI_DAILY_LIMIT) || 25);
+    if (!db || !userKey) return { allowed: true, used: 0, limit };
+    const today = getTodayDateStr();
+    const row = await db.prepare(
+        `SELECT req_count FROM ai_usage_daily WHERE user_key = ? AND date_str = ?`
+    ).bind(userKey, today).first();
+    const used = Number(row?.req_count || 0);
+    if (used + cost > limit) {
+        return { allowed: false, used, limit };
+    }
+    await db.prepare(`
+        INSERT INTO ai_usage_daily (user_key, date_str, req_count, updated_at)
+        VALUES (?, ?, ?, ?)
+        ON CONFLICT(user_key, date_str) DO UPDATE SET
+            req_count = req_count + excluded.req_count,
+            updated_at = excluded.updated_at
+    `).bind(userKey, today, cost, Date.now()).run();
+    return { allowed: true, used: used + cost, limit };
+}
+
 async function handleAiNutrition(request, env) {
+    const { key: userKey } = await resolveAiUserKey(request, env);
+    if (!userKey) return jsonRes({ error: "Требуется запуск внутри Telegram Mini App" }, 401);
+
     const body = await request.json().catch(() => ({}));
-    const desc = String(body.food_description || "").trim();
+    const desc = String(body.food_description || "").trim().slice(0, 280);
     if (!desc) return jsonRes({ error: "food_description required" }, 400);
     if (!env.OPENROUTER_API_KEY) return jsonRes({ error: "OPENROUTER_API_KEY missing" }, 503);
+
+    const norm = desc.toLowerCase().replace(/\s+/g, " ");
+    const qHash = await sha256Hex(norm);
+
+    // 1. Проверяем кэш в D1 (экономия токенов OpenRouter)
+    if (env.DB) {
+        const cached = await env.DB.prepare(
+            `SELECT result_json FROM ai_nutrition_cache WHERE query_hash = ?`
+        ).bind(qHash).first();
+        if (cached?.result_json) {
+            const parsed = safeJsonParse(cached.result_json, null);
+            if (parsed && parsed.kcal > 0) {
+                env.DB.prepare(`UPDATE ai_nutrition_cache SET hits = hits + 1, updated_at = ? WHERE query_hash = ?`)
+                    .bind(Date.now(), qHash).run().catch(() => {});
+                return jsonRes({ ...parsed, cached: true });
+            }
+        }
+    }
+
+    // 2. Проверяем дневную квоту в D1
+    const quota = await checkAndIncrementAiQuota(env.DB, userKey, env, 1);
+    if (!quota.allowed) {
+        return jsonRes({ error: `Дневной лимит AI-расчётов исчерпан (${quota.limit}/день). Попробуй завтра.`, quota }, 429);
+    }
 
     const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
         method: "POST",
@@ -350,21 +446,181 @@ async function handleAiNutrition(request, env) {
     const data = await res.json();
     const raw = data?.choices?.[0]?.message?.content || "{}";
     const parsed = safeJsonParse(raw, {});
-    return jsonRes({
-        kcal: Math.round(Number(parsed.kcal) || 320),
-        protein: Math.round(Number(parsed.protein) || 16),
-        fat: Math.round(Number(parsed.fat) || 12),
-        carbs: Math.round(Number(parsed.carbs) || 34)
+    const result = {
+        kcal: Math.max(1, Math.round(Number(parsed.kcal) || 320)),
+        protein: Math.max(0, Math.round(Number(parsed.protein) || 16)),
+        fat: Math.max(0, Math.round(Number(parsed.fat) || 12)),
+        carbs: Math.max(0, Math.round(Number(parsed.carbs) || 34))
+    };
+
+    if (env.DB) {
+        await env.DB.prepare(`
+            INSERT INTO ai_nutrition_cache (query_hash, query_text, result_json, hits, created_at, updated_at)
+            VALUES (?, ?, ?, 1, ?, ?)
+            ON CONFLICT(query_hash) DO UPDATE SET result_json = excluded.result_json, updated_at = excluded.updated_at
+        `).bind(qHash, norm, JSON.stringify(result), Date.now(), Date.now()).run().catch(() => {});
+    }
+
+    return jsonRes({ ...result, cached: false, quota });
+}
+
+async function handleAiPhoto(request, env) {
+    const { key: userKey } = await resolveAiUserKey(request, env);
+    if (!userKey) return jsonRes({ error: "Требуется запуск внутри Telegram Mini App" }, 401);
+    if (!env.OPENROUTER_API_KEY) return jsonRes({ error: "OPENROUTER_API_KEY missing" }, 503);
+
+    const body = await request.json().catch(() => ({}));
+    const imgB64 = String(body.image_base64 || "").trim();
+    const hint = String(body.hint || "").trim().slice(0, 160);
+    if (!imgB64 || !imgB64.startsWith("data:image/")) {
+        return jsonRes({ error: "Требуется изображение в формате data:image/..." }, 400);
+    }
+    if (imgB64.length > 780000) {
+        return jsonRes({ error: "Фото слишком большое (макс. ~550 КБ после сжатия)" }, 413);
+    }
+
+    const quota = await checkAndIncrementAiQuota(env.DB, userKey, env, 2);
+    if (!quota.allowed) {
+        return jsonRes({ error: `Дневной лимит AI-расчётов исчерпан (${quota.limit}/день).`, quota }, 429);
+    }
+
+    const userParts = [
+        {
+            type: "text",
+            text: `Определи блюдо на фото, оцени общий вес порции в граммах и КБЖУ.${hint ? ` Комментарий пользователя: ${hint}.` : ""} Верни строго JSON: {"title": "название на русском", "grams": number, "kcal": number, "protein": number, "fat": number, "carbs": number, "items": ["ингредиент 1", "ингредиент 2"], "confidence": "high|medium|low"}`
+        },
+        {
+            type: "image_url",
+            image_url: { url: imgB64 }
+        }
+    ];
+
+    const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+        method: "POST",
+        headers: {
+            "Authorization": `Bearer ${env.OPENROUTER_API_KEY}`,
+            "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+            model: "openai/gpt-4o-mini",
+            temperature: 0.15,
+            response_format: { type: "json_object" },
+            messages: [
+                {
+                    role: "system",
+                    content: "Ты опытный спортивный нутрициолог. Точно оцениваешь порцию и КБЖУ по фото тарелки или этикетки. Отвечай только валидным JSON на русском языке."
+                },
+                { role: "user", content: userParts }
+            ]
+        })
     });
+
+    if (!res.ok) return jsonRes({ error: "AI Vision upstream error" }, 502);
+    const data = await res.json();
+    const raw = data?.choices?.[0]?.message?.content || "{}";
+    const parsed = safeJsonParse(raw, {});
+    return jsonRes({
+        title: String(parsed.title || "Блюдо по фото").slice(0, 80),
+        grams: Math.max(20, Math.round(Number(parsed.grams) || 280)),
+        kcal: Math.max(10, Math.round(Number(parsed.kcal) || 360)),
+        protein: Math.max(0, Math.round(Number(parsed.protein) || 20)),
+        fat: Math.max(0, Math.round(Number(parsed.fat) || 14)),
+        carbs: Math.max(0, Math.round(Number(parsed.carbs) || 35)),
+        items: Array.isArray(parsed.items) ? parsed.items.slice(0, 8).map(s => String(s).slice(0, 48)) : [],
+        confidence: ["high", "medium", "low"].includes(parsed.confidence) ? parsed.confidence : "medium",
+        quota
+    });
+}
+
+/* =========================================================================
+   УМНЫЕ CRON-УВЕДОМЛЕНИЯ НИКО (УТРО / ВЕЧЕР / ВОСКРЕСЕНЬЕ)
+   ========================================================================= */
+async function runScheduledNikoPushes(env) {
+    if (!env.DB || !env.TELEGRAM_BOT_TOKEN) return;
+    const nowMs = Date.now();
+    const appUrl = env.BOT_USERNAME ? `https://t.me/${env.BOT_USERNAME}` : "https://xionix69.github.io/NutriX/";
+
+    const rows = await env.DB.prepare(`
+        SELECT * FROM user_push_prefs
+        WHERE morning_enabled = 1 OR evening_enabled = 1 OR sunday_enabled = 1
+        LIMIT 500
+    `).all();
+
+    for (const u of (rows.results || [])) {
+        const offsetMin = Number.isFinite(Number(u.tz_offset_min)) ? Number(u.tz_offset_min) : 180;
+        const local = new Date(nowMs + offsetMin * 60000);
+        const hour = local.getUTCHours();
+        const dow = local.getUTCDay(); // 0 = Sunday
+        const localDate = local.toISOString().slice(0, 10);
+        const name = escapeHtml(u.first_name || "Привет");
+        const replyMarkup = {
+            inline_keyboard: [[{ text: "Открыть NutriX", url: appUrl }]]
+        };
+
+        // 1. Утро (08:00–09:59): план дня
+        if (u.morning_enabled && hour >= 8 && hour <= 9 && u.last_morning_date !== localDate) {
+            const ok = await sendTelegramMessage(
+                env,
+                u.tg_id,
+                `<b>Нико · Доброе утро, ${name}</b>
+Меню на сегодня уже ждёт в NutriX. Дневная цель: <b>${u.daily_kcal || 2000} ккал</b> — начнём с завтрака?`,
+                replyMarkup
+            );
+            if (ok) {
+                await env.DB.prepare(`UPDATE user_push_prefs SET last_morning_date = ? WHERE tg_id = ?`)
+                    .bind(localDate, u.tg_id).run().catch(() => {});
+            }
+            continue;
+        }
+
+        // 2. Вечер (20:00–21:59): сохранение серии, если день ещё не закрыт
+        if (u.evening_enabled && hour >= 20 && hour <= 21 && u.last_evening_date !== localDate && u.last_day_done_date !== localDate) {
+            const streakLine = (u.streak_days || 0) >= 2
+                ? `Не дай сгореть серии в <b>${u.streak_days} дн.</b> — отметь оставшиеся приёмы пищи.`
+                : `Отметь ужин за 10 секунд, чтобы закрепить результат дня.`;
+            const ok = await sendTelegramMessage(
+                env,
+                u.tg_id,
+                `<b>Нико · Итог дня</b>
+${streakLine}`,
+                replyMarkup
+            );
+            if (ok) {
+                await env.DB.prepare(`UPDATE user_push_prefs SET last_evening_date = ? WHERE tg_id = ?`)
+                    .bind(localDate, u.tg_id).run().catch(() => {});
+            }
+            continue;
+        }
+
+        // 3. Воскресенье (17:00–18:59): закупка на новую неделю
+        if (u.sunday_enabled && dow === 0 && hour >= 17 && hour <= 18 && u.last_sunday_date !== localDate) {
+            const ok = await sendTelegramMessage(
+                env,
+                u.tg_id,
+                `<b>Нико · План на неделю</b>
+Воскресенье — лучшее время собрать рацион на 7 дней и список покупок в 1 клик. Заглянем в корзину?`,
+                replyMarkup
+            );
+            if (ok) {
+                await env.DB.prepare(`UPDATE user_push_prefs SET last_sunday_date = ? WHERE tg_id = ?`)
+                    .bind(localDate, u.tg_id).run().catch(() => {});
+            }
+        }
+    }
 }
 
 /* =========================================================================
    ГЛАВНЫЙ ROUTER WORKER
    ========================================================================= */
 export default {
+    async scheduled(event, env, ctx) {
+        ctx.waitUntil(runScheduledNikoPushes(env));
+    },
+
     async fetch(request, env) {
+        _activeCorsHeaders = buildCorsHeaders(request, env);
         if (request.method === "OPTIONS") {
-            return new Response(null, { status: 204, headers: CORS_HEADERS });
+            return new Response(null, { status: 204, headers: _activeCorsHeaders });
         }
 
         const url = new URL(request.url);
@@ -390,9 +646,61 @@ export default {
             return jsonRes({ ok: true });
         }
 
-        // 2. Корневой AI-расчёт КБЖУ
+        // 2. Корневой AI-расчёт КБЖУ (текст) и AI-фото тарелки
         if (path === "/" && request.method === "POST") {
             return handleAiNutrition(request, env);
+        }
+        if (path === "/ai/photo" && request.method === "POST") {
+            return handleAiPhoto(request, env);
+        }
+
+        // 2b. Настройки умных уведомлений Нико (/user/push-prefs)
+        if (path === "/user/push-prefs") {
+            if (!env.DB) return jsonRes({ error: "DB not configured" }, 503);
+            const tgUser = await verifyTelegramInitData(request.headers.get("X-Telegram-Init-Data"), env.TELEGRAM_BOT_TOKEN);
+            if (!tgUser) return jsonRes({ error: "Unauthorized" }, 401);
+            if (request.method === "GET") {
+                const row = await env.DB.prepare(`SELECT * FROM user_push_prefs WHERE tg_id = ?`).bind(tgUser.id).first();
+                return jsonRes({
+                    prefs: row ? {
+                        morningEnabled: Boolean(row.morning_enabled),
+                        eveningEnabled: Boolean(row.evening_enabled),
+                        sundayEnabled: Boolean(row.sunday_enabled),
+                        tzOffsetMin: Number(row.tz_offset_min) || 180
+                    } : { morningEnabled: true, eveningEnabled: true, sundayEnabled: true, tzOffsetMin: 180 }
+                });
+            }
+            if (request.method === "POST") {
+                const b = await request.json().catch(() => ({}));
+                await env.DB.prepare(`
+                    INSERT INTO user_push_prefs (
+                        tg_id, first_name, tz_offset_min, morning_enabled, evening_enabled, sunday_enabled,
+                        daily_kcal, streak_days, last_day_done_date, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(tg_id) DO UPDATE SET
+                        first_name = excluded.first_name,
+                        tz_offset_min = excluded.tz_offset_min,
+                        morning_enabled = excluded.morning_enabled,
+                        evening_enabled = excluded.evening_enabled,
+                        sunday_enabled = excluded.sunday_enabled,
+                        daily_kcal = excluded.daily_kcal,
+                        streak_days = excluded.streak_days,
+                        last_day_done_date = CASE WHEN excluded.last_day_done_date != '' THEN excluded.last_day_done_date ELSE user_push_prefs.last_day_done_date END,
+                        updated_at = excluded.updated_at
+                `).bind(
+                    tgUser.id,
+                    tgUser.first_name,
+                    Math.max(-720, Math.min(840, Number(b.tzOffsetMin ?? 180))),
+                    b.morningEnabled === false ? 0 : 1,
+                    b.eveningEnabled === false ? 0 : 1,
+                    b.sundayEnabled === false ? 0 : 1,
+                    Math.max(1000, Math.min(6000, Number(b.dailyKcal) || 2000)),
+                    Math.max(0, Number(b.streakDays) || 0),
+                    String(b.lastDayDoneDate || "").slice(0, 10),
+                    Date.now()
+                ).run();
+                return jsonRes({ ok: true });
+            }
         }
 
         // 3. Телеметрия /ping
@@ -420,10 +728,11 @@ export default {
             const fiveMinAgo = Date.now() - 5 * 60 * 1000;
             const online = await env.DB.prepare(`SELECT COUNT(*) AS c FROM telemetry_users WHERE last_seen >= ?`).bind(fiveMinAgo).first();
             const total = await env.DB.prepare(`SELECT COUNT(*) AS c FROM telemetry_users`).first();
+            const aiSum = await env.DB.prepare(`SELECT COALESCE(SUM(req_count), 0) AS s FROM ai_usage_daily`).first().catch(() => ({ s: 0 }));
             return jsonRes({
                 online_5m: online?.c || 1,
                 total_users: total?.c || 1,
-                ai_requests: 0
+                ai_requests: Number(aiSum?.s || 0)
             });
         }
 

@@ -89,7 +89,7 @@ import {
     quizSelectGoal,
     quizSelectGender,
     quizSelectMode,
-    quizToggleExclusion, quizToggleVegan,
+    quizToggleExclusion,
     quizToggleVegan,
     quizNextStep,
     quizPrevStep,
@@ -395,7 +395,7 @@ registerShareCardHooks({
 Object.assign(window, {
     // NutriX v15: Quick Quiz, Scanner/Photo, Smart Tools, Share Story
     openQuickQuiz, closeQuickQuiz, quizSelectGoal, quizSelectGender, quizSelectMode,
-    quizToggleExclusion, quizNextStep, quizPrevStep, completeQuickQuiz,
+    quizToggleExclusion, quizToggleVegan, quizNextStep, quizPrevStep, completeQuickQuiz,
     openBarcodeScanner, openPhotoFoodScanner, closeFoodScanner, runBarcodeLookup,
     setBarcodeWeight, handlePhotoFoodFileChange, runPhotoFoodAnalysis, commitScannedMealToDiary, startLiveBarcodeCamera,
     closeSmartModal, openFridgeMatchModal, addFridgeRecipeToToday, openRebalanceModal,

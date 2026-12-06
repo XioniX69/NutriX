@@ -7,13 +7,27 @@
      «Ужин готов», срочный дозаказ в магазине, inline-кнопка «Отбить пять»)
    ========================================================================= */
 
-const DEFAULT_ALLOWED_ORIGINS = [
-    "https://xionix69.github.io",
+const PROD_ALLOWED_ORIGINS = [
+    "https://xionix69.github.io"
+];
+const DEV_LOCAL_ORIGINS = [
     "http://localhost:5173",
     "http://localhost:4173",
     "http://127.0.0.1:5173",
     "http://127.0.0.1:4173"
 ];
+const VALID_SLOTS = new Set(["breakfast", "lunch", "snack", "dinner"]);
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+const SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+    "Strict-Transport-Security": "max-age=31536000; includeSubDomains; preload",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+    "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
+    "Cache-Control": "no-store"
+};
 
 let _activeCorsHeaders = {
     "Access-Control-Allow-Origin": "https://xionix69.github.io",
@@ -22,16 +36,30 @@ let _activeCorsHeaders = {
     "Vary": "Origin"
 };
 
-function buildCorsHeaders(request, env) {
-    const origin = (request.headers.get("Origin") || "").trim();
+function getAllowedOriginsSet(env) {
     const custom = String(env?.ALLOWED_ORIGINS || "")
         .split(",")
         .map(s => s.trim())
         .filter(Boolean);
-    const allowed = new Set([...DEFAULT_ALLOWED_ORIGINS, ...custom]);
+    const list = [...PROD_ALLOWED_ORIGINS, ...custom];
+    if (String(env?.ALLOW_DEV_LOCAL || "") === "true") {
+        list.push(...DEV_LOCAL_ORIGINS);
+    }
+    return new Set(list);
+}
+
+function isOriginAllowed(request, env) {
+    const origin = (request.headers.get("Origin") || "").trim();
+    if (!origin) return true; // non-browser / server-to-server (e.g. Telegram webhook)
+    return getAllowedOriginsSet(env).has(origin);
+}
+
+function buildCorsHeaders(request, env) {
+    const origin = (request.headers.get("Origin") || "").trim();
+    const allowed = getAllowedOriginsSet(env);
     const allowOrigin = (origin && allowed.has(origin))
         ? origin
-        : (custom[0] || DEFAULT_ALLOWED_ORIGINS[0]);
+        : PROD_ALLOWED_ORIGINS[0];
     return {
         "Access-Control-Allow-Origin": allowOrigin,
         "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
@@ -40,11 +68,75 @@ function buildCorsHeaders(request, env) {
     };
 }
 
-function jsonRes(data, status = 200, cors = _activeCorsHeaders) {
+function jsonRes(data, status = 200, cors = _activeCorsHeaders, extraHeaders = {}) {
     return new Response(JSON.stringify(data), {
         status,
-        headers: { ...cors, "Content-Type": "application/json; charset=utf-8" }
+        headers: {
+            ...SECURITY_HEADERS,
+            ...cors,
+            ...extraHeaders,
+            "Content-Type": "application/json; charset=utf-8"
+        }
     });
+}
+
+/* Sliding-window in-isolate rate limiter */
+const _rateBuckets = new Map();
+function checkRateLimit(bucketKey, maxReqs, windowMs) {
+    const now = Date.now();
+    let arr = _rateBuckets.get(bucketKey);
+    if (!arr) {
+        arr = [];
+        _rateBuckets.set(bucketKey, arr);
+    }
+    const cutoff = now - windowMs;
+    while (arr.length && arr[0] <= cutoff) arr.shift();
+    if (arr.length >= maxReqs) {
+        const retrySec = Math.max(1, Math.ceil((arr[0] + windowMs - now) / 1000));
+        return { allowed: false, retryAfter: retrySec };
+    }
+    arr.push(now);
+    if (_rateBuckets.size > 4000) {
+        const firstKey = _rateBuckets.keys().next().value;
+        _rateBuckets.delete(firstKey);
+    }
+    return { allowed: true, retryAfter: 0 };
+}
+
+function timingSafeEqualStr(a, b) {
+    const sa = String(a || "");
+    const sb = String(b || "");
+    if (!sa || sa.length !== sb.length) return false;
+    let diff = 0;
+    for (let i = 0; i < sa.length; i++) {
+        diff |= sa.charCodeAt(i) ^ sb.charCodeAt(i);
+    }
+    return diff === 0;
+}
+
+function validateImageDataUrl(dataUrl, maxBytes = 600 * 1024) {
+    const m = /^data:image\/(jpeg|jpg|png|webp);base64,([A-Za-z0-9+/=]+)$/i.exec(String(dataUrl || "").trim());
+    if (!m) return { ok: false, error: "Разрешены только изображения JPEG, PNG или WebP" };
+    const mimeSub = m[1].toLowerCase();
+    const b64 = m[2];
+    const approxBytes = Math.floor((b64.length * 3) / 4) - (b64.endsWith("==") ? 2 : b64.endsWith("=") ? 1 : 0);
+    if (approxBytes < 32 || approxBytes > maxBytes) {
+        return { ok: false, error: "Недопустимый размер изображения (макс. 600 КБ)" };
+    }
+    try {
+        const headRaw = atob(b64.slice(0, 24));
+        const b = Array.from(headRaw, ch => ch.charCodeAt(0));
+        const isJpeg = b[0] === 0xFF && b[1] === 0xD8 && b[2] === 0xFF;
+        const isPng = b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4E && b[3] === 0x47;
+        const isWebp = b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 &&
+                       b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50;
+        if ((mimeSub === "jpeg" || mimeSub === "jpg") && !isJpeg) return { ok: false, error: "Повреждённый JPEG-файл" };
+        if (mimeSub === "png" && !isPng) return { ok: false, error: "Повреждённый PNG-файл" };
+        if (mimeSub === "webp" && !isWebp) return { ok: false, error: "Повреждённый WebP-файл" };
+        return { ok: true, mimeSub, approxBytes };
+    } catch (e) {
+        return { ok: false, error: "Некорректные данные изображения" };
+    }
 }
 
 async function sha256Hex(str) {
@@ -82,20 +174,26 @@ function toHex(bytes) {
     return Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
 }
 
-async function verifyTelegramInitData(initData, botToken) {
+async function verifyTelegramInitData(initData, botToken, maxAgeSec = 86400) {
     if (!initData || !botToken) return null;
     try {
         const params = new URLSearchParams(initData);
         const hash = params.get("hash");
-        if (!hash) return null;
+        if (!hash || !/^[a-f0-9]{64}$/i.test(hash)) return null;
         params.delete("hash");
+
+        const authDate = Number(params.get("auth_date") || 0);
+        const nowSec = Math.floor(Date.now() / 1000);
+        if (!authDate || authDate > nowSec + 300 || (nowSec - authDate) > maxAgeSec) {
+            return null;
+        }
 
         const entries = Array.from(params.entries()).sort((a, b) => a[0].localeCompare(b[0]));
         const dataCheckString = entries.map(([k, v]) => `${k}=${v}`).join("\n");
 
         const secretKey = await hmacSha256(new TextEncoder().encode("WebAppData"), botToken);
         const computed = toHex(await hmacSha256(secretKey, dataCheckString));
-        if (computed !== hash.toLowerCase()) return null;
+        if (!timingSafeEqualStr(computed, hash.toLowerCase())) return null;
 
         const userStr = params.get("user");
         if (!userStr) return null;
@@ -150,7 +248,9 @@ function escapeHtml(s) {
     return String(s || "")
         .replace(/&/g, "&amp;")
         .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;");
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
 }
 
 /* =========================================================================
@@ -354,18 +454,18 @@ async function dispatchNikoAchievement(env, db, fam, actor, eventType, payload =
    ========================================================================= */
 async function resolveAiUserKey(request, env) {
     const initData = request.headers.get("X-Telegram-Init-Data");
-    if ((env.TELEGRAM_BOT_TOKEN || env.BOT_TOKEN)) {
-        const tgUser = await verifyTelegramInitData(initData, (env.TELEGRAM_BOT_TOKEN || env.BOT_TOKEN));
-        if (tgUser) return { key: `tg:${tgUser.id}`, tgUser };
-        // Разрешаем dev-запросы с localhost, но блокируем анонимный трафик в проде
+    const botToken = env.TELEGRAM_BOT_TOKEN || env.BOT_TOKEN;
+    if (!botToken) return { key: null, tgUser: null };
+    const maxAge = Math.max(300, Number(env.INIT_DATA_MAX_AGE_SEC) || 86400);
+    const tgUser = await verifyTelegramInitData(initData, botToken, maxAge);
+    if (tgUser) return { key: `tg:${tgUser.id}`, tgUser };
+    if (String(env.ALLOW_DEV_LOCAL || "") === "true") {
         const origin = request.headers.get("Origin") || "";
-        if (origin.startsWith("http://localhost") || origin.startsWith("http://127.0.0.1")) {
+        if (DEV_LOCAL_ORIGINS.includes(origin)) {
             return { key: "dev:local", tgUser: null };
         }
-        return { key: null, tgUser: null };
     }
-    const ip = request.headers.get("CF-Connecting-IP") || "anon";
-    return { key: `ip:${ip}`, tgUser: null };
+    return { key: null, tgUser: null };
 }
 
 async function checkAndIncrementAiQuota(db, userKey, env, cost = 1) {
@@ -392,6 +492,8 @@ async function checkAndIncrementAiQuota(db, userKey, env, cost = 1) {
 async function handleAiNutrition(request, env) {
     const { key: userKey } = await resolveAiUserKey(request, env);
     if (!userKey) return jsonRes({ error: "Требуется запуск внутри Telegram Mini App" }, 401);
+    const rl = checkRateLimit(`ai:${userKey}`, 8, 60 * 1000);
+    if (!rl.allowed) return jsonRes({ error: "Слишком частые запросы. Подожди минуту." }, 429, _activeCorsHeaders, { "Retry-After": String(rl.retryAfter) });
 
     const body = await request.json().catch(() => ({}));
     const desc = String(body.food_description || "").trim().slice(0, 280);
@@ -487,14 +589,15 @@ async function handleAiPhoto(request, env) {
     const apiKey = env.OPENROUTER_API_KEY || env.OPENROUTER_KEY || "";
     if (!apiKey) return jsonRes({ error: "OPENROUTER_API_KEY missing" }, 503);
 
+    const rl = checkRateLimit(`ai:${userKey}`, 8, 60 * 1000);
+    if (!rl.allowed) return jsonRes({ error: "Слишком частые запросы. Подожди минуту." }, 429, _activeCorsHeaders, { "Retry-After": String(rl.retryAfter) });
+
     const body = await request.json().catch(() => ({}));
     const imgB64 = String(body.image_base64 || "").trim();
     const hint = String(body.hint || "").trim().slice(0, 160);
-    if (!imgB64 || !imgB64.startsWith("data:image/")) {
-        return jsonRes({ error: "Требуется изображение в формате data:image/..." }, 400);
-    }
-    if (imgB64.length > 780000) {
-        return jsonRes({ error: "Фото слишком большое (макс. ~550 КБ после сжатия)" }, 413);
+    const imgCheck = validateImageDataUrl(imgB64, 600 * 1024);
+    if (!imgCheck.ok) {
+        return jsonRes({ error: imgCheck.error }, imgCheck.error.includes("размер") ? 413 : 400);
     }
 
     const quota = await checkAndIncrementAiQuota(env.DB, userKey, env, 2);
@@ -570,7 +673,10 @@ async function handleAiPhoto(request, env) {
         if (res.status === 401 || res.status === 402) break;
     }
 
-    return jsonRes({ error: `OpenRouter (${lastStatus}): ${String(lastErrMsg).slice(0, 140)}` }, 502);
+    if (String(env.DEBUG_MODE || "") === "true") {
+        return jsonRes({ error: `OpenRouter (${lastStatus}): ${String(lastErrMsg).slice(0, 140)}` }, 502);
+    }
+    return jsonRes({ error: "Сервис распознавания фото временно недоступен. Попробуй позже." }, 502);
 }
 
 /* =========================================================================
@@ -660,15 +766,29 @@ export default {
 
     async fetch(request, env) {
         _activeCorsHeaders = buildCorsHeaders(request, env);
-        if (request.method === "OPTIONS") {
-            return new Response(null, { status: 204, headers: _activeCorsHeaders });
-        }
-
         const url = new URL(request.url);
         const path = url.pathname.replace(/\/+$/, "") || "/";
 
-        // 1. Telegram Bot Webhook (обработка inline-кнопок «Отбить пять» и «Сказать спасибо»)
+        if (request.method === "OPTIONS") {
+            if (!isOriginAllowed(request, env)) {
+                return new Response(null, { status: 403, headers: SECURITY_HEADERS });
+            }
+            return new Response(null, { status: 204, headers: { ...SECURITY_HEADERS, ..._activeCorsHeaders } });
+        }
+
+        if (path !== "/bot/webhook" && !isOriginAllowed(request, env)) {
+            return jsonRes({ error: "Origin not allowed" }, 403);
+        }
+
+        const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
+
+        // 1. Telegram Bot Webhook (строго с проверкой X-Telegram-Bot-Api-Secret-Token)
         if (path === "/bot/webhook" && request.method === "POST") {
+            const expectedSecret = String(env.TELEGRAM_WEBHOOK_SECRET || "");
+            const gotSecret = request.headers.get("X-Telegram-Bot-Api-Secret-Token") || "";
+            if (!expectedSecret || !timingSafeEqualStr(gotSecret, expectedSecret)) {
+                return jsonRes({ error: "Forbidden" }, 403);
+            }
             const update = await request.json().catch(() => ({}));
             const cq = update?.callback_query;
             if (cq?.data) {
@@ -744,26 +864,33 @@ export default {
             }
         }
 
-        // 3. Телеметрия /ping
+        // 3. Телеметрия /ping (только для авторизованных пользователей + rate limit)
         if (path === "/ping" && request.method === "POST") {
+            const rl = checkRateLimit(`ping:${clientIp}`, 10, 60 * 1000);
+            if (!rl.allowed) return jsonRes({ error: "Too many requests" }, 429, _activeCorsHeaders, { "Retry-After": String(rl.retryAfter) });
+            const tgUser = await verifyTelegramInitData(request.headers.get("X-Telegram-Init-Data"), (env.TELEGRAM_BOT_TOKEN || env.BOT_TOKEN));
+            if (!tgUser) return jsonRes({ error: "Unauthorized" }, 401);
             const body = await request.json().catch(() => ({}));
-            const tgId = Number(body.tg_id);
-            if (env.DB && tgId) {
+            const platform = String(body.platform || "web").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 24) || "web";
+            const dbCount = Math.max(0, Math.min(500000, Math.round(Number(body.db_count) || 0)));
+            if (env.DB) {
                 await env.DB.prepare(`
                     INSERT INTO telemetry_users (tg_id, platform, db_count, last_seen)
                     VALUES (?, ?, ?, ?)
                     ON CONFLICT(tg_id) DO UPDATE SET platform=excluded.platform, db_count=excluded.db_count, last_seen=excluded.last_seen
-                `).bind(tgId, String(body.platform || "web"), Number(body.db_count) || 0, Date.now()).run();
+                `).bind(tgUser.id, platform, dbCount, Date.now()).run();
             }
             return jsonRes({ ok: true });
         }
 
-        // 4. Админ-статистика (строго с проверкой HMAC initData)
+        // 4. Админ-статистика (скрыта под 404 для посторонних + HMAC initData + rate limit)
         if (path === "/admin/stats" && request.method === "GET") {
+            const rl = checkRateLimit(`admin:${clientIp}`, 10, 5 * 60 * 1000);
+            if (!rl.allowed) return jsonRes({ error: "Not found" }, 404);
             const tgUser = await verifyTelegramInitData(request.headers.get("X-Telegram-Init-Data"), (env.TELEGRAM_BOT_TOKEN || env.BOT_TOKEN));
-            const admins = String(env.ADMIN_TG_IDS || "1696224717").split(",").map(s => Number(s.trim()));
+            const admins = String(env.ADMIN_TG_IDS || "1696224717").split(",").map(s => Number(s.trim())).filter(Boolean);
             if (!tgUser || !admins.includes(tgUser.id)) {
-                return jsonRes({ error: "Unauthorized" }, 403);
+                return jsonRes({ error: "Not found" }, 404);
             }
             if (!env.DB) return jsonRes({ online_5m: 1, total_users: 1, ai_requests: 0 });
             const fiveMinAgo = Date.now() - 5 * 60 * 1000;
@@ -834,8 +961,12 @@ export default {
                 return jsonRes({ family: snap });
             }
 
-            // POST /family/join (только реальный Telegram-пользователь NutriX)
+            // POST /family/join (только реальный Telegram-пользователь NutriX + защита от перебора кодов)
             if (path === "/family/join" && request.method === "POST") {
+                const rl = checkRateLimit(`join:${tgUser.id}:${clientIp}`, 5, 5 * 60 * 1000);
+                if (!rl.allowed) {
+                    return jsonRes({ error: "Слишком много попыток ввода кода. Попробуй через 5 минут." }, 429, _activeCorsHeaders, { "Retry-After": String(rl.retryAfter) });
+                }
                 const code = String(body.inviteCode || "").trim().toUpperCase().replace(/^FAM_/, "");
                 if (!code || code.length < 4) return jsonRes({ error: "Неверный код приглашения" }, 400);
 
@@ -966,8 +1097,8 @@ export default {
 
             // POST /family/shared-meals (синхронизация общего рецепта или дежурного повара)
             if (path === "/family/shared-meals" && request.method === "POST") {
-                const dayIndex = Math.max(0, Math.min(6, Number(body.dayIndex) || 0));
-                const slotKey = String(body.slotKey || "dinner");
+                const dayIndex = Math.max(0, Math.min(6, Math.round(Number(body.dayIndex) || 0)));
+                const slotKey = VALID_SLOTS.has(body.slotKey) ? body.slotKey : "dinner";
                 const recipeId = String(body.recipeId || "");
                 const dishTitle = String(body.dishTitle || "").slice(0, 140);
                 const cookTgId = body.toggleCook ? (body.setCook ? tgUser.id : null) : (body.cookTgId ?? null);
@@ -998,8 +1129,9 @@ export default {
 
             // POST /family/eating-out
             if (path === "/family/eating-out" && request.method === "POST") {
-                const dateStr = String(body.dateStr || getTodayDateStr()).slice(0, 10);
-                const slotKey = String(body.slotKey || "dinner");
+                const rawDate = String(body.dateStr || getTodayDateStr()).slice(0, 10);
+                const dateStr = ISO_DATE_RE.test(rawDate) ? rawDate : getTodayDateStr();
+                const slotKey = VALID_SLOTS.has(body.slotKey) ? body.slotKey : "dinner";
                 const isOut = Boolean(body.isOut);
 
                 if (isOut) {
@@ -1156,16 +1288,20 @@ export default {
                 return jsonRes({ family: snap });
             }
 
-            // POST /family/notify/dinner-ready
+            // POST /family/notify/dinner-ready (IDOR-защита: отправка ТОЛЬКО участникам своей семьи)
             if (path === "/family/notify/dinner-ready" && request.method === "POST") {
                 const dishTitle = String(body.dishTitle || "Общий ужин").slice(0, 140);
-                const portions = Array.isArray(body.portions) ? body.portions : [];
+                const portions = Array.isArray(body.portions) ? body.portions.slice(0, 6) : [];
+                const famMembersRes = await db.prepare(`SELECT tg_id FROM family_members WHERE family_id = ?`).bind(myFam.id).all();
+                const allowedMemberIds = new Set((famMembersRes.results || []).map(r => Number(r.tg_id)));
                 let sent = 0;
 
                 for (const p of portions) {
                     const targetId = Number(p.tgId);
-                    if (!targetId || targetId === tgUser.id) continue;
-                    const portionText = p.grams ? `Твоя порция — <b>${Math.round(p.grams)} г</b> (${p.pct}%).` : "";
+                    if (!targetId || targetId === tgUser.id || !allowedMemberIds.has(targetId)) continue;
+                    const safeGrams = Math.max(0, Math.min(3000, Math.round(Number(p.grams) || 0)));
+                    const safePct = Math.max(0, Math.min(100, Math.round(Number(p.pct) || 0)));
+                    const portionText = safeGrams ? `Твоя порция — <b>${safeGrams} г</b> (${safePct}%).` : "";
                     const ok = await sendTelegramMessage(
                         env,
                         targetId,

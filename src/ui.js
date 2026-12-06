@@ -269,7 +269,7 @@ export const NutriXMotion = {
 export function applyTheme(themeId, persist = true) {
     const modeId = normalizeThemeId(themeId);
     const effective = resolveEffectiveTheme(modeId);
-    const bgHex = effective === "daylight" ? "#F6F5F0" : "#0C0F0D";
+    const bgHex = effective === "daylight" ? "#F3F6FA" : "#080B10";
 
     document.documentElement.setAttribute("data-theme", effective);
     try { localStorage.setItem("nutrix_theme", modeId); } catch (e) {}
@@ -1180,7 +1180,23 @@ export function toggleMealEaten(mealId) {
     renderNutritionDiary();
     renderGroceriesList();
     if (store.activeDetailMealId === mealId) openMealDetail(mealId);
+    if (meal.eaten) pulseHeroRing();
     haptic("medium");
+}
+
+export function pulseHeroRing() {
+    const wrap = document.getElementById("home-ring-wrap");
+    if (!wrap) return;
+    wrap.classList.remove("nx-ring-bump");
+    void wrap.offsetWidth;
+    wrap.classList.add("nx-ring-bump");
+}
+
+export function toggleHeroRingView() {
+    store.heroRingMode = store.heroRingMode === "pct" ? "rem" : "pct";
+    pulseHeroRing();
+    renderHomeOverview();
+    haptic("light");
 }
 
 export function swapSingleMeal(mealId) {
@@ -1402,17 +1418,28 @@ export function renderHomeOverview() {
             remEl.innerText = `+${stats.overKcal.toLocaleString("ru-RU")}`;
         }
     } else {
-        ringArc.style.stroke = "var(--nx-mint)";
+        ringArc.style.stroke = "url(#nx-ring-grad)";
         ringArc.style.strokeDashoffset = (515.22 * (1 - stats.pctKcal / 100)).toFixed(2);
-        if (ringSub) {
-            ringSub.innerText = "ккал осталось";
-            ringSub.style.color = "var(--nx-text-muted)";
+        const ringMode = store.heroRingMode || "rem";
+        if (ringMode === "pct") {
+            if (ringSub) {
+                ringSub.innerText = "выполнено сегодня";
+                ringSub.style.color = "var(--nx-mint)";
+            }
+            if (remEl) {
+                NutriXMotion.tweenNumber(remEl, stats.pctKcal, "%");
+            }
+        } else {
+            if (ringSub) {
+                ringSub.innerText = "ккал осталось";
+                ringSub.style.color = "var(--nx-text-muted)";
+            }
+            NutriXMotion.tweenNumber(remEl, stats.remainingKcal);
         }
         if (pctLabel) {
             pctLabel.innerText = `${stats.pctKcal}% от плана`;
-            pctLabel.style.color = "var(--nx-text-muted)";
+            pctLabel.style.color = stats.pctKcal >= 85 ? "var(--nx-mint)" : "var(--nx-text-muted)";
         }
-        NutriXMotion.tweenNumber(remEl, stats.remainingKcal);
     }
 
     NutriXMotion.tweenNumber(document.getElementById("home-kcal-eaten"), stats.eaten.kcal);

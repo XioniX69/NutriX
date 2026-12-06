@@ -62,7 +62,7 @@ export async function generateAndShareStoryCard() {
     ctx.fillRect(0, 120, W, 1000);
 
     // 2. Шапка бренда
-    ctx.fillStyle = "#5EC28A";
+    ctx.fillStyle = "#10E59B";
     ctx.font = "700 44px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
     ctx.textAlign = "center";
     ctx.fillText("NUTRIX", W / 2, 160);
@@ -94,7 +94,7 @@ export async function generateAndShareStoryCard() {
     const budget = estimateGroceryBudgetAndSavings([...flatGroc, ...pantryActive], pantryNames);
 
     // Заголовок достижения
-    ctx.fillStyle = "#F6F5F0";
+    ctx.fillStyle = "#F3F6FA";
     ctx.font = "800 68px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
     ctx.fillText(`Серия ${streak} дн. в цели`, W / 2, 860);
 
@@ -121,7 +121,7 @@ export async function generateAndShareStoryCard() {
         ctx.fillStyle = "rgba(246, 245, 240, 0.54)";
         ctx.font = "600 24px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
         ctx.fillText(s.label, s.x, s.y - 44);
-        ctx.fillStyle = "#5EC28A";
+        ctx.fillStyle = "#10E59B";
         ctx.font = "800 54px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
         ctx.fillText(s.val, s.x, s.y + 18);
     }

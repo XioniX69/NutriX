@@ -1,46 +1,47 @@
 /* =========================================================================
-   NUTRIX DESIGN SYSTEM v11 — «Botanical Editorial × Precision Telemetry»
-   Темы: obsidian (Антрацит и хвойный шалфей) · daylight (Алебастр и хвоя)
-   60 FPS Telegram WebView · Hairline Grids · Duotone SVG Icons
+   NUTRIX DESIGN SYSTEM v16 — «Carbon Precision × Kinetic Telemetry»
+   Темы: obsidian (Глубокий карбон + изумруд + циан) · daylight (Керамика)
+   60 FPS Telegram WebView · Machined Specular Plates · Hardware Telemetry
    ========================================================================= */
 
 :root,
 [data-theme="obsidian"] {
-    --nx-bg: #0C0F0D;
-    --nx-surface: #141916;
-    --nx-surface-2: #1B221E;
-    --nx-surface-tint: #131F19;
-    --nx-border: rgba(241, 243, 240, 0.075);
-    --nx-border-strong: rgba(241, 243, 240, 0.14);
-    --nx-specular: inset 0 1px 0 rgba(241, 243, 240, 0.045);
-    --nx-nav-bg: rgba(12, 15, 13, 0.88);
-    --nx-overlay-bg: rgba(7, 9, 8, 0.72);
+    --nx-bg: #080B10;
+    --nx-surface: #111620;
+    --nx-surface-2: #18202D;
+    --nx-surface-tint: #0E2320;
+    --nx-border: rgba(235, 244, 255, 0.085);
+    --nx-border-strong: rgba(235, 244, 255, 0.16);
+    --nx-specular: inset 0 1px 0 rgba(255, 255, 255, 0.085);
+    --nx-nav-bg: rgba(10, 14, 21, 0.84);
+    --nx-overlay-bg: rgba(4, 7, 12, 0.78);
 
-    --nx-mint: #5EC28A;
-    --nx-mint-dim: rgba(94, 194, 138, 0.12);
-    --nx-mint-line: rgba(94, 194, 138, 0.28);
-    --nx-sage: #395446;
-    --nx-on-mint: #07120C;
+    --nx-mint: #10E59B;
+    --nx-mint-2: #22D3EE;
+    --nx-mint-dim: rgba(16, 229, 155, 0.13);
+    --nx-mint-line: rgba(16, 229, 155, 0.34);
+    --nx-sage: #1E3A34;
+    --nx-on-mint: #04150E;
 
-    --nx-protein: #5EC28A;
-    --nx-carb: #8FA89B;
-    --nx-fat: #C9A97E;
+    --nx-protein: #10E59B;
+    --nx-carb: #38BDF8;
+    --nx-fat: #F5B041;
 
-    --nx-text: #F1F3F0;
-    --nx-text-muted: #8A948D;
-    --nx-warning: #D69B52;
-    --nx-warning-dim: rgba(214, 155, 82, 0.12);
-    --nx-danger: #D9645B;
-    --nx-danger-dim: rgba(217, 100, 91, 0.12);
+    --nx-text: #F2F6FA;
+    --nx-text-muted: #8B98AB;
+    --nx-warning: #F59E0B;
+    --nx-warning-dim: rgba(245, 158, 11, 0.14);
+    --nx-danger: #F43F5E;
+    --nx-danger-dim: rgba(244, 63, 94, 0.14);
 
-    --nx-radius-xl: 22px;
+    --nx-radius-xl: 24px;
     --nx-radius-lg: 18px;
     --nx-radius-md: 14px;
     --nx-radius-sm: 10px;
     --nx-radius-pill: 999px;
 
-    --nx-shadow: 0 1px 2px rgba(0, 0, 0, 0.28), 0 8px 24px rgba(0, 0, 0, 0.22);
-    --nx-sheet-shadow: 0 -8px 32px rgba(0, 0, 0, 0.42);
+    --nx-shadow: 0 1px 2px rgba(0, 0, 0, 0.36), 0 12px 32px rgba(0, 0, 0, 0.32);
+    --nx-sheet-shadow: 0 -10px 36px rgba(0, 0, 0, 0.52);
 
     --nx-font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter", "Segoe UI", Roboto, sans-serif;
     --nx-font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
@@ -49,39 +50,40 @@
     --nx-ease-spring: cubic-bezier(0.34, 1.45, 0.64, 1);
     --nx-dur-fast: 150ms;
     --nx-dur-mid: 260ms;
-    --nx-dur-slow: 520ms;
+    --nx-dur-slow: 540ms;
 }
 
 [data-theme="daylight"] {
-    --nx-bg: #F6F5F0;
+    --nx-bg: #F3F6FA;
     --nx-surface: #FFFFFF;
-    --nx-surface-2: #ECECE5;
-    --nx-surface-tint: #EAF2ED;
-    --nx-border: rgba(21, 26, 23, 0.08);
-    --nx-border-strong: rgba(21, 26, 23, 0.15);
-    --nx-specular: inset 0 1px 0 rgba(255, 255, 255, 0.9);
-    --nx-nav-bg: rgba(246, 245, 240, 0.88);
-    --nx-overlay-bg: rgba(16, 20, 18, 0.46);
+    --nx-surface-2: #E8EEF5;
+    --nx-surface-tint: #E6F8F1;
+    --nx-border: rgba(15, 23, 42, 0.085);
+    --nx-border-strong: rgba(15, 23, 42, 0.16);
+    --nx-specular: inset 0 1px 0 rgba(255, 255, 255, 0.96);
+    --nx-nav-bg: rgba(243, 246, 250, 0.86);
+    --nx-overlay-bg: rgba(15, 23, 42, 0.46);
 
-    --nx-mint: #174B38;
-    --nx-mint-dim: rgba(23, 75, 56, 0.08);
-    --nx-mint-line: rgba(23, 75, 56, 0.24);
-    --nx-sage: #9EB5A8;
-    --nx-on-mint: #F6F5F0;
+    --nx-mint: #059669;
+    --nx-mint-2: #0284C7;
+    --nx-mint-dim: rgba(5, 150, 105, 0.10);
+    --nx-mint-line: rgba(5, 150, 105, 0.28);
+    --nx-sage: #94B8AB;
+    --nx-on-mint: #FFFFFF;
 
-    --nx-protein: #174B38;
-    --nx-carb: #6F8C7D;
-    --nx-fat: #BE9967;
+    --nx-protein: #059669;
+    --nx-carb: #0284C7;
+    --nx-fat: #D97706;
 
-    --nx-text: #151A17;
-    --nx-text-muted: #616B64;
-    --nx-warning: #B87932;
-    --nx-warning-dim: rgba(184, 121, 50, 0.10);
-    --nx-danger: #B84C44;
-    --nx-danger-dim: rgba(184, 76, 68, 0.10);
+    --nx-text: #0F172A;
+    --nx-text-muted: #5B687A;
+    --nx-warning: #D97706;
+    --nx-warning-dim: rgba(217, 119, 6, 0.12);
+    --nx-danger: #E11D48;
+    --nx-danger-dim: rgba(225, 29, 72, 0.12);
 
-    --nx-shadow: 0 1px 2px rgba(21, 26, 23, 0.04), 0 6px 18px rgba(21, 26, 23, 0.045);
-    --nx-sheet-shadow: 0 -8px 30px rgba(21, 26, 23, 0.12);
+    --nx-shadow: 0 1px 2px rgba(15, 23, 42, 0.05), 0 8px 24px rgba(15, 23, 42, 0.06);
+    --nx-sheet-shadow: 0 -8px 30px rgba(15, 23, 42, 0.14);
 }
 
 /* =========================================================================
@@ -6180,4 +6182,409 @@ html.nx-low-power .nx-scanner-modal { transition: none; }
 .sub-trigger-btn--pantry {
     color: var(--nx-mint);
     border-color: var(--nx-mint-line, var(--nx-border));
+}
+
+
+/* =========================================================================
+   NUTRIX v16 — CARBON PRECISION × KINETIC TELEMETRY (PLATES + 60 FPS MOTION)
+   ========================================================================= */
+
+/* Тонкая верхняя пространственная атмосфера (GPU-safe, без перегруза) */
+body::before {
+    content: "";
+    position: fixed;
+    top: -120px;
+    left: 50%;
+    width: 440px;
+    height: 280px;
+    transform: translate3d(-50%, 0, 0);
+    background: radial-gradient(ellipse at center,
+        rgba(16, 229, 155, 0.11) 0%,
+        rgba(34, 211, 238, 0.055) 42%,
+        transparent 72%);
+    pointer-events: none;
+    z-index: 0;
+}
+
+[data-theme="daylight"] body::before {
+    background: radial-gradient(ellipse at center,
+        rgba(5, 150, 105, 0.075) 0%,
+        rgba(2, 132, 199, 0.04) 45%,
+        transparent 74%);
+}
+
+main,
+.screen,
+.bottom-nav {
+    position: relative;
+    z-index: 1;
+}
+
+/* Футуристичные прецизионные плашки (без нейрослопа: металлический верхний блик + чёткий кант) */
+.nx-hero-card,
+.nx-ring-card {
+    position: relative;
+    overflow: hidden;
+    background:
+        linear-gradient(168deg, rgba(255, 255, 255, 0.045) 0%, rgba(255, 255, 255, 0) 42%),
+        radial-gradient(120% 70% at 50% 0%, rgba(16, 229, 155, 0.065) 0%, transparent 58%),
+        var(--nx-surface);
+    border: 1px solid var(--nx-border-strong);
+    box-shadow: var(--nx-specular), var(--nx-shadow);
+    transition: border-color 220ms ease, transform 220ms var(--nx-ease-smooth);
+}
+
+[data-theme="daylight"] .nx-hero-card,
+[data-theme="daylight"] .nx-ring-card {
+    background:
+        linear-gradient(170deg, rgba(5, 150, 105, 0.035) 0%, rgba(255, 255, 255, 0) 48%),
+        var(--nx-surface);
+}
+
+.nx-card,
+.nx-meal-card-lg,
+.nx-action-strip,
+.nx-macro-card,
+.nx-complete-day-btn {
+    background-image: linear-gradient(170deg, rgba(255, 255, 255, 0.028) 0%, rgba(255, 255, 255, 0) 48%);
+    box-shadow: var(--nx-specular), 0 4px 18px rgba(0, 0, 0, 0.16);
+    transition: transform 180ms var(--nx-ease-spring),
+                border-color 180ms ease,
+                background-color 180ms ease,
+                box-shadow 220ms ease;
+}
+
+[data-theme="daylight"] .nx-card,
+[data-theme="daylight"] .nx-meal-card-lg,
+[data-theme="daylight"] .nx-action-strip,
+[data-theme="daylight"] .nx-macro-card,
+[data-theme="daylight"] .nx-complete-day-btn {
+    background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.8) 0%, rgba(243, 246, 250, 0.25) 100%);
+    box-shadow: var(--nx-specular), var(--nx-shadow);
+}
+
+.nx-meal-card-lg:active,
+.nx-action-strip:active,
+.nx-complete-day-btn:active {
+    transform: scale(0.978);
+    border-color: var(--nx-mint-line);
+}
+
+.nx-meal-card-lg.eaten {
+    border-color: var(--nx-mint-line);
+    background-image: linear-gradient(160deg, var(--nx-mint-dim) 0%, rgba(16, 229, 155, 0.02) 60%);
+}
+
+/* Главный циферблат КБЖУ: дышащая аура + шкала деления + логотип NutriX */
+.nx-ring-wrap {
+    width: 204px;
+    height: 204px;
+    margin: 8px auto 14px auto;
+    cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
+    transition: transform 220ms var(--nx-ease-spring);
+}
+
+.nx-ring-wrap:active {
+    transform: scale(0.965);
+}
+
+.nx-ring-wrap::before {
+    content: "";
+    position: absolute;
+    inset: 14px;
+    border-radius: 50%;
+    background: radial-gradient(circle,
+        rgba(16, 229, 155, 0.16) 0%,
+        rgba(34, 211, 238, 0.06) 52%,
+        transparent 74%);
+    pointer-events: none;
+    animation: nxAuraBreathe 4.6s ease-in-out infinite;
+    will-change: transform, opacity;
+}
+
+[data-theme="daylight"] .nx-ring-wrap::before {
+    background: radial-gradient(circle,
+        rgba(5, 150, 105, 0.11) 0%,
+        rgba(2, 132, 199, 0.04) 55%,
+        transparent 75%);
+}
+
+.nx-ring-wrap.nx-ring-bump {
+    animation: nxRingBump 380ms var(--nx-ease-spring);
+}
+
+.nx-ring-svg {
+    position: relative;
+    z-index: 1;
+    width: 204px;
+    height: 204px;
+    overflow: visible;
+}
+
+.nx-ring-ticks {
+    fill: none;
+    stroke: var(--nx-border-strong);
+    stroke-width: 1.4;
+    stroke-dasharray: 1.5 8.24;
+    opacity: 0.72;
+}
+
+.nx-ring-track {
+    stroke: var(--nx-surface-2);
+    stroke-width: 9.5;
+}
+
+.nx-ring-progress {
+    stroke: url(#nx-ring-grad);
+    stroke-width: 9.5;
+    filter: drop-shadow(0 0 8px rgba(16, 229, 155, 0.34));
+    transition: stroke-dashoffset 620ms var(--nx-ease-smooth), stroke 220ms ease;
+}
+
+[data-theme="daylight"] .nx-ring-progress {
+    filter: drop-shadow(0 0 5px rgba(5, 150, 105, 0.22));
+}
+
+.nx-ring-center {
+    z-index: 2;
+}
+
+.nx-ring-number {
+    font-size: 40px;
+    font-weight: 800;
+    letter-spacing: -0.045em;
+}
+
+.nx-ring-sub {
+    font-size: 10.5px;
+    letter-spacing: 0.08em;
+    margin-top: 6px;
+}
+
+/* Официальный значок NutriX под цифрой КБЖУ */
+.nx-ring-brand {
+    margin-top: 9px;
+    width: 34px;
+    height: 34px;
+    border-radius: 11px;
+    background: var(--nx-surface-2);
+    border: 1px solid var(--nx-mint-line);
+    box-shadow: var(--nx-specular), 0 0 14px rgba(16, 229, 155, 0.16);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform 220ms var(--nx-ease-spring), border-color 200ms ease;
+}
+
+.nx-ring-wrap:active .nx-ring-brand {
+    transform: scale(0.92);
+}
+
+.nx-ring-logo-svg {
+    display: block;
+}
+
+/* Насыщенные макро-прогрессбары с мягким свечением */
+.nx-bar-track--thin {
+    height: 4px;
+    border-radius: 999px;
+}
+
+.nx-bar-fill.protein {
+    background: linear-gradient(90deg, #059669 0%, #10E59B 100%);
+    box-shadow: 0 0 8px rgba(16, 229, 155, 0.35);
+}
+
+.nx-bar-fill.fat {
+    background: linear-gradient(90deg, #D97706 0%, #F5B041 100%);
+    box-shadow: 0 0 8px rgba(245, 176, 65, 0.32);
+}
+
+.nx-bar-fill.carb {
+    background: linear-gradient(90deg, #0284C7 0%, #38BDF8 100%);
+    box-shadow: 0 0 8px rgba(56, 189, 248, 0.32);
+}
+
+[data-theme="daylight"] .nx-bar-fill.protein,
+[data-theme="daylight"] .nx-bar-fill.fat,
+[data-theme="daylight"] .nx-bar-fill.carb {
+    box-shadow: none;
+}
+
+/* Живой телеметрический бейдж серии */
+.nx-streak-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: var(--nx-mint-dim);
+    border: 1px solid var(--nx-mint-line);
+    color: var(--nx-mint);
+    font-weight: 700;
+    font-size: 11.5px;
+}
+
+.nx-streak-pill::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--nx-mint);
+    box-shadow: 0 0 8px var(--nx-mint);
+    animation: nxLivePulse 2.4s ease-in-out infinite;
+}
+
+/* Футуристичные капсулы быстрых инструментов */
+.nx-v15-pill {
+    background:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.045) 0%, rgba(255, 255, 255, 0) 100%),
+        var(--nx-surface);
+    border: 1px solid var(--nx-border-strong);
+    box-shadow: var(--nx-specular), 0 4px 14px rgba(0, 0, 0, 0.18);
+    padding: 9px 14px;
+    transition: transform 160ms var(--nx-ease-spring),
+                border-color 180ms ease,
+                background-color 180ms ease;
+}
+
+.nx-v15-pill .nx-icon {
+    color: var(--nx-mint);
+}
+
+.nx-v15-pill:active {
+    transform: scale(0.94);
+    border-color: var(--nx-mint-line);
+    background-color: var(--nx-surface-tint);
+}
+
+/* Основная кнопка CTA — чистый градиент изумруда с тактильным откликом */
+.btn-primary {
+    background: linear-gradient(135deg, var(--nx-mint) 0%, #14D9B0 100%);
+    color: var(--nx-on-mint);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 8px 22px rgba(16, 229, 155, 0.24);
+    transition: transform 160ms var(--nx-ease-spring), box-shadow 180ms ease, filter 180ms ease;
+}
+
+[data-theme="daylight"] .btn-primary {
+    background: linear-gradient(135deg, #059669 0%, #0D9488 100%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 6px 18px rgba(5, 150, 105, 0.22);
+}
+
+.btn-primary:active {
+    transform: scale(0.972);
+    filter: brightness(0.96);
+}
+
+/* Плавающая телеметрическая нижняя навигация с верхним светящимся индикатором */
+.bottom-nav {
+    border-top: 1px solid var(--nx-border-strong);
+    box-shadow: 0 -6px 28px rgba(0, 0, 0, 0.28);
+}
+
+.nav-item {
+    transition: color 180ms ease, transform 200ms var(--nx-ease-spring);
+}
+
+.nav-item::before {
+    content: "";
+    position: absolute;
+    top: -6px;
+    left: 50%;
+    width: 24px;
+    height: 2.5px;
+    border-radius: 999px;
+    background: linear-gradient(90deg, var(--nx-mint), var(--nx-mint-2));
+    box-shadow: 0 2px 10px rgba(16, 229, 155, 0.55);
+    transform: translate3d(-50%, 0, 0) scaleX(0);
+    opacity: 0;
+    transition: transform 260ms var(--nx-ease-spring), opacity 180ms ease;
+}
+
+.nav-item::after {
+    display: none;
+}
+
+.nav-item.active::before {
+    transform: translate3d(-50%, 0, 0) scaleX(1);
+    opacity: 1;
+}
+
+.nav-item.active .nx-icon {
+    transform: translate3d(0, -1.5px, 0) scale(1.06);
+    transition: transform 240ms var(--nx-ease-spring);
+}
+
+.nav-item:active {
+    transform: scale(0.93);
+}
+
+/* Каскадное появление с ощущением глубины (только transform + opacity = 60 FPS) */
+.nx-stagger-in {
+    animation: nxFadeSlideUpV16 320ms var(--nx-ease-smooth) both;
+    animation-delay: calc(var(--i, 0) * 34ms);
+}
+
+@keyframes nxFadeSlideUpV16 {
+    from {
+        opacity: 0;
+        transform: translate3d(0, 12px, 0) scale(0.985);
+    }
+    to {
+        opacity: 1;
+        transform: translate3d(0, 0, 0) scale(1);
+    }
+}
+
+@keyframes nxAuraBreathe {
+    0%, 100% {
+        transform: scale(0.96);
+        opacity: 0.72;
+    }
+    50% {
+        transform: scale(1.05);
+        opacity: 1;
+    }
+}
+
+@keyframes nxRingBump {
+    0% { transform: scale(1); }
+    38% { transform: scale(1.032); }
+    100% { transform: scale(1); }
+}
+
+@keyframes nxLivePulse {
+    0%, 100% {
+        transform: scale(0.9);
+        opacity: 0.65;
+    }
+    50% {
+        transform: scale(1.25);
+        opacity: 1;
+    }
+}
+
+/* Жёсткий 60 FPS fallback для слабых устройств и reduced-motion */
+html.nx-low-power body::before,
+html.nx-low-power .nx-ring-wrap::before {
+    display: none !important;
+}
+
+html.nx-low-power .nx-ring-progress,
+html.nx-low-power .nx-bar-fill,
+html.nx-low-power .nx-streak-pill::before,
+html.nx-low-power .nav-item::before {
+    filter: none !important;
+    box-shadow: none !important;
+    animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .nx-ring-wrap::before,
+    .nx-streak-pill::before,
+    .nx-ring-wrap.nx-ring-bump {
+        animation: none !important;
+    }
 }

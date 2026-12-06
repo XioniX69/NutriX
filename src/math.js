@@ -18,9 +18,9 @@ export const WEEK_DAYS = [
 export const MAX_SAVED_CUSTOM_MEALS = 30;
 
 export const NUTRIX_THEMES = [
-    { id: "auto",     name: "Авто",    sub: "Как в Telegram", bg: "linear-gradient(135deg, #0C0F0D 50%, #F6F5F0 50%)", accent: "#5EC28A" },
-    { id: "obsidian", name: "Тёмная",  sub: "Obsidian",       bg: "#0C0F0D", accent: "#5EC28A" },
-    { id: "daylight", name: "Светлая", sub: "Daylight",       bg: "#F6F5F0", accent: "#174B38" }
+    { id: "auto",     name: "Авто",    sub: "Как в Telegram", bg: "linear-gradient(135deg, #080B10 50%, #F3F6FA 50%)", accent: "#10E59B" },
+    { id: "obsidian", name: "Тёмная",  sub: "Carbon Obsidian", bg: "#080B10", accent: "#10E59B" },
+    { id: "daylight", name: "Светлая", sub: "Ceramic Daylight", bg: "#F3F6FA", accent: "#059669" }
 ];
 
 export const ACTIVITY_LEVEL_TIERS = {

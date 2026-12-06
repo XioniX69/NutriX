@@ -10,7 +10,7 @@
     <link rel="icon" type="image/png" sizes="32x32" href="./assets/favicon-32x32.png">
     <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png">
     <link rel="manifest" href="./manifest.json">
-    <meta name="theme-color" content="#0C0F0D">
+    <meta name="theme-color" content="#080B10">
 
     <meta property="og:title" content="NutriX — Умный рацион и корзина покупок">
     <meta property="og:description" content="Научное меню на 7 дней, 2 000 рецептов РФ и умная корзина продуктов.">
@@ -204,8 +204,15 @@
                     <span class="nx-ring-pct" id="home-goal-pct">0% от плана</span>
                 </div>
 
-                <div class="nx-ring-wrap">
+                <div class="nx-ring-wrap" id="home-ring-wrap" role="button" tabindex="0" aria-label="Переключить вид кольца КБЖУ" onclick="toggleHeroRingView()">
                     <svg class="nx-ring-svg" viewBox="0 0 196 196">
+                        <defs>
+                            <linearGradient id="nx-ring-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+                                <stop offset="0%" stop-color="var(--nx-mint)" />
+                                <stop offset="100%" stop-color="var(--nx-mint-2)" />
+                            </linearGradient>
+                        </defs>
+                        <circle class="nx-ring-ticks" cx="98" cy="98" r="93" />
                         <circle class="nx-ring-track" cx="98" cy="98" r="82" />
                         <circle id="home-ring-arc" class="nx-ring-progress" cx="98" cy="98" r="82"
                                 stroke-dasharray="515.22" stroke-dashoffset="515.22" />
@@ -213,7 +220,20 @@
                     <div class="nx-ring-center">
                         <div class="nx-ring-number" id="home-kcal-rem">0</div>
                         <div class="nx-ring-sub">ккал осталось</div>
-                        <div class="nx-ring-flame"><svg class="nx-icon nx-icon--active" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="icon-duotone" d="M12.25 3.25c.7 3.5-2.75 5.75-2.75 9.25a4.75 4.75 0 0 0 9.5 0c0-3.5-2.5-6-3.25-9.25-1.1 1.75-2.4 2.25-3.5 0Z"/> <path d="M12 3c.65 3.5-2.75 5.8-2.75 9.25a4.75 4.75 0 0 0 9.5 0c0-3.5-2.5-5.9-3.25-9.25-1.1 1.8-2.45 2.2-3.5 0Z"/></svg></div>
+                        <div class="nx-ring-brand" aria-label="NutriX">
+                            <svg class="nx-ring-logo-svg" width="22" height="22" viewBox="0 0 100 100" fill="none" aria-hidden="true">
+                                <defs>
+                                    <mask id="nx-ring-cut">
+                                        <rect x="-100" y="-100" width="400" height="400" fill="white" />
+                                        <line x1="50.06" y1="71.69" x2="79.81" y2="28.31" stroke="black" stroke-width="16.61" stroke-linecap="round" />
+                                    </mask>
+                                </defs>
+                                <path d="M 45.97 35.87 Q 45.97 27.56 50.43 28.43 L 79.69 71.44" fill="none" stroke="var(--nx-mint)" stroke-width="11.2" stroke-linecap="round" stroke-linejoin="round" mask="url(#nx-ring-cut)" />
+                                <path d="M 18.45 71.44 L 18.45 28.43 L 46.72 71.44 L 45.97 35.87" fill="none" stroke="var(--nx-mint)" stroke-width="11.2" stroke-linecap="round" stroke-linejoin="round" />
+                                <line x1="50.06" y1="71.69" x2="79.81" y2="28.31" stroke="var(--nx-text)" stroke-width="11" stroke-linecap="round" />
+                                <circle cx="82.31" cy="49.91" r="4.9" fill="var(--nx-mint-2)" />
+                            </svg>
+                        </div>
                     </div>
                 </div>
 

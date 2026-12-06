@@ -35,11 +35,13 @@ const DEFAULT_PRO_STATE = {
     photoUsedWeek: 0,
     photoFreeLimit: 3,
     plategaReady: false,
-    starsReady: true
+    starsReady: true,
+    isAdmin: false
 };
 
 let _proHooks = {
-    onShowToast: () => {}
+    onShowToast: () => {},
+    onProChanged: () => {}
 };
 
 // По умолчанию выбран годовой тариф (максимальная выгода), но если активна семейная скидка −40%, начинаем с месяца
@@ -103,6 +105,27 @@ export function updateProfileProCard() {
         if (titleEl) titleEl.textContent = "NutriX PRO";
         if (subEl) subEl.textContent = "От 99 ₽/мес при оплате за год · −40% семье";
         if (priceEl) priceEl.textContent = "от 99 ₽";
+    }
+
+    const adminBar = document.getElementById("profile-admin-pro-bar");
+    if (adminBar) {
+        if (st.isAdmin) {
+            adminBar.classList.remove("hidden");
+            adminBar.innerHTML = `
+                <div class="nx-admin-pro-bar">
+                    <div class="nx-admin-pro-info">
+                        <strong>Режим админа · Тест PRO</strong>
+                        <span>Сейчас: ${st.isPro ? "PRO включена" : "Free-тариф"}</span>
+                    </div>
+                    <button type="button" class="nx-admin-pro-btn ${st.isPro ? "is-on" : ""}" onclick="toggleAdminProMode()">
+                        ${st.isPro ? "Отключить PRO" : "Включить PRO"}
+                    </button>
+                </div>
+            `;
+        } else {
+            adminBar.classList.add("hidden");
+            adminBar.innerHTML = "";
+        }
     }
 }
 
@@ -301,6 +324,7 @@ function renderProModalContent(el, reason = "") {
             ${planPickerHtml}
             ${featuresHtml}
             ${payButtons}
+            ${st.isAdmin ? `<button type="button" class="nx-admin-pro-modal-btn" onclick="toggleAdminProMode()">Админ-переключатель: ${st.isPro ? "Отключить PRO (тест Free)" : "Включить PRO бесплатно"}</button>` : ""}
         </div>
     `;
 }
@@ -381,5 +405,33 @@ export async function startStarsCheckout() {
         setPayError("Ошибка сети при создании счёта Stars");
     } finally {
         if (btn) btn.disabled = false;
+    }
+}
+
+
+export async function toggleAdminProMode() {
+    haptic("medium");
+    try {
+        const url = getWorkerUrl().replace(/\/$/, "");
+        const res = await fetch(`${url}/admin/pro-toggle`, {
+            method: "POST",
+            headers: getWorkerHeaders(true),
+            body: JSON.stringify({})
+        });
+        if (!res.ok) {
+            _proHooks.onShowToast("Доступно только администратору");
+            return;
+        }
+        const data = await res.json();
+        store.proStatus = { ...DEFAULT_PRO_STATE, ...data };
+        updateProfileProCard();
+        const modal = document.getElementById("nx-pro-modal");
+        if (modal && !modal.classList.contains("hidden")) {
+            renderProModalContent(modal, _lastModalReason);
+        }
+        _proHooks.onProChanged();
+        _proHooks.onShowToast(store.proStatus.isPro ? "Админ: NutriX PRO включена" : "Админ: PRO отключена (режим Free)");
+    } catch (e) {
+        _proHooks.onShowToast("Ошибка сети при переключении PRO");
     }
 }

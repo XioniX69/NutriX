@@ -113,7 +113,8 @@ import {
     closeProModal,
     selectProBillingPlan,
     startPlategaCheckout,
-    startStarsCheckout
+    startStarsCheckout,
+    toggleAdminProMode
 } from "./pro.js";
 
 import {
@@ -369,7 +370,7 @@ registerOnboardingHooks({
     onOpenFullOnboarding: () => showOnboarding(false)
 });
 
-registerProHooks({ onShowToast: showToast });
+registerProHooks({ onShowToast: showToast, onProChanged: () => renderApp() });
 registerScannerHooks({
     onMealLogged: (title, kcal) => {
         renderApp();
@@ -436,6 +437,7 @@ Object.assign(window, {
     selectProBillingPlan,
     startPlategaCheckout,
     startStarsCheckout,
+    toggleAdminProMode,
     openMenuSettingsModal,
     selectDay,
     openDayTypeModal,

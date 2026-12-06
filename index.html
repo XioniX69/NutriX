@@ -283,35 +283,44 @@
                 <span id="home-complete-day-meta" class="nx-complete-day-meta">0 / 4</span>
             </button>
 
-            <div class="nx-v15-tools" data-nx-stagger>
-                <button type="button" class="nx-v15-pill" onclick="openPhotoFoodScanner()">
-                    <svg class="nx-icon nx-icon--active" width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.6l1.2-1.7A1.5 1.5 0 0 1 10.5 3.7h3a1.5 1.5 0 0 1 1.2.6L15.9 6h1.6A2.5 2.5 0 0 1 20 8.5v8.5a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17V8.5Z" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12.5" r="3.2" stroke="currentColor" stroke-width="1.8"/></svg>
-                    <span>Фото еды</span>
-                </button>
-                <button type="button" class="nx-v15-pill" onclick="openVoiceFoodModal()">
-                    <svg class="nx-icon nx-icon--active" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></svg>
-                    <span>Голос</span><span class="nx-pro-inline-tag">PRO</span>
-                </button>
-                <button type="button" class="nx-v15-pill" onclick="openCafeMenuModal()">
-                    <svg class="nx-icon nx-icon--active" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4z"/><path d="M8 9h8M8 13h5"/></svg>
-                    <span>Меню кафе</span><span class="nx-pro-inline-tag">PRO</span>
-                </button>
-                <button type="button" class="nx-v15-pill" onclick="openBarcodeScanner()">
-                    <svg class="nx-icon nx-icon--active" width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M4 6v12M7.5 6v12M10.5 6v12M14 6v12M16.5 6v12M20 6v12" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
-                    <span>Штрих-код</span>
-                </button>
-                <button type="button" class="nx-v15-pill" onclick="openFridgeMatchModal()">
-                    <svg class="nx-icon nx-icon--active" width="16" height="16" viewBox="0 0 24 24" fill="none"><rect x="5" y="2.8" width="14" height="18.4" rx="2.6" stroke="currentColor" stroke-width="1.8"/><path d="M5 10h14M8.5 6v2M8.5 13v3.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-                    <span>Холодильник</span>
-                </button>
-                <button type="button" class="nx-v15-pill" onclick="toggleTrainingDayMode()">
-                    <svg class="nx-icon nx-icon--active" width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
-                    <span>Тренировка</span><span class="nx-pro-inline-tag">PRO</span>
-                </button>
-                <button type="button" class="nx-v15-pill" onclick="openRebalanceModal()">
-                    <svg class="nx-icon nx-icon--active" width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M12 4v16M5 8h14M7 8l-2 6h4l-2-6Zm10 0-2 6h4l-2-6Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
-                    <span>Переел?</span><span class="nx-pro-inline-tag">PRO</span>
-                </button>
+            <div class="nx-tools-group" data-nx-stagger>
+                <div class="nx-tools-label">Быстрый ввод и подбор еды</div>
+                <div class="nx-v15-tools">
+                    <button type="button" class="nx-v15-pill" onclick="openPhotoFoodScanner()">
+                        <svg class="nx-icon nx-icon--active" width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.6l1.2-1.7A1.5 1.5 0 0 1 10.5 3.7h3a1.5 1.5 0 0 1 1.2.6L15.9 6h1.6A2.5 2.5 0 0 1 20 8.5v8.5a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17V8.5Z" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12.5" r="3.2" stroke="currentColor" stroke-width="1.8"/></svg>
+                        <span>Фото еды</span>
+                    </button>
+                    <button type="button" class="nx-v15-pill" onclick="openVoiceFoodModal()">
+                        <svg class="nx-icon nx-icon--active" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></svg>
+                        <span>Голос</span><span class="nx-pro-inline-tag">PRO</span>
+                    </button>
+                    <button type="button" class="nx-v15-pill" onclick="openBarcodeScanner()">
+                        <svg class="nx-icon nx-icon--active" width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M4 6v12M7.5 6v12M10.5 6v12M14 6v12M16.5 6v12M20 6v12" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
+                        <span>Штрих-код</span>
+                    </button>
+                    <button type="button" class="nx-v15-pill" onclick="openCafeMenuModal()">
+                        <svg class="nx-icon nx-icon--active" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4z"/><path d="M8 9h8M8 13h5"/></svg>
+                        <span>Меню кафе</span><span class="nx-pro-inline-tag">PRO</span>
+                    </button>
+                </div>
+            </div>
+
+            <div class="nx-tools-group" data-nx-stagger>
+                <div class="nx-tools-label">Умная коррекция рациона дня</div>
+                <div class="nx-v15-tools">
+                    <button type="button" class="nx-v15-pill" onclick="openFridgeMatchModal()">
+                        <svg class="nx-icon nx-icon--active" width="16" height="16" viewBox="0 0 24 24" fill="none"><rect x="5" y="2.8" width="14" height="18.4" rx="2.6" stroke="currentColor" stroke-width="1.8"/><path d="M5 10h14M8.5 6v2M8.5 13v3.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+                        <span>Холодильник</span>
+                    </button>
+                    <button type="button" class="nx-v15-pill" onclick="toggleTrainingDayMode()">
+                        <svg class="nx-icon nx-icon--active" width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+                        <span>Тренировка</span><span class="nx-pro-inline-tag">PRO</span>
+                    </button>
+                    <button type="button" class="nx-v15-pill" onclick="openRebalanceModal()">
+                        <svg class="nx-icon nx-icon--active" width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M12 4v16M5 8h14M7 8l-2 6h4l-2-6Zm10 0-2 6h4l-2-6Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+                        <span>Переел?</span><span class="nx-pro-inline-tag">PRO</span>
+                    </button>
+                </div>
             </div>
 
             <div class="nx-action-strip" onclick="openZeroGuiltModal()" data-nx-stagger>
@@ -333,10 +342,11 @@
 
             <div class="nx-two-col nx-bento-pair" data-nx-stagger>
                 <div class="nx-mini-widget nx-bento-tile nx-bento-tile--water" onclick="openWaterModal()">
-                    <div id="home-water-bg" class="nx-water-bg" style="--water-pct: 0%;"></div>
-                    <svg class="nx-bento-wave-deco" viewBox="0 0 180 54" preserveAspectRatio="none" aria-hidden="true">
-                        <path d="M0 32 C 35 12, 70 46, 115 24 C 145 10, 165 20, 180 14 L 180 54 L 0 54 Z" fill="currentColor" />
-                    </svg>
+                    <div id="home-water-bg" class="nx-water-bg" style="--water-pct: 0%;">
+                        <svg class="nx-water-crest" viewBox="0 0 240 18" preserveAspectRatio="none" aria-hidden="true">
+                            <path d="M0 10 Q 30 2, 60 10 T 120 10 T 180 10 T 240 10 L 240 18 L 0 18 Z" fill="currentColor"/>
+                        </svg>
+                    </div>
                     <div class="nx-mini-content">
                         <div class="nx-bento-top">
                             <span class="nx-bento-chip">вода</span>
@@ -583,26 +593,33 @@
                     <svg class="nx-icon nx-text-accent" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
                 </button>
             </div>
-            <div class="nx-v15-prog-row">
-                <button type="button" class="nx-v15-pill nx-v15-pill--wide" onclick="openAdaptiveTdeeModal()">
-                    <span>Умный пересчёт</span><span class="nx-pro-inline-tag">PRO</span>
-                </button>
-                <button type="button" class="nx-v15-pill nx-v15-pill--wide" onclick="exportProgressPdfReport()">
-                    <span>PDF-отчёт</span><span class="nx-pro-inline-tag">PRO</span>
-                </button>
+            <div class="nx-tools-group">
+                <div class="nx-tools-label">AI-аналитика и расчёты</div>
+                <div class="nx-v15-prog-row">
+                    <button type="button" class="nx-v15-pill nx-v15-pill--wide" onclick="openAdaptiveTdeeModal()">
+                        <span>Умный пересчёт</span><span class="nx-pro-inline-tag">PRO</span>
+                    </button>
+                    <button type="button" class="nx-v15-pill nx-v15-pill--wide" onclick="openWeeklyNikoDigestModal()">
+                        <span>Итоги недели</span><span class="nx-pro-inline-tag">PRO</span>
+                    </button>
+                </div>
+                <div class="nx-v15-prog-row" style="margin-top:-6px;">
+                    <button type="button" class="nx-v15-pill nx-v15-pill--wide" onclick="openMicronutrientRadarModal()">
+                        <span>Радар микронутриентов</span><span class="nx-pro-inline-tag">PRO</span>
+                    </button>
+                </div>
             </div>
-            <div class="nx-v15-prog-row" style="margin-top:-6px;">
-                <button type="button" class="nx-v15-pill nx-v15-pill--wide" onclick="openWeeklyNikoDigestModal()">
-                    <span>Итоги недели</span><span class="nx-pro-inline-tag">PRO</span>
-                </button>
-                <button type="button" class="nx-v15-pill nx-v15-pill--wide" onclick="openMicronutrientRadarModal()">
-                    <span>Микронутриенты</span><span class="nx-pro-inline-tag">PRO</span>
-                </button>
-            </div>
-            <div class="nx-v15-prog-row" style="margin-top:-6px;">
-                <button type="button" class="nx-v15-pill nx-v15-pill--wide" onclick="generateAndShareStoryCard()">
-                    <span>Поделиться прогрессом в Stories</span>
-                </button>
+
+            <div class="nx-tools-group">
+                <div class="nx-tools-label">Экспорт и публикация</div>
+                <div class="nx-v15-prog-row">
+                    <button type="button" class="nx-v15-pill nx-v15-pill--wide" onclick="exportProgressPdfReport()">
+                        <span>PDF-отчёт</span><span class="nx-pro-inline-tag">PRO</span>
+                    </button>
+                    <button type="button" class="nx-v15-pill nx-v15-pill--wide" onclick="generateAndShareStoryCard()">
+                        <span>Поделиться в Stories</span>
+                    </button>
+                </div>
             </div>
 
             <div class="nx-seg-bar">
@@ -762,6 +779,7 @@
                     </span>
                 </div>
             </button>
+            <div id="profile-admin-pro-bar" class="hidden"></div>
 
             <button type="button" class="nx-delivery-card" style="margin-bottom:12px;" onclick="openSharedPotModal()" data-nx-stagger>
                 <span class="nx-delivery-icon">

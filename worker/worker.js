@@ -609,6 +609,16 @@ async function getWeeklyPhotoCount(db, tgId) {
     return Number(row?.c || 0);
 }
 
+function isAdminTgUser(tgId, env) {
+    const id = Number(tgId);
+    if (!id) return false;
+    const admins = String(env?.ADMIN_TG_IDS || "1696224717")
+        .split(",")
+        .map(s => Number(s.trim()))
+        .filter(Boolean);
+    return admins.includes(id);
+}
+
 async function getUserProState(db, tgId, env) {
     const now = Date.now();
     let proUntil = 0;
@@ -671,7 +681,8 @@ async function getUserProState(db, tgId, env) {
         photoUsedWeek,
         photoFreeLimit: FREE_WEEKLY_PHOTO_LIMIT,
         plategaReady: Boolean(env?.PLATEGA_MERCHANT_ID && env?.PLATEGA_SECRET),
-        starsReady: Boolean(env?.TELEGRAM_BOT_TOKEN || env?.BOT_TOKEN)
+        starsReady: Boolean(env?.TELEGRAM_BOT_TOKEN || env?.BOT_TOKEN),
+        isAdmin: isAdminTgUser(tgId, env)
     };
 }
 
@@ -1353,6 +1364,30 @@ export default {
         }
 
         // 4. Админ-статистика (скрыта под 404 для посторонних + HMAC initData + rate limit)
+        if (path === "/admin/pro-toggle" && request.method === "POST") {
+            if (!env.DB) return jsonRes({ error: "DB not configured" }, 503);
+            const tgUser = await verifyTelegramInitData(request.headers.get("X-Telegram-Init-Data"), (env.TELEGRAM_BOT_TOKEN || env.BOT_TOKEN));
+            if (!tgUser || !isAdminTgUser(tgUser.id, env)) {
+                return jsonRes({ error: "Not Found" }, 404);
+            }
+            const now = Date.now();
+            const cur = await env.DB.prepare(`SELECT pro_until FROM user_subscriptions WHERE tg_id = ?`).bind(tgUser.id).first().catch(() => null);
+            const currentlyPro = Number(cur?.pro_until || 0) > now;
+            const nextUntil = currentlyPro ? 0 : (now + PRO_YEARLY_DURATION_MS);
+            const nextSource = currentlyPro ? "admin_off" : "admin_test";
+            await env.DB.prepare(`
+                INSERT INTO user_subscriptions (tg_id, plan, pro_until, source, last_tx_id, updated_at)
+                VALUES (?, 'pro', ?, ?, 'admin_toggle', ?)
+                ON CONFLICT(tg_id) DO UPDATE SET
+                    pro_until = excluded.pro_until,
+                    source = excluded.source,
+                    last_tx_id = excluded.last_tx_id,
+                    updated_at = excluded.updated_at
+            `).bind(tgUser.id, nextUntil, nextSource, now).run();
+            const updatedState = await getUserProState(env.DB, tgUser.id, env);
+            return jsonRes(updatedState);
+        }
+
         if (path === "/admin/stats" && request.method === "GET") {
             const rl = checkRateLimit(`admin:${clientIp}`, 10, 5 * 60 * 1000);
             if (!rl.allowed) return jsonRes({ error: "Not found" }, 404);

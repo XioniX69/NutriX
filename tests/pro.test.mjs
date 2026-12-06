@@ -551,3 +551,49 @@ test("12. Shared Family Pot autopilot splits cooked grams proportionally to each
     assert.equal(portions[1].grams, 400);
     assert.equal(portions[0].grams + portions[1].grams, 1000);
 });
+
+test("13. Admin PRO toggle (/admin/pro-toggle): 404 for regular user, toggles PRO on/off for verified admin", async () => {
+    const db = makeStatefulMockDb();
+    const env = makeEnv(db, { ADMIN_TG_IDS: "1696224717" });
+
+    const nonAdminRes = await worker.fetch(new Request("https://nutrix.workers.dev/admin/pro-toggle", {
+        method: "POST",
+        headers: { "Origin": "https://xionix69.github.io", "X-Telegram-Init-Data": makeSignedInitData({ id: 99999, first_name: "User" }) }
+    }), env);
+    assert.equal(nonAdminRes.status, 404);
+
+    const adminInit = makeSignedInitData({ id: 1696224717, first_name: "Admin" });
+    const onRes = await worker.fetch(new Request("https://nutrix.workers.dev/admin/pro-toggle", {
+        method: "POST",
+        headers: { "Origin": "https://xionix69.github.io", "X-Telegram-Init-Data": adminInit }
+    }), env);
+    assert.equal(onRes.status, 200);
+    const onData = await onRes.json();
+    assert.equal(onData.isPro, true);
+    assert.equal(onData.isAdmin, true);
+
+    const offRes = await worker.fetch(new Request("https://nutrix.workers.dev/admin/pro-toggle", {
+        method: "POST",
+        headers: { "Origin": "https://xionix69.github.io", "X-Telegram-Init-Data": adminInit }
+    }), env);
+    assert.equal(offRes.status, 200);
+    const offData = await offRes.json();
+    assert.equal(offData.isPro, false);
+});
+
+test("14. Macro-first calibration aligns daily meals sum exactly to target P/F/C", async () => {
+    const { calibrateDayMealsToExactMacros } = await import("../src/planner.js");
+    const meals = [
+        { id: "m1", kcal: 500, protein: 25, fat: 20, carbs: 55, eaten: false, ingredients: [{ name: "Овсянка", weight: 80 }] },
+        { id: "m2", kcal: 650, protein: 40, fat: 22, carbs: 70, eaten: false, ingredients: [{ name: "Курица", weight: 150 }] },
+        { id: "m3", kcal: 550, protein: 35, fat: 18, carbs: 60, eaten: false, ingredients: [{ name: "Гречка", weight: 100 }] }
+    ];
+    const target = { dailyKcal: 2100, protein: 150, fat: 65, carbs: 228 };
+    const out = calibrateDayMealsToExactMacros(meals, target, {});
+    const sumP = out.reduce((a, b) => a + b.protein, 0);
+    const sumF = out.reduce((a, b) => a + b.fat, 0);
+    const sumC = out.reduce((a, b) => a + b.carbs, 0);
+    assert.equal(sumP, 150);
+    assert.equal(sumF, 65);
+    assert.equal(sumC, 228);
+});

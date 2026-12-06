@@ -361,9 +361,76 @@ export function evaluateDayMacroPenalty(meals, dayT) {
     const fErr = Math.abs(totals.f - dayT.fat) / Math.max(1, dayT.fat);
     const cErr = Math.abs(totals.c - dayT.carbs) / Math.max(1, dayT.carbs);
 
-    const pExcess = Math.max(0, pErr - 0.10) * 12;
-    const fExcess = Math.max(0, fErr - 0.15) * 9;
-    return (pErr * 3.2) + (fErr * 2.4) + (cErr * 1.0) + pExcess + fExcess;
+    const pExcess = Math.max(0, pErr - 0.05) * 18;
+    const fExcess = Math.max(0, fErr - 0.06) * 14;
+    const cExcess = Math.max(0, cErr - 0.07) * 10;
+    return (pErr * 5.5) + (fErr * 4.5) + (cErr * 3.5) + pExcess + fExcess + cExcess;
+}
+
+export function calibrateDayMealsToExactMacros(meals, dayT, lockedMealsMap = {}) {
+    if (!Array.isArray(meals) || !meals.length || !dayT) return meals;
+
+    let lockedP = 0, lockedF = 0, lockedC = 0;
+    const freeIndices = [];
+    meals.forEach((m, idx) => {
+        if (!m) return;
+        if (lockedMealsMap[idx] || m.eaten || m.isCustom || m.isExtra) {
+            lockedP += Number(m.protein) || 0;
+            lockedF += Number(m.fat) || 0;
+            lockedC += Number(m.carbs) || 0;
+        } else {
+            freeIndices.push(idx);
+        }
+    });
+    if (!freeIndices.length) return meals;
+
+    const targetP = Math.max(20, Math.round(Number(dayT.protein) || 130) - lockedP);
+    const targetF = Math.max(10, Math.round(Number(dayT.fat) || 60) - lockedF);
+    const targetC = Math.max(20, Math.round(Number(dayT.carbs) || 180) - lockedC);
+
+    let sumP = 0, sumF = 0, sumC = 0;
+    for (const idx of freeIndices) {
+        sumP += Math.max(1, Number(meals[idx].protein) || 1);
+        sumF += Math.max(1, Number(meals[idx].fat) || 1);
+        sumC += Math.max(1, Number(meals[idx].carbs) || 1);
+    }
+
+    const rP = targetP / Math.max(1, sumP);
+    const rF = targetF / Math.max(1, sumF);
+    const rC = targetC / Math.max(1, sumC);
+
+    let accP = 0, accF = 0, accC = 0;
+    freeIndices.forEach((idx, pos) => {
+        const m = meals[idx];
+        const isLast = pos === freeIndices.length - 1;
+        const oldKcal = Math.max(100, Number(m.kcal) || 400);
+
+        const newP = isLast ? Math.max(1, targetP - accP) : Math.max(1, Math.round((Number(m.protein) || 1) * rP));
+        const newF = isLast ? Math.max(1, targetF - accF) : Math.max(1, Math.round((Number(m.fat) || 1) * rF));
+        const newC = isLast ? Math.max(1, targetC - accC) : Math.max(1, Math.round((Number(m.carbs) || 1) * rC));
+        accP += newP;
+        accF += newF;
+        accC += newC;
+
+        const newKcal = Math.round(newP * 4 + newF * 9 + newC * 4);
+        const weightFactor = Math.max(0.6, Math.min(1.65, newKcal / oldKcal));
+
+        m.protein = newP;
+        m.fat = newF;
+        m.carbs = newC;
+        m.kcal = newKcal;
+        if (Array.isArray(m.ingredients) && Math.abs(weightFactor - 1) > 0.04) {
+            m.ingredients = m.ingredients.map(ing => ({
+                ...ing,
+                weight: Math.max(5, Math.round((Number(ing.weight) || 50) * weightFactor))
+            }));
+            const w = computeMealWeightsFromIngredients(m.ingredients);
+            if (w.rawWeightG) m.rawWeightG = w.rawWeightG;
+            if (w.cookedWeightG) m.cookedWeightG = w.cookedWeightG;
+        }
+    });
+
+    return meals;
 }
 
 export function optimizeDayMealsForMacros(
@@ -405,8 +472,8 @@ export function optimizeDayMealsForMacros(
 
     let bestPenalty = evaluateDayMacroPenalty(currentMeals, dayT);
 
-    for (let pass = 0; pass < 2; pass++) {
-        if (bestPenalty <= 0.16) break;
+    for (let pass = 0; pass < 3; pass++) {
+        if (bestPenalty <= 0.08) break;
         for (let mIdx = 0; mIdx < dist.length; mIdx++) {
             if (lockedMealsMap[mIdx]) continue;
             const cands = slotCandidates[mIdx] || [];
@@ -436,7 +503,7 @@ export function optimizeDayMealsForMacros(
         }
     }
 
-    return currentMeals;
+    return calibrateDayMealsToExactMacros(currentMeals, dayT, lockedMealsMap);
 }
 
 export function buildMealsForOneDay(dayIdx, seed = 0) {

@@ -927,20 +927,35 @@ body {
     left: 0;
     right: 0;
     bottom: 0;
-    height: 100%;
+    height: var(--water-pct, 0%);
+    min-height: 0;
     pointer-events: none;
     z-index: 0;
-    transform: translate3d(0, calc(100% - var(--water-pct, 0%)), 0);
-    transition: transform 560ms var(--nx-ease-smooth);
-    will-change: transform;
+    background: linear-gradient(180deg, rgba(56, 189, 248, 0.32) 0%, rgba(14, 165, 233, 0.52) 100%);
+    transition: height 560ms cubic-bezier(0.22, 1, 0.36, 1);
+    will-change: height;
 }
 
 .nx-water-bg::before {
-    content: "";
+    content: none;
+}
+
+.nx-water-crest {
     position: absolute;
-    inset: 0;
-    background: var(--nx-mint-dim);
-    border-top: 1px solid var(--nx-mint-line);
+    left: -12%;
+    top: -12px;
+    width: 124%;
+    height: 14px;
+    color: rgba(56, 189, 248, 0.36);
+    animation: nxWaterWave 4.6s ease-in-out infinite alternate;
+    will-change: transform;
+}
+.nx-water-bg[style*="--water-pct: 0%"] .nx-water-crest {
+    opacity: 0;
+}
+@keyframes nxWaterWave {
+    0% { transform: translateX(0); }
+    100% { transform: translateX(8%); }
 }
 
 .nx-mini-content {
@@ -8214,3 +8229,163 @@ html.nx-low-power .nav-item::before {
     border-color: rgba(15, 23, 42, 0.09);
 }
 [data-theme="daylight"] .nx-pot-grams strong { color: #059669; }
+
+
+/* =========================================================================
+   NUTRIX v18.3 — ГРУППЫ ФУНКЦИЙ + НОВЫЙ ДИЗАЙН ТЕМ + АДМИН-ТУМБЛЕР PRO
+   ========================================================================= */
+.nx-tools-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: 12px;
+}
+.nx-tools-group .nx-v15-tools {
+    margin-bottom: 0;
+}
+.nx-tools-label {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--nx-text-muted, #94A3B8);
+    padding-left: 4px;
+}
+
+#theme-picker-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+}
+#theme-picker-grid .theme-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    text-align: left;
+    gap: 9px;
+    padding: 9px;
+    border-radius: 18px;
+    background: var(--nx-surface-2, #11161F);
+    border: 1.5px solid rgba(255, 255, 255, 0.08);
+    color: var(--nx-text, #F8FAFC);
+    cursor: pointer;
+    transition: border-color 0.2s ease, transform 0.18s ease, box-shadow 0.2s ease;
+}
+#theme-picker-grid .theme-card.active {
+    border-color: #10E59B;
+    box-shadow: 0 0 0 1px rgba(16, 229, 155, 0.25), 0 10px 24px -14px rgba(16, 229, 155, 0.55);
+}
+.theme-preview {
+    height: 54px;
+    border-radius: 12px;
+    padding: 8px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    overflow: hidden;
+}
+.theme-preview-ring {
+    flex: 0 0 22px;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    border: 3px solid #10E59B;
+}
+.theme-preview-bars {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+.theme-preview-bars span {
+    display: block;
+    height: 5px;
+    border-radius: 999px;
+}
+.theme-card-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    padding: 0 2px;
+}
+.theme-card-name {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--nx-text, #F8FAFC);
+}
+.theme-card-sub {
+    font-size: 10.5px;
+    color: var(--nx-text-muted, #94A3B8);
+}
+.theme-card-check {
+    position: absolute;
+    top: 13px;
+    right: 13px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: transparent;
+    transition: background 0.2s ease, box-shadow 0.2s ease;
+}
+#theme-picker-grid .theme-card.active .theme-card-check {
+    background: #10E59B;
+    box-shadow: 0 0 10px #10E59B;
+}
+[data-theme="daylight"] #theme-picker-grid .theme-card {
+    background: #FFFFFF;
+    border-color: rgba(15, 23, 42, 0.1);
+}
+[data-theme="daylight"] #theme-picker-grid .theme-card.active {
+    border-color: #059669;
+}
+
+.nx-admin-pro-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 11px 13px;
+    margin: 0 0 12px;
+    border-radius: 16px;
+    background: rgba(167, 139, 250, 0.12);
+    border: 1px solid rgba(167, 139, 250, 0.34);
+}
+.nx-admin-pro-info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+.nx-admin-pro-info strong { font-size: 12.5px; color: var(--nx-text, #F8FAFC); }
+.nx-admin-pro-info span { font-size: 11px; color: var(--nx-text-muted, #94A3B8); }
+.nx-admin-pro-btn {
+    padding: 7px 12px;
+    border-radius: 12px;
+    border: none;
+    background: linear-gradient(135deg, #10E59B, #22D3EE);
+    color: #061310;
+    font-size: 12px;
+    font-weight: 800;
+    cursor: pointer;
+    white-space: nowrap;
+}
+.nx-admin-pro-btn.is-on {
+    background: rgba(239, 68, 68, 0.18);
+    color: #FCA5A5;
+    border: 1px solid rgba(239, 68, 68, 0.38);
+}
+.nx-admin-pro-modal-btn {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    margin-top: 10px;
+    padding: 9px 12px;
+    border-radius: 12px;
+    border: 1px dashed rgba(167, 139, 250, 0.45);
+    background: rgba(167, 139, 250, 0.1);
+    color: #DDD6FE;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+}

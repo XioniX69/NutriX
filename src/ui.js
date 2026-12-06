@@ -297,15 +297,27 @@ export function renderThemePicker() {
     const grid = document.getElementById("theme-picker-grid");
     if (!grid) return;
     const current = normalizeThemeId(appState.theme || localStorage.getItem("nutrix_theme") || "auto");
-    grid.innerHTML = NUTRIX_THEMES.map(t => `
-        <div class="theme-card ${t.id === current ? "active" : ""}" onclick="applyTheme('${t.id}', true); hapticSelect();">
-            <div class="theme-swatch" style="background:${t.bg}; --swatch-accent:${t.accent};"></div>
-            <div>
-                <div class="cloud-sync-title">${escapeHtml(t.name)}</div>
-                <div class="bio-label nx-mb-0">${escapeHtml(t.sub)}</div>
+    grid.innerHTML = NUTRIX_THEMES.map(t => {
+        const isLight = t.id === "daylight";
+        const isAuto = t.id === "auto";
+        const cardBg = isAuto ? "linear-gradient(135deg, #0D131D 50%, #F1F5F9 50%)" : t.bg;
+        const innerCard = isLight ? "rgba(15,23,42,0.08)" : "rgba(255,255,255,0.08)";
+        return `
+        <button type="button" class="theme-card ${t.id === current ? "active" : ""}" onclick="applyTheme('${t.id}', true); hapticSelect();">
+            <div class="theme-preview" style="background:${cardBg};">
+                <div class="theme-preview-ring" style="border-color:${t.accent};"></div>
+                <div class="theme-preview-bars">
+                    <span style="background:${t.accent};width:70%;"></span>
+                    <span style="background:${innerCard};width:92%;"></span>
+                </div>
             </div>
-        </div>
-    `).join("");
+            <div class="theme-card-meta">
+                <span class="theme-card-name">${escapeHtml(t.name)}</span>
+                <span class="theme-card-sub">${escapeHtml(t.sub)}</span>
+            </div>
+            <span class="theme-card-check" aria-hidden="true"></span>
+        </button>`;
+    }).join("");
 }
 
 /* =========================================================================

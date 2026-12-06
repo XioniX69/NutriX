@@ -486,14 +486,27 @@ export function getAdaptiveGreeting(firstName, stats = null, nextMeal = null) {
     let subtitle = "";
 
     if (stats) {
-        if (stats.isOver) {
-            subtitle = `Перебор на ${stats.overKcal} ккал — без стресса, завтра вернёмся в ритм`;
+        const eaten = Number(stats.eatenCount) || 0;
+        const total = Number(stats.totalCount) || 0;
+        const allDone = total > 0 && eaten >= total;
+
+        if (allDone && !stats.isOver) {
+            subtitle = `План дня выполнен (${eaten} из ${total}) — отличная дисциплина`;
+        } else if (stats.isOver) {
+            subtitle = eaten > 0
+                ? `Отмечено ${eaten} из ${total || eaten} · перебор +${stats.overKcal} ккал — без стресса`
+                : `Перебор на ${stats.overKcal} ккал — без стресса, завтра вернёмся в ритм`;
         } else if (stats.pctKcal >= 95) {
-            subtitle = "Отличный день — суточная норма почти полностью закрыта";
-        } else if (period === "morning" && stats.eatenCount === 0 && nextMeal) {
-            subtitle = `Пора зарядиться — в плане ${nextMeal.name.toLowerCase()}`;
+            subtitle = `Норма дня закрыта на ${stats.pctKcal}% (${eaten} из ${total || eaten} приёмов)`;
+        } else if (eaten > 0) {
+            const remStr = stats.remainingKcal > 0 ? ` · осталось ${stats.remainingKcal.toLocaleString("ru-RU")} ккал` : "";
+            subtitle = `Выполнено ${eaten} из ${total || eaten} приёмов${remStr}`;
+        } else if (period === "morning" && nextMeal) {
+            subtitle = `Пора зарядиться — в плане ${(nextMeal.dishTitle || nextMeal.name || "завтрак").toLowerCase()}`;
         } else if (period === "night") {
-            subtitle = "Время отдыха и восстановления — завтра продолжим серию";
+            subtitle = "День ещё не отмечен — закрой приём или отдохни до завтра";
+        } else if (nextMeal) {
+            subtitle = `Первый шаг: ${(nextMeal.dishTitle || nextMeal.name || "приём пищи").toLowerCase()} · цель ${stats.remainingKcal.toLocaleString("ru-RU")} ккал`;
         } else if (stats.remainingKcal > 0) {
             subtitle = `До нормы дня осталось ${stats.remainingKcal.toLocaleString("ru-RU")} ккал`;
         }

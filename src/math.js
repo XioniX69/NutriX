@@ -946,6 +946,18 @@ export function recipeMatchesUserConstraints(recipe, user) {
     const ingNames = (recipe.ingredients || []).map(i => i.name).join(" ");
     const blob = `${recipe.title_ru || ""} ${(recipe.allergens_ru || []).join(" ")} ${ingNames}`.toLowerCase();
     const dietBlob = (recipe.dietary_tags_ru || []).join(" ").toLowerCase();
+    const catTitleBlob = `${recipe.primary_category_ru || ""} ${recipe.title_ru || ""}`.toLowerCase();
+
+    // Веганская еда строго по выбору пользователя: если пользователь не веган — не предлагаем веганские блюда
+    const userIsVegan = Boolean(user?.isVegan) || /веган/i.test(String(user?.preferencesText || ""));
+    const isVeganDish = (recipe.dietary_tags_ru || []).includes("Веганское")
+        || /веган/i.test(catTitleBlob)
+        || /тофу|сейтан|темпе|соев[оаыуе].*(мяс|фарш|гуляш|биточ)/i.test(blob);
+    if (!userIsVegan && isVeganDish) return false;
+    if (userIsVegan) {
+        const hasAnimal = /куриц|курин|индейк|говядин|свинин|телятин|кролик|печен|сердечк|желудк|рыб|лосос|форел|семг|сёмг|горбуш|минтай|треск|тунец|скумбр|сельд|сайр|кревет|кальмар|краб|яйц|яичн|омлет|творог|сыр|йогурт|кефир|молок|сметан|ряженк|сливк|масло сливоч/i.test(blob);
+        if (hasAnimal && !dietBlob.includes("веган")) return false;
+    }
 
     if (avoidSupps && /изолят|протеин|казеин/i.test(blob)) return false;
 

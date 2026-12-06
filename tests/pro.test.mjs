@@ -621,3 +621,25 @@ test("16. PRO Autopilot micronutrient bonus prioritizes Omega-3 & Vitamin D reci
     assert.ok(bonusSalmon > 50, `Expected high micronutrient bonus for salmon+broccoli+buckwheat, got ${bonusSalmon}`);
     assert.equal(bonusPlain, 0, "Plain rice should receive 0 lagging micronutrient bonus");
 });
+
+test("17. Vegan opt-in filter: hides vegan/tofu dishes for non-vegans and allows them when isVegan=true", async () => {
+    const { recipeMatchesUserConstraints } = await import("../src/math.js");
+    const tofuDish = {
+        title_ru: "Скрэмбл из тофу с брокколи",
+        primary_category_ru: "Высокобелковые веганские блюда",
+        dietary_tags_ru: ["Веганское"],
+        allergens_ru: ["Соя"],
+        ingredients: [{ name: "Тофу" }, { name: "Брокколи" }]
+    };
+    const chickenDish = {
+        title_ru: "Куриная грудка с гречкой",
+        primary_category_ru: "Курица с гарнирами",
+        dietary_tags_ru: ["Без глютена"],
+        allergens_ru: [],
+        ingredients: [{ name: "Куриная грудка" }, { name: "Гречка" }]
+    };
+    assert.equal(recipeMatchesUserConstraints(tofuDish, { isVegan: false }), false, "Non-vegan must not receive vegan dish");
+    assert.equal(recipeMatchesUserConstraints(chickenDish, { isVegan: false }), true, "Non-vegan receives chicken dish");
+    assert.equal(recipeMatchesUserConstraints(tofuDish, { isVegan: true }), true, "Vegan receives vegan dish");
+    assert.equal(recipeMatchesUserConstraints(chickenDish, { isVegan: true }), false, "Vegan must not receive chicken dish");
+});

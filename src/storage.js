@@ -237,7 +237,7 @@ async function loadMasterDbFromIndexedDb() {
         if (!db) return null;
         return await new Promise((resolve) => {
             const tx = db.transaction(IDB_STORE, "readonly");
-            const req = tx.objectStore(IDB_STORE).get("master_pack_v11_5500");
+            const req = tx.objectStore(IDB_STORE).get("master_pack_v12_5500_clean");
             req.onsuccess = () => resolve(req.result || null);
             req.onerror = () => resolve(null);
         });
@@ -250,7 +250,7 @@ export async function saveMasterDbToIndexedDb(recipesArr, subsArr = []) {
         if (!db) return;
         await new Promise((resolve) => {
             const tx = db.transaction(IDB_STORE, "readwrite");
-            tx.objectStore(IDB_STORE).put({ recipes: recipesArr, subs: subsArr }, "master_pack_v11_5500");
+            tx.objectStore(IDB_STORE).put({ recipes: recipesArr, subs: subsArr }, "master_pack_v12_5500_clean");
             tx.oncomplete = () => resolve();
             tx.onerror = () => resolve();
         });
@@ -1417,4 +1417,49 @@ export async function loadProductCatalog() {
         }
     })();
     return _catalogLoadingPromise;
+}
+
+/* =========================================================================
+   ГЛОБАЛЬНЫЙ GPU-ИНДИКАТОР ЗАГРУЗКИ (для тяжёлых операций)
+   ========================================================================= */
+let _loaderDepth = 0;
+
+export function showGlobalLoader(text = "Подбираем рацион…") {
+    _loaderDepth++;
+    if (typeof document === "undefined") return;
+    const el = document.getElementById("nx-global-loader");
+    const txt = document.getElementById("nx-loader-text");
+    if (txt && text) txt.innerText = text;
+    if (el) {
+        el.classList.remove("hidden");
+        requestAnimationFrame(() => el.classList.add("is-visible"));
+    }
+}
+
+export function hideGlobalLoader() {
+    _loaderDepth = Math.max(0, _loaderDepth - 1);
+    if (_loaderDepth > 0 || typeof document === "undefined") return;
+    const el = document.getElementById("nx-global-loader");
+    if (!el) return;
+    el.classList.remove("is-visible");
+    setTimeout(() => {
+        if (_loaderDepth === 0) el.classList.add("hidden");
+    }, 180);
+}
+
+export async function runWithLoader(text, taskFn) {
+    showGlobalLoader(text);
+    // Даём браузеру 2 кадра, чтобы отрисовать и запустить CSS-анимацию до синхронной нагрузки
+    await new Promise(r => {
+        if (typeof requestAnimationFrame === "function") {
+            requestAnimationFrame(() => setTimeout(r, 32));
+        } else {
+            setTimeout(r, 0);
+        }
+    });
+    try {
+        return await taskFn();
+    } finally {
+        hideGlobalLoader();
+    }
 }

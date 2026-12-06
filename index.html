@@ -744,6 +744,7 @@
                 <div class="bio-item" onclick="openSingleStepEditor('mealsCount')"><span class="bio-edit-hint"><svg class="nx-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg></span><div class="bio-label">Приёмов пищи</div><div class="bio-val" id="prof-meals-count">--</div></div>
                 <div class="bio-item" onclick="openSingleStepEditor('appetiteLevel')"><span class="bio-edit-hint"><svg class="nx-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg></span><div class="bio-label">Аппетит (1–5)</div><div class="bio-val bio-val--sm" id="prof-appetite">--</div></div>
                 <div class="bio-item" onclick="openSingleStepEditor('preferencesText')"><span class="bio-edit-hint"><svg class="nx-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg></span><div class="bio-label">Предпочтения</div><div class="bio-val bio-val--sm" id="prof-prefs-short">Стандарт</div></div>
+                <div class="bio-item" onclick="toggleVeganMode()"><span class="bio-edit-hint"><svg class="nx-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg></span><div class="bio-label">Веганское меню</div><div class="bio-val bio-val--sm" id="prof-vegan">Выкл</div></div>
             </div>
 
             <div class="section-header" data-nx-stagger>
@@ -1742,5 +1743,12 @@
     </div>
     <!-- МАСКОТ НИКО: 3-ШАГОВЫЙ ТУР ДЛЯ НОВИЧКОВ -->
 <script type="module" src="/src/main.js"></script>
+
+    <div id="nx-global-loader" class="nx-loader-overlay hidden" role="status" aria-live="polite">
+        <div class="nx-loader-card">
+            <div class="nx-loader-ring" aria-hidden="true"><span></span><span></span></div>
+            <div class="nx-loader-text" id="nx-loader-text">Подбираем рацион…</div>
+        </div>
+    </div>
 </body>
 </html>

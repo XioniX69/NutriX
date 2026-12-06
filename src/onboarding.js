@@ -7,7 +7,7 @@
 
 import { renderIcon } from "./icons.js";
 import { calculateTargets, escapeHtml, getTodayDayIndex } from "./math.js";
-import { tg, appState, saveState, haptic, hapticSelect } from "./storage.js";
+import { tg, appState, saveState, haptic, hapticSelect, runWithLoader } from "./storage.js";
 import { generateWeeklyPlanOptimized, rebuildGroceryList } from "./planner.js";
 import { NIKO_POSES } from "./mascot.js";
 
@@ -53,6 +53,7 @@ let _draft = {
     height: 178,
     activityScore: 5,
     planMode: "quick",
+    isVegan: false,
     exclusions: [],
     customExclusions: "",
     mealsCount: 4
@@ -87,6 +88,7 @@ export function openQuickQuiz() {
             height: Number(appState.user.height) || 178,
             activityScore: Number(appState.user.activityScore) || 5,
             mealsCount: Number(appState.user.mealsCount) || 4,
+            isVegan: Boolean(appState.user.isVegan),
             exclusions: matchedChips,
             customExclusions: customParts.join(", ")
         };
@@ -120,6 +122,13 @@ export function quizSelectGender(gender) {
 export function quizSelectMode(modeId) {
     _draft.planMode = modeId;
     syncStep3Input();
+    hapticSelect();
+    renderQuizStep();
+}
+
+export function quizToggleVegan() {
+    syncStep3Input();
+    _draft.isVegan = !_draft.isVegan;
     hapticSelect();
     renderQuizStep();
 }
@@ -194,6 +203,7 @@ export function completeQuickQuiz() {
         activityScore: _draft.activityScore,
         mealsCount: _draft.mealsCount,
         planModes: [_draft.planMode],
+        isVegan: Boolean(_draft.isVegan),
         preferencesText: mergedPrefs,
         sportTypes: _draft.activityScore >= 7 ? ["strength"] : ["fitness"],
         dietType: "standard",
@@ -209,17 +219,18 @@ export function completeQuickQuiz() {
         appState.weightHistory = [{ date: new Date().toISOString().slice(0, 10), weight: _draft.weight }];
     }
 
-    try {
-        generateWeeklyPlanOptimized();
-        rebuildGroceryList();
-    } catch (e) {
-        console.warn("QuickQuiz plan gen fallback:", e);
-    }
-
-    try { localStorage.setItem("nutrix_seen_welcome", "1"); } catch (e) {}
-    saveState();
-    closeQuickQuiz();
-    _hooks.onQuizComplete();
+    runWithLoader("Собираем твой идеальный рацион на 7 дней…", () => {
+        try {
+            generateWeeklyPlanOptimized();
+            rebuildGroceryList();
+        } catch (e) {
+            console.warn("QuickQuiz plan gen fallback:", e);
+        }
+        try { localStorage.setItem("nutrix_seen_welcome", "1"); } catch (e) {}
+        saveState();
+        closeQuickQuiz();
+        _hooks.onQuizComplete();
+    });
 }
 
 function renderQuizStep() {

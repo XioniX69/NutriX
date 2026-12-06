@@ -1824,6 +1824,8 @@ export function renderNutritionDiary() {
 }
 
 export function regenerateCurrentDay() {
+    runWithLoader("Подбираем новые блюда дня…", () => {
+
     store.variationSeed++;
     appState.weekPlan[store.selectedDayIndex].meals = buildMealsForOneDay(store.selectedDayIndex, store.variationSeed);
     syncSelectedDayMeals();
@@ -1832,9 +1834,12 @@ export function regenerateCurrentDay() {
     renderApp();
     showToast(`${WEEK_DAYS[store.selectedDayIndex].full}: меню обновлено`);
     haptic("medium");
+    });
 }
 
 export function regenerateFullWeek() {
+    runWithLoader("Пересобираем неделю под БЖУ…", () => {
+
     store.variationSeed++;
     appState.weekPlan.forEach(d => {
         d.meals = (d.meals || []).filter(m => !m.isOffPlan).map(m => Object.assign({}, m, { eaten: false }));
@@ -1843,6 +1848,7 @@ export function regenerateFullWeek() {
     renderApp();
     showToast("Недельный план обновлён");
     haptic("medium");
+    });
 }
 
 /* =========================================================================
@@ -2606,6 +2612,8 @@ export function renderProfileTab() {
     document.getElementById("prof-meals-count").innerText = `${formatCountRu(u.mealsCount, "приём", "приёма", "приёмов")} в день`;
     document.getElementById("prof-appetite").innerText = `${u.appetiteLevel || 3} / 5 · ${appObj.title.split(" ")[0]}`;
     document.getElementById("prof-prefs-short").innerText = u.preferencesText ? u.preferencesText.slice(0, 18) : "Без ограничений";
+    const vegEl = document.getElementById("prof-vegan");
+    if (vegEl) vegEl.innerText = u.isVegan ? "Вкл · веган" : "Выкл";
 
     const setOpt = (id, val, unit) => {
         const el = document.getElementById(id);
@@ -4459,4 +4467,18 @@ export async function applyFamilyVoteWinner() {
         showToast(`Ужин выбран: ${best.title_ru.slice(0, 32)}`);
         NutriXPerf.notify("success");
     }
+}
+export function toggleVeganMode() {
+    if (!appState.user) return;
+    appState.user.isVegan = !appState.user.isVegan;
+    hapticSelect();
+    runWithLoader(
+        appState.user.isVegan ? "Собираем веганский рацион…" : "Возвращаем стандартный рацион…",
+        () => {
+            store.variationSeed = (Number(store.variationSeed) || 0) + 1;
+            generateWeeklyPlanOptimized();
+            renderApp();
+            showToast(appState.user.isVegan ? "Веганское меню включено" : "Веганское меню выключено — веган-блюда скрыты");
+        }
+    );
 }

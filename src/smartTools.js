@@ -33,6 +33,7 @@ import {
     getStreakTreeState,
     calculateFoodWithAI,
     recordTodaySnapshot,
+    runWithLoader,
     analyzeCafeMenuPhotoWithAI
 } from "./storage.js";
 import {
@@ -2344,12 +2345,14 @@ export function applyProAutopilotNow(reopenMode = "") {
         }
         return;
     }
-    store.variationSeed = (Number(store.variationSeed) || 0) + 1;
-    runProAutopilotRebalance();
-    haptic("medium");
-    _hooks.onStateUpdated();
-    _hooks.onShowToast("Автопилот PRO: рацион пересобран с идеальным БЖУ и микронутриентами");
-    if (reopenMode === "radar") openMicronutrientRadarModal();
-    else if (reopenMode === "digest") openWeeklyNikoDigestModal();
-    else closeSmartModal();
+    runWithLoader("Автопилот PRO балансирует БЖУ и микронутриенты…", () => {
+        store.variationSeed = (Number(store.variationSeed) || 0) + 1;
+        runProAutopilotRebalance();
+        haptic("medium");
+        _hooks.onStateUpdated();
+        _hooks.onShowToast("Автопилот PRO: рацион пересобран с идеальным БЖУ и микронутриентами");
+        if (reopenMode === "radar") openMicronutrientRadarModal();
+        else if (reopenMode === "digest") openWeeklyNikoDigestModal();
+        else closeSmartModal();
+    });
 }

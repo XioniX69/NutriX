@@ -89,7 +89,8 @@ import {
     quizSelectGoal,
     quizSelectGender,
     quizSelectMode,
-    quizToggleExclusion,
+    quizToggleExclusion, quizToggleVegan,
+    quizToggleVegan,
     quizNextStep,
     quizPrevStep,
     completeQuickQuiz
@@ -221,6 +222,7 @@ import {
     setCatalogFilter,
     assignCatalogRecipeToSelectedDay,
     addCatalogProductToSelectedDay,
+    toggleVeganMode,
     setProgressMode,
     setGroceryPeriod,
     toggleOverlapOptimization,

@@ -103,7 +103,8 @@ import {
     setBarcodeWeight,
     handlePhotoFoodFileChange,
     runPhotoFoodAnalysis,
-    commitScannedMealToDiary
+    commitScannedMealToDiary,
+    startLiveBarcodeCamera
 } from "./scanner.js";
 import {
     registerSmartToolsHooks,
@@ -357,7 +358,7 @@ Object.assign(window, {
     openQuickQuiz, closeQuickQuiz, quizSelectGoal, quizSelectGender, quizSelectMode,
     quizToggleExclusion, quizNextStep, quizPrevStep, completeQuickQuiz,
     openBarcodeScanner, openPhotoFoodScanner, closeFoodScanner, runBarcodeLookup,
-    setBarcodeWeight, handlePhotoFoodFileChange, runPhotoFoodAnalysis, commitScannedMealToDiary,
+    setBarcodeWeight, handlePhotoFoodFileChange, runPhotoFoodAnalysis, commitScannedMealToDiary, startLiveBarcodeCamera,
     closeSmartModal, openFridgeMatchModal, addFridgeRecipeToToday, openRebalanceModal,
     applyZeroGuiltRebalance, openAdaptiveTdeeModal, applyAdaptiveTdeeKcal, toggleTrainingDayMode,
     openDeliveryExportModal, copyCleanGroceryList, openPushPrefsModal, savePushPrefsFromModal,

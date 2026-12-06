@@ -49,6 +49,7 @@ let _draft = {
     gender: "male",
     age: 26,
     weight: 78,
+    targetWeight: "",
     height: 178,
     activityScore: 5,
     planMode: "quick",
@@ -82,6 +83,7 @@ export function openQuickQuiz() {
             gender: appState.user.gender || "male",
             age: Number(appState.user.age) || 26,
             weight: Number(appState.user.weight) || 78,
+            targetWeight: appState.user.targetWeight ? Number(appState.user.targetWeight) : "",
             height: Number(appState.user.height) || 178,
             activityScore: Number(appState.user.activityScore) || 5,
             mealsCount: Number(appState.user.mealsCount) || 4,
@@ -134,10 +136,13 @@ export function quizToggleExclusion(label) {
 function syncStep2Inputs() {
     const age = Number(document.getElementById("nx-q-age")?.value);
     const weight = Number(document.getElementById("nx-q-weight")?.value);
+    const twRaw = String(document.getElementById("nx-q-target-weight")?.value || "").trim();
+    const tw = twRaw ? Number(twRaw) : 0;
     const height = Number(document.getElementById("nx-q-height")?.value);
     const act = Number(document.getElementById("nx-q-act")?.value);
     if (age >= 14 && age <= 90) _draft.age = age;
     if (weight >= 35 && weight <= 220) _draft.weight = weight;
+    _draft.targetWeight = (tw >= 35 && tw <= 220) ? tw : "";
     if (height >= 130 && height <= 230) _draft.height = height;
     if (act >= 1 && act <= 10) _draft.activityScore = act;
 }
@@ -183,6 +188,7 @@ export function completeQuickQuiz() {
         gender: _draft.gender,
         age: _draft.age,
         weight: _draft.weight,
+        targetWeight: _draft.targetWeight ? Number(_draft.targetWeight) : null,
         height: _draft.height,
         goal: _draft.goal,
         activityScore: _draft.activityScore,
@@ -259,6 +265,10 @@ function renderQuizStep() {
                     <span>Рост, см</span>
                     <input id="nx-q-height" type="number" min="130" max="230" value="${_draft.height}" inputmode="numeric">
                 </label>
+                <label class="nx-quiz-field">
+                    <span>Целевой вес, кг</span>
+                    <input id="nx-q-target-weight" type="number" min="35" max="220" step="0.5" placeholder="опц." value="${_draft.targetWeight || ""}" inputmode="decimal">
+                </label>
             </div>
             <label class="nx-quiz-range">
                 <div class="nx-quiz-range-head">
@@ -314,7 +324,7 @@ function renderQuizStep() {
                 </div>
                 <div class="nx-quiz-meta-note">
                     ${renderIcon("checkCircle", 16)}
-                    <span>Сейчас соберу меню на 7 дней из 2 000 рецептов и готовый список покупок.</span>
+                    <span>Сейчас соберу меню на 7 дней из 5 500 рецептов и 6 500 продуктов и готовый список покупок.</span>
                 </div>
             </div>
         `;

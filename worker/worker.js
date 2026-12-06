@@ -1363,6 +1363,47 @@ export default {
             return jsonRes({ ok: true });
         }
 
+        // 3.6 Каталог 6 500 продуктов РФ, кафе и спортпита (D1)
+        if (path === "/catalog/search" && request.method === "GET") {
+            const rl = checkRateLimit(`cat:${clientIp}`, 60, 60 * 1000);
+            if (!rl.allowed) return jsonRes({ error: "Слишком частые запросы" }, 429);
+            if (!env.DB) return jsonRes({ items: [] });
+            const q = String(url.searchParams.get("q") || "").trim().toLowerCase().slice(0, 80);
+            const type = String(url.searchParams.get("type") || "all").trim();
+            const limit = Math.max(1, Math.min(50, Number(url.searchParams.get("limit")) || 25));
+            const likeQ = `%${q}%`;
+            let rows;
+            if (type !== "all" && ["retail", "cafe", "sport"].includes(type)) {
+                rows = await env.DB.prepare(
+                    `SELECT id, name, brand, category, type, barcode, serving_g, price_rub, kcal, p, f, c, fiber, micro_json
+                     FROM catalog_products
+                     WHERE type = ? AND (? = '' OR search_text LIKE ?)
+                     LIMIT ?`
+                ).bind(type, q, likeQ, limit).all().catch(() => ({ results: [] }));
+            } else {
+                rows = await env.DB.prepare(
+                    `SELECT id, name, brand, category, type, barcode, serving_g, price_rub, kcal, p, f, c, fiber, micro_json
+                     FROM catalog_products
+                     WHERE (? = '' OR search_text LIKE ?)
+                     LIMIT ?`
+                ).bind(q, likeQ, limit).all().catch(() => ({ results: [] }));
+            }
+            return jsonRes({ items: rows?.results || [] });
+        }
+
+        if (path === "/catalog/barcode" && request.method === "GET") {
+            const rl = checkRateLimit(`cat:${clientIp}`, 60, 60 * 1000);
+            if (!rl.allowed) return jsonRes({ error: "Слишком частые запросы" }, 429);
+            if (!env.DB) return jsonRes({ item: null });
+            const code = String(url.searchParams.get("code") || "").replace(/[^0-9]/g, "").slice(0, 20);
+            if (!code) return jsonRes({ item: null });
+            const item = await env.DB.prepare(
+                `SELECT id, name, brand, category, type, barcode, serving_g, price_rub, kcal, p, f, c, fiber, micro_json
+                 FROM catalog_products WHERE barcode = ? LIMIT 1`
+            ).bind(code).first().catch(() => null);
+            return jsonRes({ item: item || null });
+        }
+
         // 4. Админ-статистика (скрыта под 404 для посторонних + HMAC initData + rate limit)
         if (path === "/admin/pro-toggle" && request.method === "POST") {
             if (!env.DB) return jsonRes({ error: "DB not configured" }, 503);

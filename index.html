@@ -568,11 +568,16 @@
                 <div class="search-input-wrap">
                     <span class="search-input-icon"><svg class="nx-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle class="icon-duotone" cx="10.75" cy="10.75" r="6.25"/> <circle cx="10.75" cy="10.75" r="6.25"/><path d="m19.5 19.5-4.1-4.1"/></svg></span>
                     <input type="text" id="catalog-search-input" class="form-input"
-                           placeholder="Поиск блюда или ингредиента (курица, форель, овсянка…)"
+                           placeholder="Поиск среди 12 000 блюд и продуктов (Простоквашино, Bombbar, форель…)"
                            oninput="debouncedCatalogSearch(this.value)">
                 </div>
                 <div class="quick-chips-row" id="catalog-filter-chips">
                     <button class="q-chip active" onclick="setCatalogFilter('all', this)">Для тебя</button>
+                    <button class="q-chip" onclick="setCatalogFilter('retail', this)">Продукты РФ</button>
+                    <button class="q-chip" onclick="setCatalogFilter('cafe', this)">Кафе и доставка</button>
+                    <button class="q-chip" onclick="setCatalogFilter('sport', this)">Спортпит</button>
+                    <button class="q-chip" onclick="setCatalogFilter('snack', this)">Перекусы</button>
+                    <button class="q-chip" onclick="setCatalogFilter('dessert', this)">Десерты</button>
                     <button class="q-chip" onclick="setCatalogFilter('high_protein', this)">Высокий белок</button>
                     <button class="q-chip" onclick="setCatalogFilter('quick', this)">Быстро ≤15 мин</button>
                     <button class="q-chip" onclick="setCatalogFilter('breakfast', this)">Завтраки</button>
@@ -732,6 +737,7 @@
                 <div class="bio-item" onclick="openSingleStepEditor('age')"><span class="bio-edit-hint"><svg class="nx-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg></span><div class="bio-label">Возраст</div><div class="bio-val" id="prof-age">--</div></div>
                 <div class="bio-item" onclick="openSingleStepEditor('height')"><span class="bio-edit-hint"><svg class="nx-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg></span><div class="bio-label">Рост</div><div class="bio-val" id="prof-height">--</div></div>
                 <div class="bio-item" onclick="openSingleStepEditor('weight')"><span class="bio-edit-hint"><svg class="nx-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg></span><div class="bio-label">Вес тела</div><div class="bio-val" id="prof-weight">--</div></div>
+                <div class="bio-item" onclick="openSingleStepEditor('targetWeight')"><span class="bio-edit-hint"><svg class="nx-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg></span><div class="bio-label">Целевой вес</div><div class="bio-val" id="prof-target-weight">Задать</div></div>
                 <div class="bio-item" onclick="openSingleStepEditor('activityLevel')"><span class="bio-edit-hint"><svg class="nx-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg></span><div class="bio-label">Активность (1–10)</div><div class="bio-val" id="prof-pal">--</div></div>
                 <div class="bio-item" onclick="openSingleStepEditor('sportType')"><span class="bio-edit-hint"><svg class="nx-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg></span><div class="bio-label">Спорт</div><div class="bio-val bio-val--sm" id="prof-sport">--</div></div>
                 <div class="bio-item" onclick="openSingleStepEditor('goal')"><span class="bio-edit-hint"><svg class="nx-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg></span><div class="bio-label">Цель</div><div class="bio-val bio-val--sm" id="prof-goal-short">--</div></div>
@@ -854,7 +860,7 @@
                 </button>
                 <button type="button" class="nx-bento-pill-row" onclick="openWelcomeReplay()">
                     <span>О приложении NutriX</span>
-                    <span class="nx-bento-pill-badge">v16</span>
+                    <span class="nx-bento-pill-badge">v1.0</span>
                 </button>
             </div>
 
@@ -1455,7 +1461,7 @@
 
             <div class="admin-actions-grid">
                 <button class="btn-small" onclick="refreshAdminStats()"><svg class="nx-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19.5 11a7.5 7.5 0 0 0-13-4.5L4.5 8.5"/><path d="M4.5 4.5v4h4"/><path d="M4.5 13a7.5 7.5 0 0 0 13 4.5l2-2"/><path d="M19.5 19.5v-4h-4"/></svg><span>Обновить</span></button>
-                <button class="btn-small" onclick="openDbModal()"><svg class="nx-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse class="icon-duotone" cx="12" cy="6.25" rx="7.5" ry="2.75"/> <ellipse cx="12" cy="6.25" rx="7.5" ry="2.75"/><path d="M4.5 6.25v11.5c0 1.52 3.36 2.75 7.5 2.75s7.5-1.23 7.5-2.75V6.25"/><path d="M4.5 12c0 1.52 3.36 2.75 7.5 2.75s7.5-1.23 7.5-2.75"/></svg><span>База v4</span></button>
+                <button class="btn-small" onclick="openDbModal()"><svg class="nx-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse class="icon-duotone" cx="12" cy="6.25" rx="7.5" ry="2.75"/> <ellipse cx="12" cy="6.25" rx="7.5" ry="2.75"/><path d="M4.5 6.25v11.5c0 1.52 3.36 2.75 7.5 2.75s7.5-1.23 7.5-2.75V6.25"/><path d="M4.5 12c0 1.52 3.36 2.75 7.5 2.75s7.5-1.23 7.5-2.75"/></svg><span>База v1.0</span></button>
                 <button class="btn-small" onclick="openWorkerModal()"><svg class="nx-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle class="icon-duotone" cx="9" cy="7" r="2.25"/> <circle class="icon-duotone" cx="15" cy="17" r="2.25"/> <path d="M3.5 7h3.25"/><path d="M11.25 7h9.25"/><circle cx="9" cy="7" r="2.25"/><path d="M3.5 17h9.25"/><path d="M17.25 17h3.25"/><circle cx="15" cy="17" r="2.25"/></svg><span>Worker</span></button>
             </div>
             <div class="admin-actions-grid nx-mb-12">
@@ -1471,7 +1477,7 @@
     <div id="db-modal" class="modal-overlay hidden" onclick="if(event.target===this) closeModal('db-modal')">
         <div class="modal-sheet">
             <div class="sheet-handle"></div>
-            <div class="modal-title">Мастер-база рецептов v4</div>
+            <div class="modal-title">Мастер-база рецептов v1.0</div>
             <div class="modal-sub" id="db-modal-status-text">
                 Автоматически ищет <code>nutrix_db_lite_2000.json</code> (~100 КБ gzip, 2 000 рецептов РФ) рядом с <code>index.html</code> и кэширует в IndexedDB.
             </div>

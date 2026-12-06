@@ -597,3 +597,27 @@ test("14. Macro-first calibration aligns daily meals sum exactly to target P/F/C
     assert.equal(sumF, 65);
     assert.equal(sumC, 228);
 });
+
+test("15. PRO Autopilot auto-compensates yesterday's protein shortfall & calorie surplus", async () => {
+    const { computeProAutopilotTargets } = await import("../src/planner.js");
+    const yDate = new Date(Date.now() - 86400000);
+    const yStr = `${yDate.getFullYear()}-${String(yDate.getMonth() + 1).padStart(2, "0")}-${String(yDate.getDate()).padStart(2, "0")}`;
+    const baseT = { dailyKcal: 2000, protein: 140, fat: 65, carbs: 214 };
+    const dailyHistory = {
+        [yStr]: { eatenKcal: 2350, targetKcal: 2000, eatenProtein: 110, targetProtein: 140 }
+    };
+    const res = computeProAutopilotTargets(baseT, { goal: "cut" }, dailyHistory, [], true);
+    assert.ok(res.targets.protein > baseT.protein, `Expected protein boost > 140, got ${res.targets.protein}`);
+    assert.ok(res.targets.dailyKcal < baseT.dailyKcal, `Expected soft kcal trim < 2000, got ${res.targets.dailyKcal}`);
+    assert.ok(res.notes.length >= 2, `Expected >=2 autopilot notes, got ${res.notes.length}`);
+});
+
+test("16. PRO Autopilot micronutrient bonus prioritizes Omega-3 & Vitamin D recipes when lagging", async () => {
+    const { scoreRecipeMicronutrientBonus } = await import("../src/planner.js");
+    const salmonDish = { title: "Запечённая форель с брокколи и гречкой", ingredients: [{ name: "Форель" }, { name: "Брокколи" }, { name: "Гречка" }] };
+    const plainDish = { title: "Рис отварной", ingredients: [{ name: "Рис белый" }] };
+    const bonusSalmon = scoreRecipeMicronutrientBonus(salmonDish, { omega3: 0, vitD: 0, fiber: 0 }, 3);
+    const bonusPlain = scoreRecipeMicronutrientBonus(plainDish, { omega3: 0, vitD: 0, fiber: 0 }, 3);
+    assert.ok(bonusSalmon > 50, `Expected high micronutrient bonus for salmon+broccoli+buckwheat, got ${bonusSalmon}`);
+    assert.equal(bonusPlain, 0, "Plain rice should receive 0 lagging micronutrient bonus");
+});

@@ -370,6 +370,7 @@ function createDefaultDraft() {
         age: u.age || 20,
         height: u.height || 178,
         weight: u.weight || 70,
+        targetWeight: u.targetWeight || "",
         activityScore: score,
         activityLevel: u.activityLevel || activityScoreToPal(score),
         sportTypes: sportTypes.slice(),
@@ -566,6 +567,11 @@ export function renderWizardStep() {
                         <input id="wb-weight" type="number" step="0.1" min="35" max="220" value="${Number(wizardDraft.weight) || 70}" oninput="setDraftNum('weight', this.value)">
                         <div class="wb-unit">кг</div>
                     </div>
+                    <div class="wizard-bio-cell">
+                        <label for="wb-target-weight">Цель (опц.)</label>
+                        <input id="wb-target-weight" type="number" step="0.1" min="35" max="220" placeholder="—" value="${wizardDraft.targetWeight ? Number(wizardDraft.targetWeight) : ""}" oninput="setDraftNum('targetWeight', this.value)">
+                        <div class="wb-unit">кг</div>
+                    </div>
                 </div>
             </div>`;
     } else if (key === "gender") {
@@ -628,6 +634,34 @@ export function renderWizardStep() {
                         <span class="big-num-unit">кг</span>
                     </div>
                     <button class="stepper-btn" onclick="stepDraftNum('weight',0.5,35,220,true)">+</button>
+                </div>
+            </div>`;
+    } else if (key === "targetWeight") {
+        const curW = Number(wizardDraft.weight) || Number(appState.user?.weight) || 70;
+        const curTw = wizardDraft.targetWeight ? Number(wizardDraft.targetWeight) : curW;
+        const diff = Number((curTw - curW).toFixed(1));
+        const diffHint = Math.abs(diff) < 0.2
+            ? "Удержание текущего веса"
+            : (diff < 0 ? `Снижение на ${Math.abs(diff)} кг от текущего (${curW} кг)` : `Набор +${diff} кг от текущего (${curW} кг)`);
+        bodyHtml = `
+            <div>
+                <span class="wizard-badge">Цель по весу</span>
+                <h2 class="wizard-q-title">Какой целевой вес?</h2>
+                <p class="wizard-q-desc">${escapeHtml(diffHint)}. Используется на графике прогресса и в прогнозе даты цели.</p>
+                <div class="big-num-box">
+                    <button class="stepper-btn" onclick="stepDraftNum('targetWeight',-0.5,35,220,true)">−</button>
+                    <div class="big-num-input-wrap">
+                        <input type="number" step="0.1" id="wizard-num-input" class="big-num-input" value="${curTw}" oninput="setDraftNum('targetWeight',this.value)">
+                        <span class="big-num-unit">кг</span>
+                    </div>
+                    <button class="stepper-btn" onclick="stepDraftNum('targetWeight',0.5,35,220,true)">+</button>
+                </div>
+                <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:12px;">
+                    <button type="button" class="btn-small" onclick="setDraftVal('targetWeight', ${Math.max(35, Number((curW - 5).toFixed(1)))}, true)">−5 кг</button>
+                    <button type="button" class="btn-small" onclick="setDraftVal('targetWeight', ${Math.max(35, Number((curW - 3).toFixed(1)))}, true)">−3 кг</button>
+                    <button type="button" class="btn-small" onclick="setDraftVal('targetWeight', ${Number((curW + 3).toFixed(1))}, true)">+3 кг</button>
+                    <button type="button" class="btn-small" onclick="setDraftVal('targetWeight', ${Number((curW + 5).toFixed(1))}, true)">+5 кг</button>
+                    <button type="button" class="btn-small" onclick="setDraftVal('targetWeight', '', true)">Сбросить</button>
                 </div>
             </div>`;
     } else if (key === "activityLevel") {
@@ -853,6 +887,7 @@ export function finishOnboardingWizard() {
         age: Math.max(14, Math.min(95, Number(wizardDraft.age) || 20)),
         height: Math.max(120, Math.min(230, Number(wizardDraft.height) || 178)),
         weight: Math.max(35, Math.min(240, Number(wizardDraft.weight) || 70)),
+        targetWeight: (wizardDraft.targetWeight && Number(wizardDraft.targetWeight) >= 35 && Number(wizardDraft.targetWeight) <= 240) ? Number(Number(wizardDraft.targetWeight).toFixed(1)) : null,
         activityScore: Number(wizardDraft.activityScore) || 5,
         activityLevel: activityScoreToPal(Number(wizardDraft.activityScore) || 5),
         sportTypes: (Array.isArray(wizardDraft.sportTypes) && wizardDraft.sportTypes.length) ? wizardDraft.sportTypes.slice() : [wizardDraft.sportType || "none"],
@@ -2231,12 +2266,58 @@ export function renderRecipesCatalog() {
     const box = document.getElementById("recipes-catalog-list");
     if (!box) return;
 
+    const isProdTab = activeCatalogFilter === "retail" || activeCatalogFilter === "cafe" || activeCatalogFilter === "sport";
+    if ((isProdTab || catalogSearchQuery.length >= 2) && !store.PRODUCT_CATALOG_LOADED) {
+        if (isProdTab) {
+            box.innerHTML = `<div class="hint-ref-box nx-text-center">Загружаем каталог из 6 500 продуктов…</div>`;
+        }
+        loadProductCatalog().then(() => renderRecipesCatalog());
+        if (isProdTab) return;
+    }
+
+    const typeLabels = { retail: "Продукт РФ", cafe: "Кафе / доставка", sport: "Спортпит" };
+
+    if (isProdTab) {
+        let prods = (store.PRODUCT_CATALOG || []).filter(p => {
+            if (p.type !== activeCatalogFilter) return false;
+            if (catalogSearchQuery && !p._search.includes(catalogSearchQuery)) return false;
+            return true;
+        }).slice(0, 50);
+
+        if (!prods.length) {
+            box.innerHTML = `<div class="hint-ref-box nx-text-center">Ничего не найдено в каталоге продуктов по этому запросу.</div>`;
+            return;
+        }
+        box.innerHTML = prods.map(p => {
+            const mult = (p.serving_g || 100) / 100;
+            const k = Math.round(p.kcal100 * mult);
+            const pr = Math.round(p.p100 * mult);
+            const ft = Math.round(p.f100 * mult);
+            const cb = Math.round(p.c100 * mult);
+            return `
+                <div class="nx-cat-row" onclick="addCatalogProductToSelectedDay('${escapeHtml(p.id)}')">
+                    <div class="nx-flex-1">
+                        <div class="nx-cat-title">${escapeHtml(p.name)}</div>
+                        <div class="nx-cat-meta">
+                            ${escapeHtml(typeLabels[p.type] || p.category)} · ${p.serving_g} г${p.price_rub ? ` · ~${p.price_rub} ₽` : ""} ·
+                            <strong class="nx-text-accent">${k} ккал</strong>
+                            (Б ${pr} / Ж ${ft} / У ${cb})
+                        </div>
+                    </div>
+                    <div class="nx-plus-circle">${renderIcon("plus", { size: 16, strokeWidth: 1.8 })}</div>
+                </div>`;
+        }).join("");
+        return;
+    }
+
     let list = store.MASTER_RECIPES_DB.filter(r => {
         if (activeCatalogFilter === "all" && appState.user && !recipeMatchesUserConstraints(r, appState.user)) return false;
         if (activeCatalogFilter === "high_protein" && (r.nutrition?.serving_protein_g || 0) < 35) return false;
         if (activeCatalogFilter === "quick" && (r.total_time_min || 20) > 15) return false;
         if (activeCatalogFilter === "breakfast" && r.meal_type !== "Завтрак") return false;
         if (activeCatalogFilter === "dinner" && r.meal_type !== "Ужин") return false;
+        if (activeCatalogFilter === "snack" && r.meal_type !== "Перекус") return false;
+        if (activeCatalogFilter === "dessert" && r.meal_type !== "Десерт") return false;
         if (catalogSearchQuery) {
             const blob = (r.title_ru + " " + (r.primary_category_ru || "") + " " + (r.ingredients || []).map(i => i.name).join(" ")).toLowerCase();
             if (!blob.includes(catalogSearchQuery)) return false;
@@ -2248,13 +2329,18 @@ export function renderRecipesCatalog() {
         list = list.slice().sort((a, b) => scoreRecipeForUser(b, appState.user) - scoreRecipeForUser(a, appState.user));
     }
 
-    list = list.slice(0, 45);
-    if (!list.length) {
+    const recipeItems = list.slice(0, 35);
+    let prodMatches = [];
+    if (catalogSearchQuery.length >= 2 && store.PRODUCT_CATALOG_LOADED) {
+        prodMatches = store.PRODUCT_CATALOG.filter(p => p._search.includes(catalogSearchQuery)).slice(0, 20);
+    }
+
+    if (!recipeItems.length && !prodMatches.length) {
         box.innerHTML = `<div class="hint-ref-box nx-text-center">Ничего не найдено по запросу или с учётом твоих ограничений.</div>`;
         return;
     }
 
-    box.innerHTML = list.map(r => {
+    const recipesHtml = recipeItems.map(r => {
         const n = r.nutrition || {};
         return `
             <div class="nx-cat-row" onclick="assignCatalogRecipeToSelectedDay('${escapeHtml(r.recipe_id)}')">
@@ -2269,6 +2355,60 @@ export function renderRecipesCatalog() {
                 <div class="nx-plus-circle">${renderIcon("plus", { size: 16, strokeWidth: 1.8 })}</div>
             </div>`;
     }).join("");
+
+    const prodsHtml = prodMatches.map(p => {
+        const mult = (p.serving_g || 100) / 100;
+        const k = Math.round(p.kcal100 * mult);
+        const pr = Math.round(p.p100 * mult);
+        const ft = Math.round(p.f100 * mult);
+        const cb = Math.round(p.c100 * mult);
+        return `
+            <div class="nx-cat-row" onclick="addCatalogProductToSelectedDay('${escapeHtml(p.id)}')">
+                <div class="nx-flex-1">
+                    <div class="nx-cat-title">${escapeHtml(p.name)}</div>
+                    <div class="nx-cat-meta">
+                        ${escapeHtml(typeLabels[p.type] || p.category)} · ${p.serving_g} г ·
+                        <strong class="nx-text-accent">${k} ккал</strong>
+                        (Б ${pr} / Ж ${ft} / У ${cb})
+                    </div>
+                </div>
+                <div class="nx-plus-circle">${renderIcon("plus", { size: 16, strokeWidth: 1.8 })}</div>
+            </div>`;
+    }).join("");
+
+    box.innerHTML = recipesHtml + prodsHtml;
+}
+
+export function addCatalogProductToSelectedDay(prodId) {
+    const p = (store.PRODUCT_CATALOG || []).find(x => x.id === prodId);
+    if (!p) return;
+    const dayObj = appState.weekPlan?.[store.selectedDayIndex];
+    if (!dayObj || !Array.isArray(dayObj.meals)) return;
+    const mult = (p.serving_g || 100) / 100;
+    const kcal = Math.round(p.kcal100 * mult);
+    const pr = Math.round(p.p100 * mult);
+    const ft = Math.round(p.f100 * mult);
+    const cb = Math.round(p.c100 * mult);
+    dayObj.meals.push({
+        id: `prod_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        name: p.type === "cafe" ? "Кафе" : (p.type === "sport" ? "Спортпит" : "Перекус"),
+        slot: "snack",
+        title: `${p.name} (${p.serving_g} г)`,
+        kcal, p: pr, f: ft, c: cb,
+        rawWeightG: p.serving_g,
+        cookedWeightG: p.serving_g,
+        timeMin: 1,
+        eaten: true,
+        isCustom: true,
+        isOffPlan: true,
+        ingredients: [{ name: p.name, grams: p.serving_g, rawGrams: p.serving_g, cookedGrams: p.serving_g, dept: p.category }]
+    });
+    syncSelectedDayMeals();
+    recordTodaySnapshot();
+    saveState();
+    renderApp();
+    haptic("medium");
+    showToast(`Добавлено: ${p.name} (${kcal} ккал)`);
 }
 
 export function assignCatalogRecipeToSelectedDay(recipeId) {
@@ -2345,19 +2485,32 @@ export function renderProgressTab() {
     const checkIns = (appState.checkIns?.length) ? appState.checkIns : [{ date: startDate, weight: u.weight }];
     document.getElementById("prog-weight-val").innerText = Number(u.weight).toFixed(1);
     const deltaW = Number((u.weight - checkIns[0].weight).toFixed(1));
+    const targetW = Number(u.targetWeight || 0);
     const deltaEl = document.getElementById("prog-weight-delta");
     if (deltaEl) {
-        const deltaText = checkIns.length > 1
-            ? `${deltaW > 0 ? "+" : ""}${deltaW} кг со старта · Внести замер`
-            : "Стартовая точка · Внести замер";
+        let deltaText;
+        if (targetW > 0) {
+            const rem = Number((targetW - u.weight).toFixed(1));
+            deltaText = Math.abs(rem) < 0.2
+                ? `Цель ${targetW} кг достигнута · Внести замер`
+                : `Цель ${targetW} кг (${rem > 0 ? "+" : ""}${rem} кг) · Внести замер`;
+        } else {
+            deltaText = checkIns.length > 1
+                ? `${deltaW > 0 ? "+" : ""}${deltaW} кг со старта · Внести замер`
+                : "Стартовая точка · Внести замер";
+        }
         deltaEl.innerHTML = `<span>${escapeHtml(deltaText)}</span>${renderIcon("chevronRight", { size: 14 })}`;
     }
 
     const svg = document.getElementById("prog-weight-svg");
     if (checkIns.length === 1) {
-        svg.innerHTML = `<line x1="12" y1="30" x2="132" y2="30" stroke="var(--nx-border-strong)" stroke-dasharray="3 4" stroke-width="1.5"/><circle cx="72" cy="30" r="4" fill="var(--nx-mint)"/>`;
+        const targetLine = targetW > 0
+            ? `<line x1="12" y1="${targetW < u.weight ? 46 : 14}" x2="132" y2="${targetW < u.weight ? 46 : 14}" stroke="#a78bfa" stroke-dasharray="3 3" stroke-width="1.4" opacity="0.85"/>`
+            : "";
+        svg.innerHTML = `${targetLine}<line x1="12" y1="30" x2="132" y2="30" stroke="var(--nx-border-strong)" stroke-dasharray="3 4" stroke-width="1.5"/><circle cx="72" cy="30" r="4" fill="var(--nx-mint)"/>`;
     } else {
         const ws = checkIns.map(c => c.weight);
+        if (targetW > 0 && Math.abs(targetW - u.weight) <= 15) ws.push(targetW);
         const minW = Math.min(...ws) - 0.5, maxW = Math.max(...ws) + 0.5;
         const pts = checkIns.map((c, i) => {
             const x = 10 + (i / (checkIns.length - 1)) * 124;
@@ -2367,7 +2520,13 @@ export function renderProgressTab() {
         const firstX = pts[0].split(",")[0];
         const lastPt = pts[pts.length - 1].split(",");
         const areaPts = `${firstX},56 ${pts.join(" ")} ${lastPt[0]},56`;
-        svg.innerHTML = `<defs><linearGradient id="nx-w-grad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--nx-mint)" stop-opacity="0.22"/><stop offset="100%" stop-color="var(--nx-mint)" stop-opacity="0"/></linearGradient></defs><polygon fill="url(#nx-w-grad)" points="${areaPts}"/><polyline fill="none" stroke="var(--nx-mint)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" points="${pts.join(" ")}"/><circle cx="${lastPt[0]}" cy="${lastPt[1]}" r="3.8" fill="var(--nx-mint)"/>`;
+        let targetLine = "";
+        if (targetW > 0) {
+            const tyRaw = 48 - ((targetW - minW) / Math.max(0.5, maxW - minW)) * 36;
+            const ty = Math.max(8, Math.min(52, tyRaw)).toFixed(1);
+            targetLine = `<line x1="10" y1="${ty}" x2="134" y2="${ty}" stroke="#a78bfa" stroke-dasharray="3 3" stroke-width="1.4" opacity="0.85"/>`;
+        }
+        svg.innerHTML = `<defs><linearGradient id="nx-w-grad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--nx-mint)" stop-opacity="0.22"/><stop offset="100%" stop-color="var(--nx-mint)" stop-opacity="0"/></linearGradient></defs>${targetLine}<polygon fill="url(#nx-w-grad)" points="${areaPts}"/><polyline fill="none" stroke="var(--nx-mint)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" points="${pts.join(" ")}"/><circle cx="${lastPt[0]}" cy="${lastPt[1]}" r="3.8" fill="var(--nx-mint)"/>`;
     }
 
     const pK = t.protein * 4, fK = t.fat * 9, cK = t.carbs * 4;
@@ -2439,6 +2598,8 @@ export function renderProfileTab() {
     document.getElementById("prof-age").innerText = formatCountRu(u.age, "год", "года", "лет");
     document.getElementById("prof-height").innerText = `${u.height} см`;
     document.getElementById("prof-weight").innerText = `${u.weight} кг`;
+    const twEl = document.getElementById("prof-target-weight");
+    if (twEl) twEl.innerText = u.targetWeight ? `${u.targetWeight} кг` : "Задать";
     document.getElementById("prof-pal").innerText = `${Number.isInteger(actScore) ? actScore : actScore.toFixed(1)} / 10`;
     document.getElementById("prof-sport").innerText = sportsLabel;
     document.getElementById("prof-goal-short").innerText = goalObj.title.split(" ").slice(0, 2).join(" ");

@@ -3010,7 +3010,7 @@ body {
 
 .wizard-bio-grid {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(2, 1fr);
     gap: 8px;
     margin-top: 12px;
 }
@@ -5868,7 +5868,7 @@ html.nx-low-power .nx-niko-coach-img.is-pop {
     cursor: pointer;
 }
 .nx-quiz-seg-btn.is-selected { border-color: var(--nx-mint); background: var(--nx-mint-dim, rgba(94,194,138,0.12)); }
-.nx-quiz-fields { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 16px; }
+.nx-quiz-fields { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 16px; }
 .nx-quiz-field { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--nx-muted); }
 .nx-quiz-field input {
     width: 100%;

@@ -18,7 +18,9 @@ import {
     computeMealWeightsFromIngredients,
     formatHouseholdMeasure,
     formatRetailPack,
-    recipeMatchesUserConstraints
+    recipeMatchesUserConstraints,
+    computeAdaptiveTdeeAdjustment,
+    scaleTargetsToKcal
 } from "./math.js";
 
 import {
@@ -506,16 +508,128 @@ export function optimizeDayMealsForMacros(
     return calibrateDayMealsToExactMacros(currentMeals, dayT, lockedMealsMap);
 }
 
+
+/* =========================================================================
+   NUTRIX PRO АВТОПИЛОТ v1.0:
+   1) Авто-балансировка 6 микронутриентов при генерации рациона (без ручных советов)
+   2) Авто-пересчёт TDEE по тренду веса
+   3) Авто-компенсация вчерашнего недобора белка / перебора калорий
+   ========================================================================= */
+const PRO_MICRO_RULES = [
+    { key: "fiber", targetPerDay: 2.2, weight: 24, re: /овсян|гречк|чечевиц|нут|фасол|броккол|капуст|яблок|груш|авокад|ягод|отруб|цельнозерн|овощ|салат|морков|шпинат|перловк|булгур/i },
+    { key: "omega3", targetPerDay: 0.7, weight: 36, re: /лосос|форел|семг|сёмг|скумбри|сельдь|сардин|тунец|чиа|льнян|грецк/i },
+    { key: "iron", targetPerDay: 1.5, weight: 26, re: /говядин|печен|индейк|гречк|шпинат|чечевиц|фасол|яйц|тыквен|куриц|курин/i },
+    { key: "calcium", targetPerDay: 1.6, weight: 24, re: /творог|сыр|йогурт|кефир|молок|ряженк|броккол|кунжут|миндал|сметан/i },
+    { key: "vitD", targetPerDay: 0.85, weight: 32, re: /лосос|форел|семг|сёмг|скумбри|сельдь|яйц|гриб|шампиньон|печен/i },
+    { key: "potassium", targetPerDay: 1.8, weight: 22, re: /картоф|банан|авокад|шпинат|лосос|фасол|томат|помидор|куриц|творог|гречк|кабач|тыкв/i }
+];
+
+function getRecipeSearchText(recipe) {
+    const title = recipe?.title || recipe?.name || "";
+    const ings = Array.isArray(recipe?.ingredients)
+        ? recipe.ingredients.map(i => (typeof i === "string" ? i : i?.name || "")).join(" ")
+        : "";
+    return `${title} ${ings}`;
+}
+
+export function trackMealMicroHits(meal, microHits) {
+    const txt = getRecipeSearchText(meal);
+    for (const rule of PRO_MICRO_RULES) {
+        if (rule.re.test(txt)) {
+            microHits[rule.key] = (microHits[rule.key] || 0) + 1;
+        }
+    }
+}
+
+export function scoreRecipeMicronutrientBonus(recipe, microHits = {}, dayCountSoFar = 1) {
+    const txt = getRecipeSearchText(recipe);
+    const days = Math.max(1, dayCountSoFar);
+    let bonus = 0;
+    for (const rule of PRO_MICRO_RULES) {
+        const currentPerDay = (microHits[rule.key] || 0) / days;
+        if (currentPerDay < rule.targetPerDay && rule.re.test(txt)) {
+            const deficitRatio = Math.min(1, (rule.targetPerDay - currentPerDay) / rule.targetPerDay);
+            bonus += rule.weight * (0.45 + 0.55 * deficitRatio);
+        }
+    }
+    return bonus;
+}
+
+export function computeProAutopilotTargets(dayT, user, dailyHistory = {}, weightHistory = [], isToday = false) {
+    if (!dayT) return { targets: dayT, notes: [] };
+    let t = Object.assign({}, dayT);
+    const notes = [];
+
+    // 1. Авто-пересчёт TDEE по реальному тренду веса (безопасный шаг ±150 ккал)
+    if (Array.isArray(weightHistory) && weightHistory.length >= 2 && typeof computeAdaptiveTdeeAdjustment === "function") {
+        const tdeeInfo = computeAdaptiveTdeeAdjustment(weightHistory, t.dailyKcal, user?.goal || "maintain");
+        if (tdeeInfo && tdeeInfo.ready && tdeeInfo.deltaKcal !== 0) {
+            const safeDelta = Math.max(-150, Math.min(150, Math.round(tdeeInfo.deltaKcal)));
+            const nextKcal = Math.max(1200, Math.round(t.dailyKcal + safeDelta));
+            t = typeof scaleTargetsToKcal === "function" ? Object.assign({}, t, scaleTargetsToKcal(t, nextKcal)) : Object.assign({}, t, { dailyKcal: nextKcal });
+            notes.push(`Калории авто-скорректированы на ${safeDelta > 0 ? "+" : ""}${safeDelta} ккал по динамике веса`);
+        }
+    }
+
+    // 2. Авто-компенсация вчерашнего недобора белка или перебора/недобора калорий (только для сегодняшнего дня)
+    if (isToday && dailyHistory && typeof dailyHistory === "object") {
+        const yDate = new Date(Date.now() - 86400000);
+        const yStr = `${yDate.getFullYear()}-${String(yDate.getMonth() + 1).padStart(2, "0")}-${String(yDate.getDate()).padStart(2, "0")}`;
+        const yRec = dailyHistory[yStr];
+        if (yRec && Number(yRec.eatenKcal) >= 300) {
+            const yGoalP = Number(yRec.targetProtein || t.protein || 120);
+            const yEatenP = Number(yRec.eatenProtein || 0);
+            const pGap = Math.round(yGoalP - yEatenP);
+            if (pGap >= 18) {
+                const boostP = Math.min(20, Math.round(pGap * 0.5));
+                t.protein = Math.round((t.protein || 120) + boostP);
+                t.carbs = Math.max(50, Math.round((t.carbs || 180) - boostP));
+                notes.push(`Добавлено +${boostP} г белка в план за вчерашний недобор`);
+            }
+
+            const yGoalK = Number(yRec.targetKcal || t.dailyKcal || 2000);
+            const kDiff = Math.round(Number(yRec.eatenKcal) - yGoalK);
+            if (kDiff >= 200) {
+                const softCut = Math.min(180, Math.round(kDiff / 3));
+                const nextK = Math.max(1200, Math.round(t.dailyKcal - softCut));
+                const keepP = t.protein;
+                t = typeof scaleTargetsToKcal === "function" ? Object.assign({}, t, scaleTargetsToKcal(t, nextK)) : Object.assign({}, t, { dailyKcal: nextK });
+                t.protein = keepP; // белок защищён
+                notes.push(`Мягко сглажено −${softCut} ккал после вчерашнего профицита`);
+            } else if (kDiff <= -250) {
+                const softAdd = Math.min(150, Math.round(Math.abs(kDiff) * 0.35));
+                const nextK = Math.round(t.dailyKcal + softAdd);
+                t = typeof scaleTargetsToKcal === "function" ? Object.assign({}, t, scaleTargetsToKcal(t, nextK)) : Object.assign({}, t, { dailyKcal: nextK });
+                notes.push(`Компенсировано +${softAdd} ккал после вчерашнего недобора`);
+            }
+        }
+    }
+
+    t.dailyKcal = Math.round(t.protein * 4 + t.fat * 9 + t.carbs * 4);
+    return { targets: t, notes };
+}
+
+export function runProAutopilotRebalance() {
+    generateWeeklyPlanOptimized();
+    return appState.proAutopilotLog || { updatedAt: Date.now(), notes: ["Рацион недели авто-сбалансирован по БЖУ и 6 микронутриентам"] };
+}
+
 export function buildMealsForOneDay(dayIdx, seed = 0) {
     const user = appState.user;
     const dist = getMealDistribution(Number(user.mealsCount) || 4);
-    const dayT = getDayTypeTargets(dayIdx);
+    const isPro = Boolean(store.proStatus?.isPro);
+    let dayT = getDayTypeTargets(dayIdx);
+    if (isPro) {
+        const auto = computeProAutopilotTargets(dayT, user, appState.dailyHistory, appState.weightHistory, dayIdx === getTodayDayIndex());
+        dayT = auto.targets;
+    }
     const usedWeek = new Set();
     const prevDayIds = new Set();
     const weekProteinCounts = new Map();
+    const weekMicroHits = {};
     const anchor = new Set();
 
-    // Собираем блюда и белки соседних дней, чтобы обновлённый день не повторял остальную неделю
+    // Собираем блюда, белки и микронутриенты соседних дней
     (appState.weekPlan || []).forEach((d, idx) => {
         if (idx === dayIdx) return;
         (d.meals || []).forEach(m => {
@@ -525,6 +639,7 @@ export function buildMealsForOneDay(dayIdx, seed = 0) {
             }
             const pk = extractMainProteinKey(m);
             weekProteinCounts.set(pk, (weekProteinCounts.get(pk) || 0) + 1);
+            if (isPro) trackMealMicroHits(m, weekMicroHits);
         });
     });
 
@@ -546,8 +661,8 @@ export function buildMealsForOneDay(dayIdx, seed = 0) {
         }
         const pool = filterMasterRecipesForUser(slotObj.slot, user)
             .sort((a, b) =>
-                scoreRecipeWithModeAndOverlap(b, user, anchor, usedWeek, prevDayIds, weekProteinCounts, todayProteins, seed * 17 + dayIdx + mIdx) -
-                scoreRecipeWithModeAndOverlap(a, user, anchor, usedWeek, prevDayIds, weekProteinCounts, todayProteins, seed * 17 + dayIdx + mIdx)
+                (scoreRecipeWithModeAndOverlap(b, user, anchor, usedWeek, prevDayIds, weekProteinCounts, todayProteins, seed * 17 + dayIdx + mIdx) + (isPro ? scoreRecipeMicronutrientBonus(b, weekMicroHits, Math.max(1, (appState.weekPlan || []).length)) : 0)) -
+                (scoreRecipeWithModeAndOverlap(a, user, anchor, usedWeek, prevDayIds, weekProteinCounts, todayProteins, seed * 17 + dayIdx + mIdx) + (isPro ? scoreRecipeMicronutrientBonus(a, weekMicroHits, Math.max(1, (appState.weekPlan || []).length)) : 0))
             );
         return pool.slice(0, Math.min(pool.length, 22));
     });
@@ -558,17 +673,26 @@ export function buildMealsForOneDay(dayIdx, seed = 0) {
 export function generateWeeklyPlanOptimized() {
     const user = appState.user;
     if (!user) return;
+    const isPro = Boolean(store.proStatus?.isPro);
+    const todayIdx = getTodayDayIndex();
     const modes = getUserPlanModes(user);
     const isMealPrep = modes.includes("mealprep");
     const dist = getMealDistribution(Number(user.mealsCount) || 4);
     const usedWeek = new Set();
     const weekProteinCounts = new Map();
+    const weekMicroHits = {};
+    const autopilotNotes = new Set();
     const windowAnchors = [new Set(), new Set()];
     const newWeek = [];
 
     for (let dayIdx = 0; dayIdx < 7; dayIdx++) {
         const winIdx = dayIdx <= 2 ? 0 : 1;
-        const dayT = getDayTypeTargets(dayIdx);
+        let dayT = getDayTypeTargets(dayIdx);
+        if (isPro) {
+            const auto = computeProAutopilotTargets(dayT, user, appState.dailyHistory, appState.weightHistory, dayIdx === todayIdx);
+            dayT = auto.targets;
+            auto.notes.forEach(n => autopilotNotes.add(n));
+        }
         const prevMeals = newWeek[dayIdx - 1]?.meals || [];
         const prevDayIds = new Set(prevMeals.map(m => m.recipeId).filter(Boolean));
         const existingMeals = appState.weekPlan?.[dayIdx]?.meals || [];
@@ -608,8 +732,8 @@ export function generateWeeklyPlanOptimized() {
             const seedHash = (store.variationSeed + 1) * 37 + dayIdx * 13 + mIdx * 7;
             const pool = filterMasterRecipesForUser(slotObj.slot, user)
                 .sort((a, b) =>
-                    scoreRecipeWithModeAndOverlap(b, user, windowAnchors[winIdx], usedWeek, prevDayIds, weekProteinCounts, todayProteins, seedHash) -
-                    scoreRecipeWithModeAndOverlap(a, user, windowAnchors[winIdx], usedWeek, prevDayIds, weekProteinCounts, todayProteins, seedHash)
+                    (scoreRecipeWithModeAndOverlap(b, user, windowAnchors[winIdx], usedWeek, prevDayIds, weekProteinCounts, todayProteins, seedHash) + (isPro ? scoreRecipeMicronutrientBonus(b, weekMicroHits, dayIdx + 1) : 0)) -
+                    (scoreRecipeWithModeAndOverlap(a, user, windowAnchors[winIdx], usedWeek, prevDayIds, weekProteinCounts, todayProteins, seedHash) + (isPro ? scoreRecipeMicronutrientBonus(a, weekMicroHits, dayIdx + 1) : 0))
                 );
             return pool.slice(0, Math.max(1, Math.min(pool.length, 22)));
         });
@@ -619,6 +743,7 @@ export function generateWeeklyPlanOptimized() {
             if (m.recipeId) usedWeek.add(m.recipeId);
             const pk = extractMainProteinKey(m);
             weekProteinCounts.set(pk, (weekProteinCounts.get(pk) || 0) + 1);
+            if (isPro) trackMealMicroHits(m, weekMicroHits);
             (m.ingredients || []).forEach(i => windowAnchors[winIdx].add(normalizeIngRoot(i.name)));
         });
 
@@ -632,6 +757,10 @@ export function generateWeeklyPlanOptimized() {
     }
 
     appState.weekPlan = newWeek;
+    if (isPro) {
+        autopilotNotes.add("Микронутриенты (Омега-3, железо, кальций, клетчатка, D, калий) учтены в рационе автоматически");
+        appState.proAutopilotLog = { updatedAt: Date.now(), notes: Array.from(autopilotNotes) };
+    }
     if (!appState.weekStartDate) appState.weekStartDate = getWeekStartDateStr();
     syncSelectedDayMeals();
     rebuildGroceryList();

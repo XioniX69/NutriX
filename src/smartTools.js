@@ -41,7 +41,8 @@ import {
     estimateGroceryBudgetAndSavings,
     scaleMasterRecipeToMeal,
     rebuildUneatenMealsForWeek,
-    rebuildGroceryList
+    rebuildGroceryList,
+    runProAutopilotRebalance
 } from "./planner.js";
 import { NIKO_POSES } from "./mascot.js";
 
@@ -485,8 +486,8 @@ export function openAdaptiveTdeeModal() {
         <div class="nx-smart-hero-row">
             <img src="${info.ready ? NIKO_POSES.guide : NIKO_POSES.thinking}" width="78" height="78" alt="Нико">
             <div>
-                <div class="nx-smart-badge">${info.ready ? `Темп: ${info.weeklyKgRate > 0 ? "+" : ""}${info.weeklyKgRate} кг в неделю` : "Собираем замеры"}</div>
-                <p class="nx-smart-copy">${escapeHtml(friendlyReason)}</p>
+                <div class="nx-smart-badge">${info.ready ? `Автопилот PRO · Темп: ${info.weeklyKgRate > 0 ? "+" : ""}${info.weeklyKgRate} кг/нед.` : "Автопилот PRO · Собираем замеры"}</div>
+                <p class="nx-smart-copy">${escapeHtml(friendlyReason)} В NutriX PRO эта поправка автоматически учитывается при расчёте рациона.</p>
             </div>
         </div>
         ${info.ready && info.deltaKcal !== 0 ? `
@@ -1690,20 +1691,20 @@ export function computeWeeklyNikoDigest(dailyHistory = {}, weightHistory = [], t
         etaText = `При темпе ~${weeklyRate.toFixed(2)} кг/нед. до ${targetWeight} кг примерно ${weeks} нед. (около ${etaLabel})`;
     }
 
-    // 2 персональных действия на следующую неделю
+    // Что Автопилот PRO автоматически корректирует на новую неделю (без ручных заданий пользователю)
     const actions = [];
     if (proteinGapG >= 15) {
-        actions.push(`Добирай +${proteinGapG} г белка в день: добавь порцию творога, яиц или куриной грудки на ужин.`);
+        actions.push(`Зафиксирован недобор ${proteinGapG} г белка/день — Автопилот PRO автоматически усилил белковые порции и точность БЖУ в новом плане.`);
     } else if (activeCount >= 4) {
-        actions.push("Отличная точность по белку — держи эту планку, она защищает мышцы и снижает тягу к сладкому.");
+        actions.push("Баланс белка в норме — Автопилот PRO удерживает текущий профиль БЖУ и 6 ключевых микронутриентов без лишних правок.");
     } else {
-        actions.push("Отмечай минимум 1 приём пищи каждый день (можно голосом за 3 секунды), чтобы Дерево серии цвело.");
+        actions.push("Отмечай съеденные приёмы (или надиктуй голосом за 3 сек) — Автопилот PRO сам подстроит остаток дня под твой факт.");
     }
 
     if (hardestDay) {
-        actions.push(`Фокус на ${hardestDay.dayName}: на прошлой неделе там был ${hardestDay.reason}. Запланируй сытный белковый обед заранее.`);
+        actions.push(`В ${hardestDay.dayName} на прошлой неделе был ${hardestDay.reason} — Автопилот PRO автоматически сглаживает такие отклонения на следующий день.`);
     } else {
-        actions.push("Все 7 дней закрыты ровно — идеальный ритм! На следующей неделе можно проверить Умный пересчёт TDEE.");
+        actions.push("Все 7 дней закрыты ровно — Автопилот PRO автоматически калибрует калорийность по тренду веса и целевому весу.");
     }
 
     return {
@@ -1754,12 +1755,12 @@ export function openWeeklyNikoDigestModal() {
         </div>
 
         <div class="nx-digest-actions">
-            <div class="nx-digest-lbl">2 ПРАВКИ НА СЛЕДУЮЩУЮ НЕДЕЛЮ</div>
+            <div class="nx-digest-lbl">ЧТО АВТОПИЛОТ PRO УЖЕ УЧЁЛ</div>
             ${d.actions.map((a, idx) => `<div class="nx-digest-step"><span>${idx + 1}</span><p>${escapeHtml(a)}</p></div>`).join("")}
         </div>
 
-        <button type="button" class="nx-scan-submit" style="margin-top:12px;" onclick="closeSmartModal()">
-            ${renderIcon("check", 17)}<span>Принято, идём дальше</span>
+        <button type="button" class="nx-scan-submit" style="margin-top:12px;" onclick="applyProAutopilotNow('digest')">
+            ${renderIcon("sparkles", 17)}<span>Пересобрать неделю с Автопилотом PRO</span>
         </button>
     `);
 }
@@ -1772,6 +1773,7 @@ const EXPENSIVE_ING_RE = /лосос|форел|семг|сёмг|креветк
 const MID_ING_RE = /индейк|куриц|курин|филе|грудк|треск|минтай|горбуш|сыр|творог|йогурт|яйц|шампиньон|брокколи|перец|помидор|томат|огурц|ягод|банан/i;
 
 export function estimateRecipePortionRub(recipe) {
+    if (Number(recipe?.cost_rub) > 0) return Math.round(Number(recipe.cost_rub));
     const title = String(recipe?.title || recipe?.name || "");
     const ings = Array.isArray(recipe?.ingredients)
         ? recipe.ingredients.map(i => (typeof i === "string" ? i : (i?.name || ""))).join(" ")
@@ -2020,24 +2022,32 @@ export function openMicronutrientRadarModal() {
         </div>
     `).join("");
 
-    showSmartSheet("Радар микронутриентов · PRO", "activity", `
+    const autoNotes = (appState.proAutopilotLog?.notes || []).slice(0, 3);
+    const statusSteps = autoNotes.length
+        ? autoNotes
+        : [
+            `Автопилот PRO сам подбирает блюда с источниками ${radar.weakest.map(w => w.name.toLowerCase()).join(" и ")} с учётом твоих ограничений и точного БЖУ.`,
+            "Тебе не нужно вручную искать и добавлять продукты — нажми кнопку ниже, чтобы сразу пересобрать меню с усиленным балансом."
+        ];
+
+    showSmartSheet("Радар микронутриентов · Автопилот PRO", "activity", `
         <div class="nx-smart-hero-row">
-            <img src="${radar.overallPct >= 70 ? NIKO_POSES.celebrate : NIKO_POSES.guide}" width="72" height="72" alt="Нико">
+            <img src="${radar.overallPct >= 75 ? NIKO_POSES.celebrate : NIKO_POSES.guide}" width="72" height="72" alt="Нико">
             <div>
-                <div class="nx-smart-badge">Покрытие рациона: ${radar.overallPct}%</div>
-                <p class="nx-smart-copy">Оценка 6 ключевых микронутриентов по составу твоего недельного рациона. Подсветил зоны, которые стоит усилить.</p>
+                <div class="nx-smart-badge">Автопилот PRO · Покрытие ${radar.overallPct}%</div>
+                <p class="nx-smart-copy">NutriX PRO автоматически балансирует все 6 микронутриентов прямо внутри рациона без ручных правок с твоей стороны.</p>
             </div>
         </div>
 
         <div class="nx-micro-list">${barsHtml}</div>
 
         <div class="nx-digest-actions" style="margin-top:12px;">
-            <div class="nx-digest-lbl">ПОДСКАЗКИ НИКО ПО ДЕФИЦИТАМ</div>
-            ${radar.weakest.map((w, idx) => `<div class="nx-digest-step"><span>${idx + 1}</span><p><strong>${w.name} (${w.pct}%):</strong> ${escapeHtml(w.tip)}</p></div>`).join("")}
+            <div class="nx-digest-lbl">РАБОТА АВТОПИЛОТА PRO</div>
+            ${statusSteps.map((txt, idx) => `<div class="nx-digest-step"><span>${idx + 1}</span><p>${escapeHtml(txt)}</p></div>`).join("")}
         </div>
 
-        <button type="button" class="nx-scan-submit" style="margin-top:12px;" onclick="closeSmartModal()">
-            ${renderIcon("check", 17)}<span>Понятно</span>
+        <button type="button" class="nx-scan-submit" style="margin-top:12px;" onclick="applyProAutopilotNow('radar')">
+            ${renderIcon("sparkles", 17)}<span>Усилить баланс микронутриентов автоматически</span>
         </button>
     `);
 }
@@ -2325,4 +2335,21 @@ function renderSharedPotSheet() {
             ${renderIcon("check", 17)}<span>Готово</span>
         </button>
     `);
+}
+
+export function applyProAutopilotNow(reopenMode = "") {
+    if (!store.proStatus?.isPro) {
+        if (typeof window.openProModal === "function") {
+            window.openProModal("Полный Автопилот БЖУ и микронутриентов доступен в NutriX PRO");
+        }
+        return;
+    }
+    store.variationSeed = (Number(store.variationSeed) || 0) + 1;
+    runProAutopilotRebalance();
+    haptic("medium");
+    _hooks.onStateUpdated();
+    _hooks.onShowToast("Автопилот PRO: рацион пересобран с идеальным БЖУ и микронутриентами");
+    if (reopenMode === "radar") openMicronutrientRadarModal();
+    else if (reopenMode === "digest") openWeeklyNikoDigestModal();
+    else closeSmartModal();
 }

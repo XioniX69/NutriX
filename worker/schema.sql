@@ -212,3 +212,32 @@ CREATE TABLE IF NOT EXISTS ai_photo_usage (
 );
 
 CREATE INDEX IF NOT EXISTS idx_photo_usage_tg ON ai_photo_usage(tg_id, created_at);
+
+
+-- =========================================================================
+-- NUTRIX v1.0 — Каталог 6 500 брендовых продуктов РФ/СНГ, кафе и спортпита
+-- Импорт сида: npx wrangler d1 execute nutrix-db --remote --file=./worker/catalog_seed.sql
+-- =========================================================================
+
+CREATE TABLE IF NOT EXISTS catalog_products (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    brand TEXT DEFAULT '',
+    category TEXT NOT NULL,
+    type TEXT NOT NULL DEFAULT 'retail', -- 'retail' | 'cafe' | 'sport'
+    barcode TEXT DEFAULT '',
+    serving_g INTEGER NOT NULL DEFAULT 100,
+    price_rub INTEGER NOT NULL DEFAULT 0,
+    kcal REAL NOT NULL DEFAULT 0,
+    p REAL NOT NULL DEFAULT 0,
+    f REAL NOT NULL DEFAULT 0,
+    c REAL NOT NULL DEFAULT 0,
+    fiber REAL NOT NULL DEFAULT 0,
+    micro_json TEXT DEFAULT '[0,0,0,0,0]',
+    diets_mask INTEGER NOT NULL DEFAULT 0,
+    allergens_mask INTEGER NOT NULL DEFAULT 0,
+    search_text TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_cat_type ON catalog_products(type);
+CREATE INDEX IF NOT EXISTS idx_cat_barcode ON catalog_products(barcode);

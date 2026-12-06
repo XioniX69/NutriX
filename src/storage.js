@@ -37,6 +37,8 @@ export const IDB_STORE = "recipes";
 
 export const store = {
     MASTER_RECIPES_DB: EMBEDDED_MASTER_V4.slice(),
+    PRODUCT_CATALOG: [],
+    PRODUCT_CATALOG_LOADED: false,
     DYNAMIC_SUBS_V4: [],
     COOKING_GUIDES: null,
     selectedDayIndex: getTodayDayIndex(),
@@ -235,7 +237,7 @@ async function loadMasterDbFromIndexedDb() {
         if (!db) return null;
         return await new Promise((resolve) => {
             const tx = db.transaction(IDB_STORE, "readonly");
-            const req = tx.objectStore(IDB_STORE).get("master_pack_v10");
+            const req = tx.objectStore(IDB_STORE).get("master_pack_v11_5500");
             req.onsuccess = () => resolve(req.result || null);
             req.onerror = () => resolve(null);
         });
@@ -248,7 +250,7 @@ export async function saveMasterDbToIndexedDb(recipesArr, subsArr = []) {
         if (!db) return;
         await new Promise((resolve) => {
             const tx = db.transaction(IDB_STORE, "readwrite");
-            tx.objectStore(IDB_STORE).put({ recipes: recipesArr, subs: subsArr }, "master_pack_v10");
+            tx.objectStore(IDB_STORE).put({ recipes: recipesArr, subs: subsArr }, "master_pack_v11_5500");
             tx.oncomplete = () => resolve();
             tx.onerror = () => resolve();
         });
@@ -339,7 +341,10 @@ export function parseLiteMasterJson(lite) {
             },
             ingredients,
             steps_structured: stepsStructured,
-            serving_recommendation: row[12] || ""
+            serving_recommendation: row[12] || "",
+            micro_portion: Array.isArray(row[15]) ? { omega3_g: row[15][0] || 0, iron_mg: row[15][1] || 0, calcium_mg: row[15][2] || 0, vitD_mcg: row[15][3] || 0, potassium_mg: row[15][4] || 0 } : null,
+            is_family_pot: Boolean(row[16]),
+            cost_rub: Number(row[17]) || 0
         };
     });
 }
@@ -414,7 +419,7 @@ export async function initCookingGuides() {
 }
 
 export async function tryAutoFetchMasterDb(notifyUser = false) {
-    const paths = ["./nutrix_db_lite_2000.json", "./nutrix_db_lite_2500.json"];
+    const paths = ["./nutrix_db_lite_5500.json", "./nutrix_db_lite_2000.json"];
     for (const path of paths) {
         try {
             const res = await fetch(path);
@@ -1374,4 +1379,42 @@ export async function analyzeCafeMenuPhotoWithAI(imageBase64, remaining = {}) {
     } catch (e) {
         return { ok: false, error: "Таймаут или ошибка сети при анализе меню" };
     }
+}
+
+let _catalogLoadingPromise = null;
+export async function loadProductCatalog() {
+    if (store.PRODUCT_CATALOG_LOADED && store.PRODUCT_CATALOG.length) return store.PRODUCT_CATALOG;
+    if (_catalogLoadingPromise) return _catalogLoadingPromise;
+    _catalogLoadingPromise = (async () => {
+        try {
+            const res = await fetch("./nutrix_catalog_6500.json");
+            if (!res.ok) return [];
+            const data = await res.json();
+            const depts = data.depts || [];
+            const types = data.types || ["retail", "cafe", "sport"];
+            const items = (data.items || []).map(r => ({
+                id: r[0],
+                name: r[1],
+                brand: r[2] || "",
+                category: depts[r[3]] || "Бакалея и крупы",
+                type: types[r[4]] || "retail",
+                serving_g: r[5] || 100,
+                price_rub: r[6] || 0,
+                kcal100: r[7] || 0,
+                p100: r[8] || 0,
+                f100: r[9] || 0,
+                c100: r[10] || 0,
+                fiber100: r[11] || 0,
+                _search: `${r[1]} ${r[2] || ""}`.toLowerCase()
+            }));
+            store.PRODUCT_CATALOG = items;
+            store.PRODUCT_CATALOG_LOADED = true;
+            return items;
+        } catch (e) {
+            return [];
+        } finally {
+            _catalogLoadingPromise = null;
+        }
+    })();
+    return _catalogLoadingPromise;
 }

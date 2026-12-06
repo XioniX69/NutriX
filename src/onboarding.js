@@ -1,8 +1,8 @@
 /* =========================================================================
-   NUTRIX v15 — src/onboarding.js
-   30-секундный интерактивный квиз-онбординг с маскотом Нико:
-   4 шага -> живой расчёт КБЖУ и прогноз -> авто-генерация рациона и корзины.
-   Строго ациклический модуль; UI-колбэки прокидываются из src/main.js.
+   NUTRIX v15.1 — src/onboarding.js
+   Быстрая 30-секундная настройка с маскотом Нико:
+   4 шага -> живой расчёт калорий и БЖУ -> ручной ввод исключений
+   -> авто-генерация меню на 7 дней и корзины покупок.
    ========================================================================= */
 
 import { renderIcon } from "./icons.js";
@@ -21,17 +21,17 @@ export function registerOnboardingHooks(hooks = {}) {
 }
 
 const QUIZ_GOALS = [
-    { id: "cut", title: "Сбросить вес", desc: "Дефицит -20%, сытный белок без голода", icon: "flame" },
-    { id: "recomp", title: "Рельеф и тонус", desc: "Мягкий дефицит -10% и акцент на мышцы", icon: "activity" },
-    { id: "maintain", title: "Держать форму", desc: "Ровная энергия и стабильный вес", icon: "scale" },
-    { id: "bulk", title: "Набрать массу", desc: "Профицит +12% для роста силы и мышц", icon: "strength" }
+    { id: "cut", title: "Сбросить вес", desc: "Плавное похудение без чувства голода", icon: "flame" },
+    { id: "recomp", title: "Подтянуть тело", desc: "Убрать лишнее и сохранить мышцы", icon: "activity" },
+    { id: "maintain", title: "Держать текущий вес", desc: "Ровная энергия и удобное питание", icon: "scale" },
+    { id: "bulk", title: "Набрать массу", desc: "Плюс к калориям для роста силы и мышц", icon: "strength" }
 ];
 
 const QUIZ_MODES = [
     { id: "quick", title: "Быстро (до 20 мин)", desc: "Минимум времени у плиты", icon: "bolt" },
-    { id: "budget", title: "Экономно", desc: "Доступные продукты из сетей РФ", icon: "wallet" },
-    { id: "mealprep", title: "Готовлю на 2 дня", desc: "Готовка партиями, меньше мытья", icon: "layers" },
-    { id: "diverse", title: "Разнообразно", desc: "Новые вкусы каждый день", icon: "sparkles" }
+    { id: "budget", title: "Экономно", desc: "Доступные продукты из обычных магазинов", icon: "wallet" },
+    { id: "mealprep", title: "Готовлю на 2 дня", desc: "Готовка сразу на пару дней вперёд", icon: "layers" },
+    { id: "diverse", title: "Разнообразно", desc: "Новые блюда каждый день", icon: "sparkles" }
 ];
 
 const QUIZ_EXCL = [
@@ -53,6 +53,7 @@ let _draft = {
     activityScore: 5,
     planMode: "quick",
     exclusions: [],
+    customExclusions: "",
     mealsCount: 4
 };
 
@@ -71,6 +72,10 @@ function ensureQuizRoot() {
 export function openQuickQuiz() {
     _step = 0;
     if (appState.user) {
+        const existingPrefs = String(appState.user.preferencesText || "").trim();
+        const parts = existingPrefs ? existingPrefs.split(/[,;\n]+/).map(s => s.trim()).filter(Boolean) : [];
+        const matchedChips = parts.filter(p => QUIZ_EXCL.some(q => q.toLowerCase() === p.toLowerCase()));
+        const customParts = parts.filter(p => !QUIZ_EXCL.some(q => q.toLowerCase() === p.toLowerCase()));
         _draft = {
             ..._draft,
             goal: appState.user.goal || "cut",
@@ -79,7 +84,9 @@ export function openQuickQuiz() {
             weight: Number(appState.user.weight) || 78,
             height: Number(appState.user.height) || 178,
             activityScore: Number(appState.user.activityScore) || 5,
-            mealsCount: Number(appState.user.mealsCount) || 4
+            mealsCount: Number(appState.user.mealsCount) || 4,
+            exclusions: matchedChips,
+            customExclusions: customParts.join(", ")
         };
     }
     hapticSelect();
@@ -110,11 +117,13 @@ export function quizSelectGender(gender) {
 
 export function quizSelectMode(modeId) {
     _draft.planMode = modeId;
+    syncStep3Input();
     hapticSelect();
     renderQuizStep();
 }
 
 export function quizToggleExclusion(label) {
+    syncStep3Input();
     const idx = _draft.exclusions.indexOf(label);
     if (idx >= 0) _draft.exclusions.splice(idx, 1);
     else _draft.exclusions.push(label);
@@ -133,8 +142,14 @@ function syncStep2Inputs() {
     if (act >= 1 && act <= 10) _draft.activityScore = act;
 }
 
+function syncStep3Input() {
+    const el = document.getElementById("nx-q-custom-excl");
+    if (el) _draft.customExclusions = String(el.value || "").trim();
+}
+
 export function quizNextStep() {
     if (_step === 1) syncStep2Inputs();
+    if (_step === 2) syncStep3Input();
     if (_step < 3) {
         _step++;
         hapticSelect();
@@ -146,6 +161,7 @@ export function quizNextStep() {
 
 export function quizPrevStep() {
     if (_step === 1) syncStep2Inputs();
+    if (_step === 2) syncStep3Input();
     if (_step > 0) {
         _step--;
         hapticSelect();
@@ -157,6 +173,11 @@ export function quizPrevStep() {
 
 export function completeQuickQuiz() {
     haptic("medium");
+    const mergedPrefs = [
+        ..._draft.exclusions,
+        ...String(_draft.customExclusions || "").split(/[,;\n]+/).map(s => s.trim()).filter(Boolean)
+    ].join(", ");
+
     const userPayload = {
         name: tg?.initDataUnsafe?.user?.first_name || appState.user?.name || "Пользователь",
         gender: _draft.gender,
@@ -167,7 +188,7 @@ export function completeQuickQuiz() {
         activityScore: _draft.activityScore,
         mealsCount: _draft.mealsCount,
         planModes: [_draft.planMode],
-        exclusionsText: _draft.exclusions.join(", "),
+        preferencesText: mergedPrefs,
         sportTypes: _draft.activityScore >= 7 ? ["strength"] : ["fitness"],
         dietType: "standard",
         appetite: "normal"
@@ -207,7 +228,7 @@ function renderQuizStep() {
 
     if (_step === 0) {
         title = "Какая у нас цель?";
-        subtitle = "Я подстрою калорийность, белок и порции под твой ритм за 30 секунд.";
+        subtitle = "Подстрою калории, белок и размер порций за 30 секунд.";
         bodyHtml = `<div class="nx-quiz-grid">${QUIZ_GOALS.map(g => `
             <button type="button" class="nx-quiz-option ${_draft.goal === g.id ? "is-selected" : ""}" onclick="quizSelectGoal('${g.id}')">
                 <span class="nx-quiz-opt-ic">${renderIcon(g.icon, 20)}</span>
@@ -219,7 +240,7 @@ function renderQuizStep() {
         `).join("")}</div>`;
     } else if (_step === 1) {
         title = "Твои параметры";
-        subtitle = "Нужны для точной формулы Миффлина — Сан-Жеора и расчёта порций.";
+        subtitle = "Чтобы точно посчитать дневную норму калорий и размер порций.";
         bodyHtml = `
             <div class="nx-quiz-seg">
                 <button type="button" class="nx-quiz-seg-btn ${_draft.gender === "male" ? "is-selected" : ""}" onclick="quizSelectGender('male')">Мужчина</button>
@@ -241,7 +262,7 @@ function renderQuizStep() {
             </div>
             <label class="nx-quiz-range">
                 <div class="nx-quiz-range-head">
-                    <span>Уровень активности</span>
+                    <span>Подвижность и спорт</span>
                     <strong id="nx-q-act-val">${_draft.activityScore} / 10</strong>
                 </div>
                 <input id="nx-q-act" type="range" min="1" max="10" value="${_draft.activityScore}" oninput="document.getElementById('nx-q-act-val').textContent = this.value + ' / 10'">
@@ -249,8 +270,8 @@ function renderQuizStep() {
             </label>
         `;
     } else if (_step === 2) {
-        title = "Как тебе удобнее готовить?";
-        subtitle = "Выбери приоритет для меню и отметь, что исключить из рецептов.";
+        title = "Как удобнее готовить?";
+        subtitle = "Выбери стиль меню и укажи продукты, которые не ешь.";
         bodyHtml = `
             <div class="nx-quiz-grid">${QUIZ_MODES.map(m => `
                 <button type="button" class="nx-quiz-option ${_draft.planMode === m.id ? "is-selected" : ""}" onclick="quizSelectMode('${m.id}')">
@@ -261,26 +282,30 @@ function renderQuizStep() {
                     </span>
                 </button>
             `).join("")}</div>
-            <div class="nx-quiz-subhead">Исключить из меню (необязательно):</div>
+            <div class="nx-quiz-subhead">Что исключить из меню (необязательно):</div>
             <div class="nx-quiz-chips">${QUIZ_EXCL.map(ex => `
                 <button type="button" class="nx-quiz-chip ${_draft.exclusions.includes(ex) ? "is-selected" : ""}" onclick="quizToggleExclusion('${escapeHtml(ex)}')">${escapeHtml(ex)}</button>
             `).join("")}</div>
+            <label class="nx-quiz-custom-excl">
+                <span>Или впиши любые продукты вручную (через запятую):</span>
+                <input id="nx-q-custom-excl" type="text" placeholder="Например: кинза, печень, баклажаны, лук" value="${escapeHtml(_draft.customExclusions)}">
+            </label>
         `;
     } else {
         const preview = calculateTargets(_draft);
         const goalObj = QUIZ_GOALS.find(g => g.id === _draft.goal) || QUIZ_GOALS[0];
-        const weeklyDelta = _draft.goal === "cut" ? "-0.5 кг/нед"
-            : _draft.goal === "recomp" ? "-0.25 кг/нед"
-            : _draft.goal === "bulk" ? "+0.3 кг/нед"
+        const weeklyDelta = _draft.goal === "cut" ? "минус ~0.5 кг в неделю"
+            : _draft.goal === "recomp" ? "минус ~0.25 кг в неделю"
+            : _draft.goal === "bulk" ? "плюс ~0.3 кг в неделю"
             : "стабильный вес";
-        title = "Твой персональный план готов";
-        subtitle = `Цель: ${goalObj.title}. Прогноз темпа: ${weeklyDelta}.`;
+        title = "Твой план готов";
+        subtitle = `Цель: ${goalObj.title} (${weeklyDelta}).`;
         nextLabel = "Запустить мой план";
         bodyHtml = `
             <div class="nx-quiz-summary">
                 <div class="nx-quiz-kcal-hero">
                     <span class="nx-quiz-kcal-num">${preview.dailyKcal}</span>
-                    <span class="nx-quiz-kcal-unit">ккал / день</span>
+                    <span class="nx-quiz-kcal-unit">ккал в день</span>
                 </div>
                 <div class="nx-quiz-macro-row">
                     <div><span>Белки</span><strong>${preview.protein} г</strong></div>
@@ -289,7 +314,7 @@ function renderQuizStep() {
                 </div>
                 <div class="nx-quiz-meta-note">
                     ${renderIcon("checkCircle", 16)}
-                    <span>Сейчас соберу меню на 7 дней из 2 000 рецептов и готовую корзину покупок.</span>
+                    <span>Сейчас соберу меню на 7 дней из 2 000 рецептов и готовый список покупок.</span>
                 </div>
             </div>
         `;
@@ -318,7 +343,7 @@ function renderQuizStep() {
                     <span>${nextLabel}</span>
                     ${renderIcon(_step === 3 ? "check" : "chevronRight", 18)}
                 </button>
-                ${_step === 0 ? `<button type="button" class="nx-quiz-link" onclick="closeQuickQuiz(); showOnboarding(false);">Полная анкета с замерами</button>` : ""}
+                ${_step === 0 ? `<button type="button" class="nx-quiz-link" onclick="closeQuickQuiz(); showOnboarding(false);">Подробная анкета с замерами</button>` : ""}
             </div>
         </div>
     `;

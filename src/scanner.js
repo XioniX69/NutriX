@@ -106,7 +106,7 @@ export async function runBarcodeLookup(explicitCode = "") {
     const res = await lookupOpenFoodFactsByBarcode(code, _barcodeWeight);
     _isLoading = false;
     if (!res) {
-        _errorMsg = `Штрих-код ${code} не найден в базе OpenFoodFacts. Попробуй сфотографировать этикетку через AI-фото.`;
+        _errorMsg = `Штрих-код ${code} не найден в базе OpenFoodFacts. Попробуй сфотографировать этикетку через «Фото еды».`;
     } else {
         _barcodeResult = res;
         haptic("light");
@@ -251,7 +251,7 @@ export function commitScannedMealToDiary() {
     appState.weeklyPlan[dayIdx].push({
         id: mealId,
         slotKey: "extra",
-        typeLabel: _mode === "photo" ? "По фото (AI)" : "Штрих-код",
+        typeLabel: _mode === "photo" ? "По фото" : "Штрих-код",
         title,
         kcal,
         protein,
@@ -318,7 +318,7 @@ function renderScannerModal() {
             ${_photoDataUrl && !_photoResult ? `
                 <input id="nx-photo-hint" class="nx-scan-hint-input" type="text" placeholder="Уточнение (необязательно): например, без соуса, 250 г">
                 <button type="button" class="nx-scan-submit" onclick="runPhotoFoodAnalysis()" ${_isLoading ? "disabled" : ""}>
-                    ${renderIcon("sparkles", 18)}<span>${_isLoading ? "Нико анализирует фото..." : "Распознать КБЖУ"}</span>
+                    ${renderIcon("sparkles", 18)}<span>${_isLoading ? "Нико анализирует фото..." : "Распознать калории"}</span>
                 </button>
             ` : ""}
             ${_isLoading ? `<div class="nx-scan-loading"><img src="${NIKO_POSES.thinking}" width="56" height="56" alt="Нико"><span>Оцениваю состав и размер порции...</span></div>` : ""}
@@ -353,7 +353,7 @@ function renderScannerModal() {
             <div class="nx-scanner-head">
                 <div class="nx-scanner-tabs">
                     <button type="button" class="${isBarcode ? "is-active" : ""}" onclick="openBarcodeScanner()">${renderIcon("barcode", 16)}<span>Штрих-код</span></button>
-                    <button type="button" class="${!isBarcode ? "is-active" : ""}" onclick="openPhotoFoodScanner()">${renderIcon("camera", 16)}<span>AI-фото</span></button>
+                    <button type="button" class="${!isBarcode ? "is-active" : ""}" onclick="openPhotoFoodScanner()">${renderIcon("camera", 16)}<span>Фото еды</span></button>
                 </div>
                 <button type="button" class="nx-scanner-close" onclick="closeFoodScanner()" aria-label="Закрыть">${renderIcon("close", 20)}</button>
             </div>

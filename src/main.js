@@ -118,7 +118,14 @@ import {
     openDeliveryExportModal,
     copyCleanGroceryList,
     openPushPrefsModal,
-    savePushPrefsFromModal
+    savePushPrefsFromModal,
+    openExclusionsModal,
+    toggleExclChip,
+    saveExclusionsFromModal,
+    selectDeliveryService,
+    openDeliveryAllInKuper,
+    sendItemToDeliveryApp,
+    exportGroceryListPdf
 } from "./smartTools.js";
 import {
     registerShareCardHooks,
@@ -346,7 +353,7 @@ registerShareCardHooks({
 });
 
 Object.assign(window, {
-    // NutriX v15
+    // NutriX v15: Quick Quiz, Scanner/Photo, Smart Tools, Share Story
     openQuickQuiz, closeQuickQuiz, quizSelectGoal, quizSelectGender, quizSelectMode,
     quizToggleExclusion, quizNextStep, quizPrevStep, completeQuickQuiz,
     openBarcodeScanner, openPhotoFoodScanner, closeFoodScanner, runBarcodeLookup,
@@ -355,6 +362,8 @@ Object.assign(window, {
     applyZeroGuiltRebalance, openAdaptiveTdeeModal, applyAdaptiveTdeeKcal, toggleTrainingDayMode,
     openDeliveryExportModal, copyCleanGroceryList, openPushPrefsModal, savePushPrefsFromModal,
     generateAndShareStoryCard,
+    openExclusionsModal, toggleExclChip, saveExclusionsFromModal,
+    selectDeliveryService, openDeliveryAllInKuper, sendItemToDeliveryApp, exportGroceryListPdf,
 
     getTodayDayIndex,
     haptic,

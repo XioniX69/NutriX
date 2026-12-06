@@ -116,7 +116,7 @@
                     <svg class="nx-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg>
                 </button>
                 <button type="button" class="nx-btn-ghost nx-mt-8" style="width:100%; max-width:340px;" onclick="openQuickQuiz()">
-                    Быстрый квиз с Нико (30 сек)
+                    Быстрая настройка с Нико (30 сек)
                 </button>
                 <div class="welcome-footnote">
                     Займёт меньше минуты · Автосинхронизация через Telegram Cloud
@@ -261,7 +261,7 @@
             <div class="nx-v15-tools" data-nx-stagger>
                 <button type="button" class="nx-v15-pill" onclick="openPhotoFoodScanner()">
                     <svg class="nx-icon nx-icon--active" width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.6l1.2-1.7A1.5 1.5 0 0 1 10.5 3.7h3a1.5 1.5 0 0 1 1.2.6L15.9 6h1.6A2.5 2.5 0 0 1 20 8.5v8.5a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17V8.5Z" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12.5" r="3.2" stroke="currentColor" stroke-width="1.8"/></svg>
-                    <span>AI-фото</span>
+                    <span>Фото еды</span>
                 </button>
                 <button type="button" class="nx-v15-pill" onclick="openBarcodeScanner()">
                     <svg class="nx-icon nx-icon--active" width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M4 6v12M7.5 6v12M10.5 6v12M14 6v12M16.5 6v12M20 6v12" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
@@ -277,7 +277,7 @@
                 </button>
                 <button type="button" class="nx-v15-pill" onclick="openRebalanceModal()">
                     <svg class="nx-icon nx-icon--active" width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M12 4v16M5 8h14M7 8l-2 6h4l-2-6Zm10 0-2 6h4l-2-6Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
-                    <span>Ребаланс</span>
+                    <span>Переел?</span>
                 </button>
             </div>
 
@@ -285,7 +285,7 @@
                 <div class="nx-row nx-minw0">
                     <div class="nx-action-strip-icon"><svg class="nx-icon nx-icon--active" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="icon-duotone" d="M13 2.75 4.75 13.5H11l-1 7.75 9.25-10.75H13l0-7.75Z"/> <path d="M13 2.75 4.75 13.5H11l-1 7.75 9.25-10.75H13V2.75Z"/></svg></div>
                     <div class="nx-minw0">
-                        <div class="nx-action-strip-title">Zero Guilt · Съел вне плана?</div>
+                        <div class="nx-action-strip-title">Съел лишнее? Пересчитаем мягко</div>
                         <div class="nx-action-strip-sub">Учёт бренда и мягкий пересчёт остатка дня</div>
                     </div>
                 </div>
@@ -456,6 +456,10 @@
                             <svg class="nx-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="icon-duotone" d="M20 4.5 10.5 14l-5.5-2.5L20 4.5Z"/> <path d="M20 4.5 10.5 14"/><path d="M20 4.5 13.75 20l-3.25-6-6-3.25L20 4.5Z"/></svg>
                             <span>Поделиться</span>
                         </button>
+                        <button class="btn-small" onclick="exportGroceryListPdf()">
+                            <svg class="nx-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6"/><path d="M9 17h4"/></svg>
+                            <span>PDF</span>
+                        </button>
                         <button class="btn-small" id="btn-hide-checked" onclick="toggleHideCheckedGroceries()">
                             <svg class="nx-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="icon-duotone" d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"/> <path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.75"/></svg>
                             <span>Скрыть</span>
@@ -470,8 +474,12 @@
                     </span>
                     <span class="store-launch-cta-sub">Крупный экран · не гаснет</span>
                 </button>
-                <button type="button" class="nx-btn-ghost nx-mt-8" style="width:100%;" onclick="openDeliveryExportModal()">
-                    Доставка РФ, список и оценка бюджета
+                <button type="button" class="store-launch-cta store-launch-cta--delivery" onclick="openDeliveryExportModal()">
+                    <span class="nx-row">
+                        <svg class="nx-icon nx-icon--active" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.8 6.5h11v9.5h-11z"/><path d="M13.8 9.5h4.2l2.6 3v3.5h-6.8V9.5Z"/><circle cx="7" cy="17.5" r="2"/><circle cx="17.2" cy="17.5" r="2"/></svg>
+                        <span>Заказать доставку</span>
+                    </span>
+                    <span class="store-launch-cta-sub">Купер, ВкусВилл, Лавка, 5ka · PDF</span>
                 </button>
 
                 <div id="grocery-pantry-bar" class="pantry-summary-bar hidden" onclick="openPantryModal()">
@@ -521,10 +529,10 @@
             </div>
             <div class="nx-v15-prog-row">
                 <button type="button" class="nx-v15-pill nx-v15-pill--wide" onclick="openAdaptiveTdeeModal()">
-                    <span>Адаптивный TDEE (EMA)</span>
+                    <span>Умный пересчёт калорий</span>
                 </button>
                 <button type="button" class="nx-v15-pill nx-v15-pill--wide" onclick="generateAndShareStoryCard()">
-                    <span>Карточка для Stories</span>
+                    <span>Поделиться прогрессом</span>
                 </button>
             </div>
 
@@ -686,8 +694,9 @@
 
             <button class="nx-btn-ghost nx-mt-0 nx-mb-8" onclick="openWelcomeReplay()">О NutriX</button>
             <button class="nx-btn-ghost nx-mt-0 nx-mb-8" onclick="replayNikoTourFromProfile()">Повторить тур с Нико</button>
-            <button class="nx-btn-ghost nx-mt-0 nx-mb-8" onclick="openPushPrefsModal()">Умные напоминания Нико</button>
-            <button class="nx-btn-ghost nx-mt-0 nx-mb-10" onclick="openQuickQuiz()">Пройти быстрый квиз заново</button>
+            <button class="nx-btn-ghost nx-mt-0 nx-mb-8" onclick="openExclusionsModal()">Исключить нежелательные продукты</button>
+            <button class="nx-btn-ghost nx-mt-0 nx-mb-8" onclick="openPushPrefsModal()">Напоминания Нико</button>
+            <button class="nx-btn-ghost nx-mt-0 nx-mb-10" onclick="openQuickQuiz()">Быстрая настройка с Нико</button>
 
             <button id="owner-admin-btn" class="nx-btn-ghost nx-btn-ghost--accent nx-mb-8 hidden" onclick="openAdminModal()">
                 <svg class="nx-icon nx-icon--active" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="icon-duotone" d="M12 3.25 5 6.25v5.5c0 4.4 3 7.8 7 9 4-1.2 7-4.6 7-9v-5.5l-7-3Z"/> <path d="M12 3.25 5 6.25v5.5c0 4.4 3 7.8 7 9 4-1.2 7-4.6 7-9v-5.5l-7-3Z"/><path d="m9.25 12 2 2 3.75-3.75"/></svg>

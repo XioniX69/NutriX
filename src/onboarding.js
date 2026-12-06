@@ -7,7 +7,7 @@
 
 import { renderIcon } from "./icons.js";
 import { calculateTargets, escapeHtml, getTodayDayIndex } from "./math.js";
-import { tg, appState, saveState, haptic, hapticSelect, runWithLoader, getWorkerBaseUrl } from "./storage.js";
+import { tg, appState, saveState, haptic, hapticSelect, runWithLoader, getWorkerUrl } from "./storage.js";
 import { generateWeeklyPlanOptimized, rebuildGroceryList } from "./planner.js";
 import { NIKO_POSES } from "./mascot.js";
 
@@ -206,7 +206,7 @@ export function completeQuickQuiz() {
     haptic("medium");
     // 152-ФЗ: логируем факт акцепта согласий в БД (неблокирующе)
     try {
-        const base = typeof getWorkerBaseUrl === "function" ? getWorkerBaseUrl() : "https://nutrix.zaharshitov222.workers.dev";
+        const base = typeof getWorkerUrl === "function" ? getWorkerUrl() : "https://nutrix.zaharshitov222.workers.dev";
         const cList = ["offer", "pd_processing"];
         if (_draft.consentMarketing) cList.push("marketing");
         fetch(`${base}/legal/consent`, {

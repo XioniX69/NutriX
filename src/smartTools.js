@@ -2407,7 +2407,7 @@ export async function submitSupportTicket() {
     if (statusEl) statusEl.innerText = "";
 
     try {
-        const base = typeof getWorkerBaseUrl === "function" ? getWorkerBaseUrl() : "https://nutrix.zaharshitov222.workers.dev";
+        const base = typeof getWorkerUrl === "function" ? getWorkerUrl() : "https://nutrix.zaharshitov222.workers.dev";
         const res = await fetch(`${base}/support/ticket`, {
             method: "POST",
             headers: {
@@ -2486,7 +2486,7 @@ export function openLegalHubModal() {
 
 export async function toggleMarketingConsentNow(enabled) {
     try {
-        const base = typeof getWorkerBaseUrl === "function" ? getWorkerBaseUrl() : "https://nutrix.zaharshitov222.workers.dev";
+        const base = typeof getWorkerUrl === "function" ? getWorkerUrl() : "https://nutrix.zaharshitov222.workers.dev";
         const res = await fetch(`${base}/legal/marketing`, {
             method: "POST",
             headers: { "Content-Type": "application/json", "X-Telegram-Init-Data": tg?.initData || "" },
@@ -2507,7 +2507,7 @@ export async function confirmDeleteAccountNow() {
     const btn = document.getElementById("nx-del-acc-btn");
     if (btn) { btn.disabled = true; btn.innerText = "Удаляем данные…"; }
     try {
-        const base = typeof getWorkerBaseUrl === "function" ? getWorkerBaseUrl() : "https://nutrix.zaharshitov222.workers.dev";
+        const base = typeof getWorkerUrl === "function" ? getWorkerUrl() : "https://nutrix.zaharshitov222.workers.dev";
         await fetch(`${base}/account/delete`, {
             method: "POST",
             headers: { "Content-Type": "application/json", "X-Telegram-Init-Data": tg?.initData || "" }

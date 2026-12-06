@@ -469,7 +469,7 @@ export async function cancelAutoRenewNow() {
     const btn = document.getElementById("nx-sub-cancel-btn");
     if (btn) { btn.disabled = true; btn.innerText = "Отключаем автосписание…"; }
     try {
-        const res = await fetch(`${getWorkerBaseUrl()}/pro/cancel-renew`, {
+        const res = await fetch(`${getWorkerUrl()}/pro/cancel-renew`, {
             method: "POST",
             headers: { "Content-Type": "application/json", "X-Telegram-Init-Data": tg?.initData || "" }
         });

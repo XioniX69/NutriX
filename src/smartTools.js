@@ -49,6 +49,62 @@ export function registerSmartToolsHooks(hooks = {}) {
     _hooks = { ..._hooks, ...hooks };
 }
 
+
+function getFlattenedGroceries() {
+    const raw = appState.groceryList;
+    if (Array.isArray(raw)) {
+        return raw.map(it => ({
+            ...it,
+            rawGrams: Number(it.weight || it.rawGrams || 0),
+            checked: Boolean(it.isChecked || it.checked || appState.checkedGroceries?.[it.name]),
+            inFridge: Boolean(it.inFridge || appState.pantryItems?.[it.name])
+        }));
+    }
+    if (raw && typeof raw === "object") {
+        const out = [];
+        for (const [dept, arr] of Object.entries(raw)) {
+            if (!Array.isArray(arr)) continue;
+            for (const it of arr) {
+                if (!it || !it.name) continue;
+                out.push({
+                    ...it,
+                    dept: it.dept || dept,
+                    rawGrams: Number(it.weight || it.rawGrams || 0),
+                    checked: Boolean(it.isChecked || it.checked || appState.checkedGroceries?.[it.name]),
+                    inFridge: Boolean(it.inFridge || appState.pantryItems?.[it.name])
+                });
+            }
+        }
+        return out;
+    }
+    return [];
+}
+
+function getPantryNamesList() {
+    const names = new Set();
+    if (appState.pantryItems && typeof appState.pantryItems === "object") {
+        for (const [k, v] of Object.entries(appState.pantryItems)) {
+            if (v && k) names.add(k);
+        }
+    }
+    if (Array.isArray(appState.pantryActiveList)) {
+        for (const it of appState.pantryActiveList) {
+            if (it?.name) names.add(it.name);
+        }
+    }
+    if (Array.isArray(appState.fridge)) {
+        for (const it of appState.fridge) {
+            const n = typeof it === "string" ? it : it?.name;
+            if (n) names.add(n);
+        }
+    }
+    return Array.from(names);
+}
+
+function getUncheckedGroceries() {
+    return getFlattenedGroceries().filter(it => !it.checked && !it.inFridge && !it.isDeferred);
+}
+
 function ensureSmartModal() {
     let el = document.getElementById("nx-smart-modal");
     if (el) return el;
@@ -163,7 +219,7 @@ let _fridgeCache = [];
 
 export function openFridgeMatchModal() {
     hapticSelect();
-    const fridgeList = Array.isArray(appState.fridge) ? appState.fridge : [];
+    const fridgeList = getPantryNamesList();
     const recipes = Array.isArray(store.MASTER_RECIPES_DB) ? store.MASTER_RECIPES_DB : [];
 
     if (!fridgeList.length) {
@@ -439,7 +495,7 @@ export function selectDeliveryService(serviceId) {
 }
 
 export function openDeliveryAllInKuper() {
-    const unchecked = (appState.groceryList || []).filter(it => !it.checked && !it.inFridge);
+    const unchecked = getUncheckedGroceries();
     if (!unchecked.length) {
         _hooks.onShowToast("Список покупок пуст");
         return;
@@ -451,7 +507,7 @@ export function openDeliveryAllInKuper() {
 }
 
 export function sendItemToDeliveryApp(idx) {
-    const unchecked = (appState.groceryList || []).filter(it => !it.checked && !it.inFridge);
+    const unchecked = getUncheckedGroceries();
     const item = unchecked[idx];
     if (!item) return;
     const svc = DELIVERY_SERVICES.find(s => s.id === _activeDeliveryId) || DELIVERY_SERVICES[0];
@@ -463,9 +519,10 @@ export function sendItemToDeliveryApp(idx) {
 
 export function openDeliveryExportModal() {
     hapticSelect();
-    const list = Array.isArray(appState.groceryList) ? appState.groceryList : [];
-    const unchecked = list.filter(it => !it.checked && !it.inFridge);
-    const budget = estimateGroceryBudgetAndSavings(list, appState.fridge || []);
+    const list = getFlattenedGroceries();
+    const pantryActive = Array.isArray(appState.pantryActiveList) ? appState.pantryActiveList.map(it => ({ ...it, rawGrams: Number(it.weight || 200), inFridge: true })) : [];
+    const unchecked = getUncheckedGroceries();
+    const budget = estimateGroceryBudgetAndSavings([...list, ...pantryActive], getPantryNamesList());
     const activeSvc = DELIVERY_SERVICES.find(s => s.id === _activeDeliveryId) || DELIVERY_SERVICES[0];
 
     const serviceTabs = DELIVERY_SERVICES.map(s => `
@@ -519,7 +576,7 @@ export function openDeliveryExportModal() {
 }
 
 export async function copyCleanGroceryList() {
-    const list = (appState.groceryList || []).filter(it => !it.checked && !it.inFridge);
+    const list = getUncheckedGroceries();
     if (!list.length) {
         _hooks.onShowToast("Список покупок пуст");
         return;
@@ -614,7 +671,7 @@ function dataUrlToUint8Array(dataUrl) {
 }
 
 export async function exportGroceryListPdf() {
-    const list = (appState.groceryList || []).filter(it => !it.checked && !it.inFridge);
+    const list = getUncheckedGroceries();
     if (!list.length) {
         _hooks.onShowToast("Список покупок пуст — нечего выгружать в PDF");
         return;
@@ -641,7 +698,8 @@ export async function exportGroceryListPdf() {
         }
     }
 
-    const budget = estimateGroceryBudgetAndSavings(appState.groceryList || [], appState.fridge || []);
+    const pantryActive = Array.isArray(appState.pantryActiveList) ? appState.pantryActiveList.map(it => ({ ...it, rawGrams: Number(it.weight || 200), inFridge: true })) : [];
+    const budget = estimateGroceryBudgetAndSavings([...getFlattenedGroceries(), ...pantryActive], getPantryNamesList());
     const dateLabel = new Date().toLocaleDateString("ru-RU", { day: "numeric", month: "long", year: "numeric" });
 
     // Рендерим A4 страницы на canvas (1240 x 1754 @ 150 DPI)

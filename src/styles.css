@@ -6035,10 +6035,18 @@ html.nx-low-power .nx-scanner-modal { transition: none; }
 
 /* NUTRIX v15.1 — Delivery CTA alignment, Delivery item rows, Manual Exclusions */
 .store-launch-cta--delivery {
-    margin-top: 8px;
+    margin-top: 0;
     margin-bottom: 12px;
     background: var(--nx-surface);
-    border: 1px solid var(--nx-border-strong, var(--nx-border));
+    color: var(--nx-text);
+    border: 1.5px solid var(--nx-border-strong, var(--nx-border));
+}
+.store-launch-cta--delivery .nx-icon {
+    color: var(--nx-mint);
+}
+.store-launch-cta--delivery .store-launch-cta-sub {
+    color: var(--nx-muted);
+    opacity: 1;
 }
 .nx-quiz-custom-excl {
     display: flex;

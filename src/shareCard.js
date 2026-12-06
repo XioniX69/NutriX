@@ -86,7 +86,12 @@ export async function generateAndShareStoryCard() {
     const eatenProt = Math.round(meals.filter(m => m.eaten).reduce((s, m) => s + (Number(m.protein) || 0), 0));
     const targetKcal = Math.round(Number(appState.targets?.dailyKcal) || 2000);
     const streak = Math.max(1, Math.round(Number(appState.streakDays) || 1));
-    const budget = estimateGroceryBudgetAndSavings(appState.groceryList || [], appState.fridge || []);
+    const flatGroc = Array.isArray(appState.groceryList)
+        ? appState.groceryList
+        : Object.entries(appState.groceryList || {}).flatMap(([dept, arr]) => (Array.isArray(arr) ? arr.map(it => ({ ...it, dept, rawGrams: Number(it.weight || 200) })) : []));
+    const pantryNames = Object.keys(appState.pantryItems || {}).filter(k => appState.pantryItems[k]);
+    const pantryActive = Array.isArray(appState.pantryActiveList) ? appState.pantryActiveList.map(it => ({ ...it, rawGrams: Number(it.weight || 200), inFridge: true })) : [];
+    const budget = estimateGroceryBudgetAndSavings([...flatGroc, ...pantryActive], pantryNames);
 
     // Заголовок достижения
     ctx.fillStyle = "#F6F5F0";

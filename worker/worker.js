@@ -115,7 +115,7 @@ async function verifyTelegramInitData(initData, botToken) {
    TELEGRAM BOT API (УВЕДОМЛЕНИЯ ОТ МАСКОТА НИКО)
    ========================================================================= */
 async function sendTelegramMessage(env, chatId, text, replyMarkup = null) {
-    if (!((env.TELEGRAM_BOT_TOKEN || env.BOT_TOKEN) || env.BOT_TOKEN) || !chatId) return false;
+    if (!(env.TELEGRAM_BOT_TOKEN || env.BOT_TOKEN) || !chatId) return false;
     try {
         const body = {
             chat_id: chatId,
@@ -124,7 +124,7 @@ async function sendTelegramMessage(env, chatId, text, replyMarkup = null) {
             disable_web_page_preview: true
         };
         if (replyMarkup) body.reply_markup = replyMarkup;
-        const res = await fetch(`https://api.telegram.org/bot${((env.TELEGRAM_BOT_TOKEN || env.BOT_TOKEN) || env.BOT_TOKEN)}/sendMessage`, {
+        const res = await fetch(`https://api.telegram.org/bot${(env.TELEGRAM_BOT_TOKEN || env.BOT_TOKEN)}/sendMessage`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(body)
@@ -136,9 +136,9 @@ async function sendTelegramMessage(env, chatId, text, replyMarkup = null) {
 }
 
 async function answerCallbackQuery(env, callbackQueryId, text = "") {
-    if (!((env.TELEGRAM_BOT_TOKEN || env.BOT_TOKEN) || env.BOT_TOKEN) || !callbackQueryId) return;
+    if (!(env.TELEGRAM_BOT_TOKEN || env.BOT_TOKEN) || !callbackQueryId) return;
     try {
-        await fetch(`https://api.telegram.org/bot${((env.TELEGRAM_BOT_TOKEN || env.BOT_TOKEN) || env.BOT_TOKEN)}/answerCallbackQuery`, {
+        await fetch(`https://api.telegram.org/bot${(env.TELEGRAM_BOT_TOKEN || env.BOT_TOKEN)}/answerCallbackQuery`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ callback_query_id: callbackQueryId, text })
@@ -354,8 +354,8 @@ async function dispatchNikoAchievement(env, db, fam, actor, eventType, payload =
    ========================================================================= */
 async function resolveAiUserKey(request, env) {
     const initData = request.headers.get("X-Telegram-Init-Data");
-    if (((env.TELEGRAM_BOT_TOKEN || env.BOT_TOKEN) || env.BOT_TOKEN)) {
-        const tgUser = await verifyTelegramInitData(initData, ((env.TELEGRAM_BOT_TOKEN || env.BOT_TOKEN) || env.BOT_TOKEN));
+    if ((env.TELEGRAM_BOT_TOKEN || env.BOT_TOKEN)) {
+        const tgUser = await verifyTelegramInitData(initData, (env.TELEGRAM_BOT_TOKEN || env.BOT_TOKEN));
         if (tgUser) return { key: `tg:${tgUser.id}`, tgUser };
         // Разрешаем dev-запросы с localhost, но блокируем анонимный трафик в проде
         const origin = request.headers.get("Origin") || "";
@@ -464,10 +464,28 @@ async function handleAiNutrition(request, env) {
     return jsonRes({ ...result, cached: false, quota });
 }
 
+function extractJsonObject(rawText) {
+    const s = String(rawText || "").trim();
+    const direct = safeJsonParse(s, null);
+    if (direct && typeof direct === "object") return direct;
+    const fenced = s.match(/```(?:json)?\s*([\s\S]*?)```/i);
+    if (fenced) {
+        const parsed = safeJsonParse(fenced[1].trim(), null);
+        if (parsed && typeof parsed === "object") return parsed;
+    }
+    const brace = s.match(/\{[\s\S]*\}/);
+    if (brace) {
+        const parsed = safeJsonParse(brace[0], null);
+        if (parsed && typeof parsed === "object") return parsed;
+    }
+    return {};
+}
+
 async function handleAiPhoto(request, env) {
     const { key: userKey } = await resolveAiUserKey(request, env);
     if (!userKey) return jsonRes({ error: "Требуется запуск внутри Telegram Mini App" }, 401);
-    if (!env.OPENROUTER_API_KEY) return jsonRes({ error: "OPENROUTER_API_KEY missing" }, 503);
+    const apiKey = env.OPENROUTER_API_KEY || env.OPENROUTER_KEY || "";
+    if (!apiKey) return jsonRes({ error: "OPENROUTER_API_KEY missing" }, 503);
 
     const body = await request.json().catch(() => ({}));
     const imgB64 = String(body.image_base64 || "").trim();
@@ -487,7 +505,7 @@ async function handleAiPhoto(request, env) {
     const userParts = [
         {
             type: "text",
-            text: `Определи блюдо на фото, оцени общий вес порции в граммах и КБЖУ.${hint ? ` Комментарий пользователя: ${hint}.` : ""} Верни строго JSON: {"title": "название на русском", "grams": number, "kcal": number, "protein": number, "fat": number, "carbs": number, "items": ["ингредиент 1", "ингредиент 2"], "confidence": "high|medium|low"}`
+            text: `Определи блюдо на фото (или прочитай таблицу КБЖУ, если это этикетка), оцени вес порции в граммах и КБЖУ.${hint ? ` Комментарий: ${hint}.` : ""} Верни строго один JSON-объект без лишнего текста: {"title": "название на русском", "grams": number, "kcal": number, "protein": number, "fat": number, "carbs": number, "items": ["ингредиент 1", "ингредиент 2"], "confidence": "high|medium|low"}`
         },
         {
             type: "image_url",
@@ -495,48 +513,71 @@ async function handleAiPhoto(request, env) {
         }
     ];
 
-    const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-        method: "POST",
-        headers: {
-            "Authorization": `Bearer ${env.OPENROUTER_API_KEY}`,
-            "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-            model: "openai/gpt-4o-mini",
-            temperature: 0.15,
-            response_format: { type: "json_object" },
-            messages: [
-                {
-                    role: "system",
-                    content: "Ты опытный спортивный нутрициолог. Точно оцениваешь порцию и КБЖУ по фото тарелки или этикетки. Отвечай только валидным JSON на русском языке."
-                },
-                { role: "user", content: userParts }
-            ]
-        })
-    });
+    const models = [
+        env.AI_VISION_MODEL,
+        "google/gemini-2.0-flash-001",
+        "openai/gpt-4o-mini"
+    ].filter(Boolean);
 
-    if (!res.ok) return jsonRes({ error: "AI Vision upstream error" }, 502);
-    const data = await res.json();
-    const raw = data?.choices?.[0]?.message?.content || "{}";
-    const parsed = safeJsonParse(raw, {});
-    return jsonRes({
-        title: String(parsed.title || "Блюдо по фото").slice(0, 80),
-        grams: Math.max(20, Math.round(Number(parsed.grams) || 280)),
-        kcal: Math.max(10, Math.round(Number(parsed.kcal) || 360)),
-        protein: Math.max(0, Math.round(Number(parsed.protein) || 20)),
-        fat: Math.max(0, Math.round(Number(parsed.fat) || 14)),
-        carbs: Math.max(0, Math.round(Number(parsed.carbs) || 35)),
-        items: Array.isArray(parsed.items) ? parsed.items.slice(0, 8).map(s => String(s).slice(0, 48)) : [],
-        confidence: ["high", "medium", "low"].includes(parsed.confidence) ? parsed.confidence : "medium",
-        quota
-    });
+    let lastStatus = 502;
+    let lastErrMsg = "unknown";
+
+    for (const model of models) {
+        const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+            method: "POST",
+            headers: {
+                "Authorization": `Bearer ${apiKey}`,
+                "Content-Type": "application/json",
+                "HTTP-Referer": "https://xionix69.github.io/NutriX/",
+                "X-Title": "NutriX"
+            },
+            body: JSON.stringify({
+                model,
+                temperature: 0.15,
+                max_tokens: 450,
+                messages: [
+                    {
+                        role: "system",
+                        content: "Ты опытный спортивный нутрициолог. Точно оцениваешь порцию и КБЖУ по фото тарелки или этикетки. Отвечай строго валидным JSON на русском языке."
+                    },
+                    { role: "user", content: userParts }
+                ]
+            })
+        });
+
+        if (res.ok) {
+            const data = await res.json().catch(() => ({}));
+            const raw = data?.choices?.[0]?.message?.content || "{}";
+            const parsed = extractJsonObject(raw);
+            return jsonRes({
+                title: String(parsed.title || "Блюдо по фото").slice(0, 80),
+                grams: Math.max(20, Math.round(Number(parsed.grams) || 280)),
+                kcal: Math.max(10, Math.round(Number(parsed.kcal) || 360)),
+                protein: Math.max(0, Math.round(Number(parsed.protein) || 20)),
+                fat: Math.max(0, Math.round(Number(parsed.fat) || 14)),
+                carbs: Math.max(0, Math.round(Number(parsed.carbs) || 35)),
+                items: Array.isArray(parsed.items) ? parsed.items.slice(0, 8).map(s => String(s).slice(0, 48)) : [],
+                confidence: ["high", "medium", "low"].includes(parsed.confidence) ? parsed.confidence : "medium",
+                model,
+                quota
+            });
+        }
+
+        lastStatus = res.status;
+        const errBody = await res.json().catch(() => ({}));
+        lastErrMsg = errBody?.error?.message || (await res.text().catch(() => "")) || `HTTP ${res.status}`;
+        // Если ключ невалидный (401) или нет баланса (402) — нет смысла пробовать вторую модель
+        if (res.status === 401 || res.status === 402) break;
+    }
+
+    return jsonRes({ error: `OpenRouter (${lastStatus}): ${String(lastErrMsg).slice(0, 140)}` }, 502);
 }
 
 /* =========================================================================
    УМНЫЕ CRON-УВЕДОМЛЕНИЯ НИКО (УТРО / ВЕЧЕР / ВОСКРЕСЕНЬЕ)
    ========================================================================= */
 async function runScheduledNikoPushes(env) {
-    if (!env.DB || !((env.TELEGRAM_BOT_TOKEN || env.BOT_TOKEN) || env.BOT_TOKEN)) return;
+    if (!env.DB || !(env.TELEGRAM_BOT_TOKEN || env.BOT_TOKEN)) return;
     const nowMs = Date.now();
     const appUrl = env.BOT_USERNAME ? `https://t.me/${env.BOT_USERNAME}` : "https://xionix69.github.io/NutriX/";
 
@@ -657,7 +698,7 @@ export default {
         // 2b. Настройки умных уведомлений Нико (/user/push-prefs)
         if (path === "/user/push-prefs") {
             if (!env.DB) return jsonRes({ error: "DB not configured" }, 503);
-            const tgUser = await verifyTelegramInitData(request.headers.get("X-Telegram-Init-Data"), ((env.TELEGRAM_BOT_TOKEN || env.BOT_TOKEN) || env.BOT_TOKEN));
+            const tgUser = await verifyTelegramInitData(request.headers.get("X-Telegram-Init-Data"), (env.TELEGRAM_BOT_TOKEN || env.BOT_TOKEN));
             if (!tgUser) return jsonRes({ error: "Unauthorized" }, 401);
             if (request.method === "GET") {
                 const row = await env.DB.prepare(`SELECT * FROM user_push_prefs WHERE tg_id = ?`).bind(tgUser.id).first();
@@ -719,7 +760,7 @@ export default {
 
         // 4. Админ-статистика (строго с проверкой HMAC initData)
         if (path === "/admin/stats" && request.method === "GET") {
-            const tgUser = await verifyTelegramInitData(request.headers.get("X-Telegram-Init-Data"), ((env.TELEGRAM_BOT_TOKEN || env.BOT_TOKEN) || env.BOT_TOKEN));
+            const tgUser = await verifyTelegramInitData(request.headers.get("X-Telegram-Init-Data"), (env.TELEGRAM_BOT_TOKEN || env.BOT_TOKEN));
             const admins = String(env.ADMIN_TG_IDS || "1696224717").split(",").map(s => Number(s.trim()));
             if (!tgUser || !admins.includes(tgUser.id)) {
                 return jsonRes({ error: "Unauthorized" }, 403);
@@ -740,7 +781,7 @@ export default {
         if (path.startsWith("/family/")) {
             if (!env.DB) return jsonRes({ error: "D1 database (DB) is not configured" }, 503);
 
-            const tgUser = await verifyTelegramInitData(request.headers.get("X-Telegram-Init-Data"), ((env.TELEGRAM_BOT_TOKEN || env.BOT_TOKEN) || env.BOT_TOKEN));
+            const tgUser = await verifyTelegramInitData(request.headers.get("X-Telegram-Init-Data"), (env.TELEGRAM_BOT_TOKEN || env.BOT_TOKEN));
             if (!tgUser) {
                 return jsonRes({ error: "Требуется авторизация через Telegram Mini App" }, 401);
             }

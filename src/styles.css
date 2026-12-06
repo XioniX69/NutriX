@@ -7060,3 +7060,547 @@ html.nx-low-power .nav-item::before {
     justify-content: center;
     flex-shrink: 0;
 }
+
+
+/* =========================================================================
+   NUTRIX v17 — NUTRIX PRO BENTO CARD & CHECKOUT SHEET
+   ========================================================================= */
+.nx-pro-inline-tag {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 6px;
+    margin-left: 5px;
+    border-radius: 999px;
+    background: linear-gradient(135deg, var(--nx-mint), var(--nx-mint-2));
+    color: var(--nx-on-mint);
+    font-size: 9.5px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    vertical-align: middle;
+}
+
+.nx-prof-pro-card {
+    width: 100%;
+    text-align: left;
+    cursor: pointer;
+    margin-bottom: 12px;
+    color: var(--nx-text);
+    background:
+        linear-gradient(155deg, rgba(16, 229, 155, 0.14) 0%, rgba(34, 211, 238, 0.06) 45%, transparent 100%),
+        var(--nx-surface);
+    border-color: var(--nx-mint-line);
+}
+
+.nx-prof-pro-card.has-family-discount {
+    background:
+        linear-gradient(155deg, rgba(245, 176, 65, 0.16) 0%, rgba(16, 229, 155, 0.08) 55%, transparent 100%),
+        var(--nx-surface);
+}
+
+.nx-prof-pro-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.nx-prof-pro-title {
+    font-size: 16px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+}
+
+.nx-prof-pro-sub {
+    font-size: 12px;
+    color: var(--nx-text-muted);
+    margin-top: 3px;
+}
+
+.nx-pro-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 9900;
+    background: var(--nx-overlay-bg);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    padding: 12px;
+}
+
+.nx-pro-sheet {
+    width: 100%;
+    max-width: 460px;
+    max-height: 90vh;
+    overflow-y: auto;
+    border-radius: 26px;
+    background: var(--nx-surface);
+    border: 1px solid var(--nx-border-strong);
+    box-shadow: var(--nx-specular), var(--nx-sheet-shadow);
+    padding: 18px 18px calc(18px + env(safe-area-inset-bottom, 0px));
+    animation: nxSheetUp 240ms var(--nx-ease-smooth);
+}
+
+.nx-pro-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+}
+
+.nx-pro-badge {
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: linear-gradient(135deg, var(--nx-mint), var(--nx-mint-2));
+    color: var(--nx-on-mint);
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+}
+
+.nx-pro-title {
+    font-size: 19px;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+}
+
+.nx-pro-reason {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 12px;
+    border-radius: 14px;
+    background: var(--nx-mint-dim);
+    border: 1px solid var(--nx-mint-line);
+    color: var(--nx-mint);
+    font-size: 12px;
+    font-weight: 600;
+    margin-bottom: 12px;
+}
+
+.nx-pro-disc-banner {
+    padding: 12px 14px;
+    border-radius: 18px;
+    background: rgba(245, 176, 65, 0.12);
+    border: 1px solid rgba(245, 176, 65, 0.34);
+    margin-bottom: 12px;
+}
+
+.nx-pro-disc-text {
+    font-size: 12.5px;
+    line-height: 1.4;
+    margin-top: 7px;
+    color: var(--nx-text);
+}
+
+.nx-pro-price-hero,
+.nx-pro-active-box {
+    padding: 14px 16px;
+    border-radius: 20px;
+    background: var(--nx-surface-2);
+    border: 1px solid var(--nx-border-strong);
+    margin-bottom: 14px;
+}
+
+.nx-pro-old-price {
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--nx-text-muted);
+    text-decoration: line-through;
+}
+
+.nx-pro-price-note {
+    font-size: 11.5px;
+    color: var(--nx-text-muted);
+    margin-top: 6px;
+}
+
+.nx-pro-active-title {
+    font-size: 17px;
+    font-weight: 800;
+    margin-top: 10px;
+}
+
+.nx-pro-active-sub {
+    font-size: 12px;
+    color: var(--nx-text-muted);
+    margin-top: 4px;
+    line-height: 1.4;
+}
+
+.nx-pro-features {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-bottom: 16px;
+}
+
+.nx-pro-feat {
+    display: flex;
+    align-items: flex-start;
+    gap: 11px;
+}
+
+.nx-pro-feat-ico {
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
+    background: var(--nx-mint-dim);
+    border: 1px solid var(--nx-mint-line);
+    color: var(--nx-mint);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.nx-pro-feat strong {
+    display: block;
+    font-size: 13.5px;
+    font-weight: 700;
+}
+
+.nx-pro-feat span {
+    display: block;
+    font-size: 11.5px;
+    color: var(--nx-text-muted);
+    margin-top: 1px;
+}
+
+.nx-pro-pay-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.nx-pro-pay-btn {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 16px;
+    border-radius: 16px;
+    font-size: 14px;
+    font-weight: 700;
+}
+
+.nx-pro-stars-btn {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 13px 16px;
+    border-radius: 16px;
+    border: 1px solid var(--nx-border-strong);
+    background: var(--nx-surface-2);
+    color: var(--nx-text);
+    font-size: 13.5px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: transform 160ms var(--nx-ease-spring), border-color 180ms ease;
+}
+
+.nx-pro-stars-btn:active {
+    transform: scale(0.975);
+    border-color: var(--nx-mint-line);
+}
+
+.nx-pro-err {
+    padding: 9px 12px;
+    border-radius: 12px;
+    background: var(--nx-danger-dim);
+    color: var(--nx-danger);
+    font-size: 12px;
+    font-weight: 600;
+    text-align: center;
+}
+
+
+/* =========================================================================
+   NUTRIX v17.1 — ЖИВОЕ ДЕРЕВО СЕРИИ (BENTO STREAK TREE)
+   ========================================================================= */
+.nx-streak-tree-card {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 14px;
+    margin: 0 0 14px;
+    border-radius: 22px;
+    background: var(--nx-surface-2, #11161F);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    overflow: hidden;
+    cursor: pointer;
+    transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.25s ease, box-shadow 0.25s ease;
+    -webkit-tap-highlight-color: transparent;
+}
+.nx-streak-tree-card:active {
+    transform: scale(0.985);
+}
+.nx-streak-tree-card.is-blooming {
+    background: radial-gradient(circle at 18% 50%, rgba(16, 229, 155, 0.16), transparent 58%),
+                linear-gradient(135deg, rgba(16, 229, 155, 0.08), rgba(34, 211, 238, 0.04) 60%, var(--nx-surface-2, #11161F));
+    border-color: rgba(16, 229, 155, 0.28);
+    box-shadow: 0 10px 28px -16px rgba(16, 229, 155, 0.45);
+}
+.nx-streak-tree-card.is-at-risk {
+    background: radial-gradient(circle at 18% 50%, rgba(245, 176, 65, 0.18), transparent 58%),
+                linear-gradient(135deg, rgba(245, 176, 65, 0.08), var(--nx-surface-2, #11161F));
+    border-color: rgba(245, 176, 65, 0.34);
+}
+.nx-streak-tree-card.is-frozen {
+    background: radial-gradient(circle at 18% 50%, rgba(56, 189, 248, 0.2), transparent 58%),
+                linear-gradient(135deg, rgba(56, 189, 248, 0.1), var(--nx-surface-2, #11161F));
+    border-color: rgba(56, 189, 248, 0.36);
+}
+.nx-streak-tree-card.is-wilted {
+    background: linear-gradient(135deg, rgba(148, 163, 184, 0.06), var(--nx-surface-2, #11161F));
+    border-color: rgba(148, 163, 184, 0.14);
+}
+
+.nx-tree-visual {
+    flex: 0 0 92px;
+    width: 92px;
+    height: 88px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 16px;
+    background: rgba(8, 11, 16, 0.42);
+    border: 1px solid rgba(255, 255, 255, 0.05);
+}
+.nx-tree-svg {
+    width: 88px;
+    height: 82px;
+    display: block;
+    overflow: visible;
+}
+
+.nx-tree-canopy {
+    transform-origin: 58px 54px;
+    animation: nxTreeSway 4.8s ease-in-out infinite;
+    will-change: transform;
+}
+.nx-tree-canopy--droop {
+    animation: nxTreeDroop 5.5s ease-in-out infinite;
+}
+.nx-tree-petal {
+    animation: nxPetalFloat 3.6s ease-in-out infinite;
+    will-change: transform, opacity;
+}
+.nx-tree-petal--d2 { animation-delay: 1.1s; }
+.nx-tree-petal--d3 { animation-delay: 2.2s; }
+.nx-tree-fall-leaf {
+    animation: nxLeafFall 3.2s ease-in infinite;
+    will-change: transform, opacity;
+}
+.nx-tree-fall-leaf--d2 { animation-delay: 1.5s; }
+
+@keyframes nxTreeSway {
+    0%, 100% { transform: rotate(0deg) scale(1); }
+    50% { transform: rotate(1.8deg) scale(1.02); }
+}
+@keyframes nxTreeDroop {
+    0%, 100% { transform: translateY(0px) rotate(0deg); }
+    50% { transform: translateY(2px) rotate(-1.5deg); }
+}
+@keyframes nxPetalFloat {
+    0%, 100% { transform: translate3d(0, 0, 0); opacity: 0.45; }
+    50% { transform: translate3d(4px, -6px, 0); opacity: 1; }
+}
+@keyframes nxLeafFall {
+    0% { transform: translate3d(0, -4px, 0) rotate(0deg); opacity: 0; }
+    20% { opacity: 0.9; }
+    100% { transform: translate3d(-5px, 22px, 0) rotate(28deg); opacity: 0; }
+}
+
+.nx-tree-info {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+.nx-tree-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+.nx-tree-badge {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--nx-text-muted, #94A3B8);
+}
+.nx-streak-tree-card.is-blooming .nx-tree-badge {
+    background: rgba(16, 229, 155, 0.16);
+    color: #10E59B;
+}
+.nx-streak-tree-card.is-at-risk .nx-tree-badge {
+    background: rgba(245, 176, 65, 0.18);
+    color: #F5B041;
+}
+.nx-streak-tree-card.is-frozen .nx-tree-badge {
+    background: rgba(56, 189, 248, 0.18);
+    color: #38BDF8;
+}
+
+.nx-tree-freeze-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 8px;
+    border-radius: 999px;
+    border: 1px solid rgba(56, 189, 248, 0.34);
+    background: rgba(56, 189, 248, 0.12);
+    color: #7DD3FC;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+}
+.nx-tree-freeze-btn b {
+    font-weight: 700;
+    color: #E0F2FE;
+}
+
+.nx-tree-count {
+    font-size: 22px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 1.15;
+    color: var(--nx-text, #F8FAFC);
+    font-variant-numeric: tabular-nums;
+}
+.nx-tree-sub {
+    font-size: 12px;
+    line-height: 1.3;
+    color: var(--nx-text-muted, #94A3B8);
+}
+
+.nx-tree-week {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 5px;
+}
+.nx-tree-day {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    flex: 1 1 0;
+}
+.nx-tree-day i {
+    display: block;
+    width: 100%;
+    height: 4px;
+    border-radius: 999px;
+    background: rgba(148, 163, 184, 0.22);
+}
+.nx-tree-day.is-done i {
+    background: #10E59B;
+    box-shadow: 0 0 8px rgba(16, 229, 155, 0.45);
+}
+.nx-tree-day.is-frozen i {
+    background: #38BDF8;
+    box-shadow: 0 0 8px rgba(56, 189, 248, 0.45);
+}
+.nx-tree-day.is-today:not(.is-done):not(.is-frozen) i {
+    background: rgba(245, 176, 65, 0.55);
+}
+.nx-tree-day small {
+    font-size: 9.5px;
+    font-weight: 600;
+    color: var(--nx-text-muted, #64748B);
+}
+.nx-tree-day.is-today small {
+    color: var(--nx-text, #F8FAFC);
+}
+
+.nx-tree-modal-hero {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 12px;
+    border-radius: 18px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    margin-bottom: 12px;
+}
+.nx-tree-modal-num {
+    font-size: 26px;
+    font-weight: 800;
+    line-height: 1.1;
+    color: var(--nx-text, #F8FAFC);
+}
+.nx-tree-modal-meta {
+    font-size: 12px;
+    color: var(--nx-text-muted, #94A3B8);
+    margin-top: 4px;
+}
+.nx-tree-stages {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.nx-tree-stage-row {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 10px 12px;
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+}
+.nx-tree-stage-row.is-current {
+    border-color: rgba(16, 229, 155, 0.4);
+    background: rgba(16, 229, 155, 0.09);
+}
+.nx-tree-stage-row strong {
+    font-size: 13px;
+    color: var(--nx-text, #F8FAFC);
+}
+.nx-tree-stage-row span {
+    font-size: 12px;
+    color: var(--nx-text-muted, #94A3B8);
+}
+
+/* Daylight theme adaptations for Streak Tree */
+[data-theme="daylight"] .nx-streak-tree-card {
+    background: #FFFFFF;
+    border-color: rgba(15, 23, 42, 0.09);
+    box-shadow: 0 8px 24px -16px rgba(15, 23, 42, 0.16);
+}
+[data-theme="daylight"] .nx-streak-tree-card.is-blooming {
+    background: linear-gradient(135deg, rgba(16, 229, 155, 0.12), #FFFFFF 65%);
+    border-color: rgba(5, 150, 105, 0.28);
+}
+[data-theme="daylight"] .nx-streak-tree-card.is-at-risk {
+    background: linear-gradient(135deg, rgba(245, 176, 65, 0.14), #FFFFFF 65%);
+    border-color: rgba(217, 119, 6, 0.3);
+}
+[data-theme="daylight"] .nx-streak-tree-card.is-frozen {
+    background: linear-gradient(135deg, rgba(56, 189, 248, 0.14), #FFFFFF 65%);
+    border-color: rgba(2, 132, 199, 0.3);
+}
+[data-theme="daylight"] .nx-tree-visual {
+    background: #F1F5F9;
+    border-color: rgba(15, 23, 42, 0.06);
+}
+[data-theme="daylight"] .nx-tree-freeze-btn {
+    color: #0369A1;
+    background: rgba(56, 189, 248, 0.14);
+}
+[data-theme="daylight"] .nx-tree-freeze-btn b {
+    color: #0C4A6E;
+}
+[data-theme="daylight"] .nx-tree-modal-hero,
+[data-theme="daylight"] .nx-tree-stage-row {
+    background: #F8FAFC;
+    border-color: rgba(15, 23, 42, 0.08);
+}

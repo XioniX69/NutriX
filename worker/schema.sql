@@ -162,3 +162,53 @@ CREATE TABLE IF NOT EXISTS user_push_prefs (
     last_sunday_date TEXT DEFAULT '',
     updated_at INTEGER NOT NULL
 );
+
+
+-- =========================================================================
+-- NUTRIX v17 — Подписка NutriX PRO (Platega СБП + Telegram Stars + Семья -40%)
+-- =========================================================================
+
+CREATE TABLE IF NOT EXISTS user_subscriptions (
+    tg_id INTEGER PRIMARY KEY,
+    plan TEXT NOT NULL DEFAULT 'pro',
+    pro_until INTEGER NOT NULL,
+    source TEXT NOT NULL DEFAULT 'platega', -- 'platega' | 'stars'
+    last_tx_id TEXT DEFAULT '',
+    updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS payment_transactions (
+    id TEXT PRIMARY KEY,
+    tg_id INTEGER NOT NULL,
+    provider TEXT NOT NULL, -- 'platega' | 'stars'
+    external_id TEXT DEFAULT '',
+    amount_rub INTEGER NOT NULL DEFAULT 0,
+    amount_stars INTEGER NOT NULL DEFAULT 0,
+    discount_pct INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'pending', -- 'pending' | 'confirmed' | 'failed'
+    created_at INTEGER NOT NULL,
+    confirmed_at INTEGER DEFAULT 0
+);
+
+CREATE INDEX IF NOT EXISTS idx_pay_tx_tg ON payment_transactions(tg_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_pay_tx_ext ON payment_transactions(external_id);
+
+CREATE TABLE IF NOT EXISTS family_pro_discounts (
+    tg_id INTEGER PRIMARY KEY,
+    family_id TEXT NOT NULL,
+    granted_by_tg_id INTEGER NOT NULL,
+    granted_by_name TEXT NOT NULL DEFAULT 'Участник семьи',
+    discount_pct INTEGER NOT NULL DEFAULT 40,
+    expires_at INTEGER NOT NULL,
+    used INTEGER NOT NULL DEFAULT 0,
+    last_used_at INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS ai_photo_usage (
+    id TEXT PRIMARY KEY,
+    tg_id INTEGER NOT NULL,
+    created_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_photo_usage_tg ON ai_photo_usage(tg_id, created_at);

@@ -90,6 +90,8 @@ export const appState = {
     lastUpdated: getTodayStr(),
     updatedAt: 0,
     streakDays: 0,
+    bestStreakDays: 0,
+    streakFreezeDates: [],
     theme: "auto",
     mascot: { seenTours: {}, muted: false, lastVisitDate: getTodayStr() }
 };
@@ -597,6 +599,7 @@ export function recordDaySnapshot(dayIdx, dateStr) {
 
 export function recalculateStreakDays() {
     const hist = appState.dailyHistory || {};
+    const freezeSet = new Set(Array.isArray(appState.streakFreezeDates) ? appState.streakFreezeDates : []);
     const today = new Date();
     const todayStr = formatDateYmd(today);
 
@@ -605,10 +608,11 @@ export function recalculateStreakDays() {
         if (!rec) return false;
         return (Number(rec.eatenCount) || 0) >= 1 || (Number(rec.eatenKcal) || 0) > 0;
     };
+    const isProtectedDay = (dStr) => isCompletedDay(dStr) || freezeSet.has(dStr);
 
     let streak = 0;
     const cursor = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-    if (isCompletedDay(todayStr)) {
+    if (isProtectedDay(todayStr)) {
         streak = 1;
         cursor.setDate(cursor.getDate() - 1);
     } else {
@@ -617,7 +621,7 @@ export function recalculateStreakDays() {
 
     for (let i = 0; i < 365; i++) {
         const dStr = formatDateYmd(cursor);
-        if (isCompletedDay(dStr)) {
+        if (isProtectedDay(dStr)) {
             streak++;
             cursor.setDate(cursor.getDate() - 1);
         } else {
@@ -626,7 +630,70 @@ export function recalculateStreakDays() {
     }
 
     appState.streakDays = streak;
+    appState.bestStreakDays = Math.max(Number(appState.bestStreakDays) || 0, streak);
     return streak;
+}
+
+export function getStreakTreeState() {
+    const hist = appState.dailyHistory || {};
+    const freezes = Array.isArray(appState.streakFreezeDates) ? appState.streakFreezeDates : [];
+    const freezeSet = new Set(freezes);
+    const today = new Date();
+    const todayStr = formatDateYmd(today);
+    const monthPrefix = todayStr.slice(0, 7);
+
+    const isCompletedDay = (dStr) => {
+        const rec = hist[dStr];
+        if (!rec) return false;
+        return (Number(rec.eatenCount) || 0) >= 1 || (Number(rec.eatenKcal) || 0) > 0;
+    };
+
+    const streak = recalculateStreakDays();
+    const bestStreak = Math.max(Number(appState.bestStreakDays) || 0, streak);
+    const completedToday = isCompletedDay(todayStr);
+    const frozenToday = !completedToday && freezeSet.has(todayStr);
+
+    let status = "wilted";
+    if (frozenToday) status = "frozen";
+    else if (completedToday && streak >= 1) status = "blooming";
+    else if (!completedToday && streak >= 1) status = "at_risk";
+
+    let stage = "seed";
+    if (streak >= 21) stage = "legend";
+    else if (streak >= 7) stage = "bloom";
+    else if (streak >= 3) stage = "sapling";
+    else if (streak >= 1) stage = "sprout";
+
+    const freezesMax = 2;
+    const freezesUsedThisMonth = freezes.filter(d => String(d || "").startsWith(monthPrefix)).length;
+    const freezesLeft = Math.max(0, freezesMax - freezesUsedThisMonth);
+
+    const dayLetters = ["Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"];
+    const last7Days = [];
+    for (let offset = 6; offset >= 0; offset--) {
+        const dt = new Date(today.getFullYear(), today.getMonth(), today.getDate() - offset);
+        const dStr = formatDateYmd(dt);
+        last7Days.push({
+            dateStr: dStr,
+            label: dayLetters[dt.getDay()],
+            done: isCompletedDay(dStr),
+            frozen: freezeSet.has(dStr),
+            isToday: offset === 0
+        });
+    }
+
+    return {
+        streak,
+        bestStreak,
+        completedToday,
+        frozenToday,
+        status,
+        stage,
+        freezesUsedThisMonth,
+        freezesMax,
+        freezesLeft,
+        last7Days
+    };
 }
 
 export function recordTodaySnapshot() {
@@ -1250,7 +1317,7 @@ export async function analyzeFoodPhotoWithAI(imageBase64, hint = "") {
         });
         clearTimeout(timer);
         const data = await res.json().catch(() => ({}));
-        if (!res.ok) return { error: data.error || `Ошибка AI (${res.status})` };
+        if (!res.ok) return { error: data.error || `Ошибка AI (${res.status})`, code: data.code || "" };
         return data;
     } catch (e) {
         return { error: "Не удалось связаться с AI-сервером. Проверь сеть и повтори." };

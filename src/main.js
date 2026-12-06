@@ -107,6 +107,15 @@ import {
     startLiveBarcodeCamera
 } from "./scanner.js";
 import {
+    registerProHooks,
+    fetchProStatus,
+    openProModal,
+    closeProModal,
+    startPlategaCheckout,
+    startStarsCheckout
+} from "./pro.js";
+
+import {
     registerSmartToolsHooks,
     closeSmartModal,
     openFridgeMatchModal,
@@ -128,7 +137,10 @@ import {
     sendItemToDeliveryApp,
     exportGroceryListPdf,
     addCustomPantryItem,
-    removePantryItemFromFridge
+    removePantryItemFromFridge,
+    openStreakTreeModal,
+    activateStreakFreeze,
+    exportProgressPdfReport
 } from "./smartTools.js";
 import {
     registerShareCardHooks,
@@ -341,6 +353,7 @@ registerOnboardingHooks({
     onOpenFullOnboarding: () => showOnboarding(false)
 });
 
+registerProHooks({ onShowToast: showToast });
 registerScannerHooks({
     onMealLogged: (title, kcal) => {
         renderApp();
@@ -371,6 +384,7 @@ Object.assign(window, {
     openExclusionsModal, toggleExclChip, saveExclusionsFromModal,
     selectDeliveryService, openDeliveryAllInKuper, sendItemToDeliveryApp, exportGroceryListPdf,
     addCustomPantryItem, removePantryItemFromFridge,
+    openStreakTreeModal, activateStreakFreeze, exportProgressPdfReport,
 
     getTodayDayIndex,
     haptic,
@@ -398,6 +412,10 @@ Object.assign(window, {
     switchNutritionSubtab,
     toggleCompleteWholeDay,
     toggleHeroRingView,
+    openProModal,
+    closeProModal,
+    startPlategaCheckout,
+    startStarsCheckout,
     openMenuSettingsModal,
     selectDay,
     openDayTypeModal,
@@ -589,6 +607,7 @@ function bootstrapNutriX() {
 
         initOwnerAdminVisibility();
         sendTelemetryHeartbeat();
+        fetchProStatus();
         setInterval(sendTelemetryHeartbeat, 120000);
 
         withTimeout(initMasterDatabase(), 2500)

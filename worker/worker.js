@@ -583,6 +583,195 @@ function extractJsonObject(rawText) {
     return {};
 }
 
+
+/* =========================================================================
+   NUTRIX PRO v17 — ПОДПИСКА (PLATEGA СБП + TELEGRAM STARS + СЕМЬЯ -40%)
+   ========================================================================= */
+const PRO_BASE_PRICE_RUB = 150;
+const PRO_BASE_PRICE_STARS = 100;
+const PRO_FAMILY_DISCOUNT_PCT = 40;
+const PRO_DURATION_MS = 30 * 24 * 3600 * 1000;
+const FAMILY_DISCOUNT_TTL_MS = 7 * 24 * 3600 * 1000;
+const FAMILY_DISCOUNT_COOLDOWN_MS = 90 * 24 * 3600 * 1000;
+const FREE_WEEKLY_PHOTO_LIMIT = 3;
+
+async function getWeeklyPhotoCount(db, tgId) {
+    if (!db || !tgId) return 0;
+    const since = Date.now() - 7 * 24 * 3600 * 1000;
+    const row = await db.prepare(
+        `SELECT COUNT(*) AS c FROM ai_photo_usage WHERE tg_id = ? AND created_at >= ?`
+    ).bind(tgId, since).first().catch(() => ({ c: 0 }));
+    return Number(row?.c || 0);
+}
+
+async function getUserProState(db, tgId, env) {
+    const now = Date.now();
+    let proUntil = 0;
+    let source = "";
+    let discountRow = null;
+    let photoUsedWeek = 0;
+
+    if (db && tgId) {
+        const [sub, disc, pCount] = await Promise.all([
+            db.prepare(`SELECT pro_until, source FROM user_subscriptions WHERE tg_id = ?`).bind(tgId).first().catch(() => null),
+            db.prepare(`SELECT * FROM family_pro_discounts WHERE tg_id = ?`).bind(tgId).first().catch(() => null),
+            getWeeklyPhotoCount(db, tgId)
+        ]);
+        proUntil = Number(sub?.pro_until || 0);
+        source = String(sub?.source || "");
+        discountRow = disc;
+        photoUsedWeek = pCount;
+    }
+
+    const isPro = proUntil > now;
+    const daysLeft = isPro ? Math.max(1, Math.ceil((proUntil - now) / (24 * 3600 * 1000))) : 0;
+
+    const hasActiveDiscount = Boolean(
+        !isPro &&
+        discountRow &&
+        !discountRow.used &&
+        Number(discountRow.expires_at) > now &&
+        (!discountRow.last_used_at || (now - Number(discountRow.last_used_at)) >= FAMILY_DISCOUNT_COOLDOWN_MS)
+    );
+    const discountPct = hasActiveDiscount ? (Number(discountRow.discount_pct) || PRO_FAMILY_DISCOUNT_PCT) : 0;
+    const priceRub = hasActiveDiscount
+        ? Math.round(PRO_BASE_PRICE_RUB * (100 - discountPct) / 100)
+        : PRO_BASE_PRICE_RUB;
+    const priceStars = hasActiveDiscount
+        ? Math.round(PRO_BASE_PRICE_STARS * (100 - discountPct) / 100)
+        : PRO_BASE_PRICE_STARS;
+
+    return {
+        isPro,
+        proUntil: isPro ? proUntil : 0,
+        daysLeft,
+        source,
+        basePriceRub: PRO_BASE_PRICE_RUB,
+        basePriceStars: PRO_BASE_PRICE_STARS,
+        priceRub,
+        priceStars,
+        discount: hasActiveDiscount ? {
+            active: true,
+            pct: discountPct,
+            expiresAt: Number(discountRow.expires_at),
+            daysLeft: Math.max(1, Math.ceil((Number(discountRow.expires_at) - now) / (24 * 3600 * 1000))),
+            grantedByName: String(discountRow.granted_by_name || "Участник семьи")
+        } : null,
+        photoUsedWeek,
+        photoFreeLimit: FREE_WEEKLY_PHOTO_LIMIT,
+        plategaReady: Boolean(env?.PLATEGA_MERCHANT_ID && env?.PLATEGA_SECRET),
+        starsReady: Boolean(env?.TELEGRAM_BOT_TOKEN || env?.BOT_TOKEN)
+    };
+}
+
+async function hasFamilySharedAction(db, familyId) {
+    const [m, c, u, v] = await Promise.all([
+        db.prepare(`SELECT 1 AS ok FROM family_shared_meals WHERE family_id = ? LIMIT 1`).bind(familyId).first().catch(() => null),
+        db.prepare(`SELECT 1 AS ok FROM family_grocery_checks WHERE family_id = ? LIMIT 1`).bind(familyId).first().catch(() => null),
+        db.prepare(`SELECT 1 AS ok FROM family_grocery_urgent WHERE family_id = ? LIMIT 1`).bind(familyId).first().catch(() => null),
+        db.prepare(`SELECT 1 AS ok FROM family_dinner_votes WHERE family_id = ? LIMIT 1`).bind(familyId).first().catch(() => null)
+    ]);
+    return Boolean(m || c || u || v);
+}
+
+async function grantFamilyProDiscounts(env, db, buyerTgId, buyerName, purchaseTimeMs) {
+    if (!db || !buyerTgId) return 0;
+    const fam = await getUserFamilyRow(db, buyerTgId);
+    if (!fam) return 0;
+
+    // Анти-абуз 1: у семьи должно быть минимум 1 реальное совместное действие
+    const hasActivity = await hasFamilySharedAction(db, fam.id);
+    if (!hasActivity) return 0;
+
+    // Анти-абуз 2: скидку получают ТОЛЬКО те, кто уже состоял в семье ДО момента покупки
+    const minTenureMs = Math.max(1000, (Number(env?.FAMILY_DISCOUNT_MIN_HOURS) || 0) * 3600 * 1000);
+    const joinedBeforeCutoff = purchaseTimeMs - minTenureMs;
+
+    const othersRes = await db.prepare(`
+        SELECT tg_id, first_name, joined_at FROM family_members
+        WHERE family_id = ? AND tg_id != ? AND joined_at <= ?
+    `).bind(fam.id, buyerTgId, joinedBeforeCutoff).all();
+
+    const members = othersRes.results || [];
+    if (!members.length) return 0;
+
+    const now = purchaseTimeMs;
+    const expiresAt = now + FAMILY_DISCOUNT_TTL_MS;
+    const appUrl = env.BOT_USERNAME ? `https://t.me/${env.BOT_USERNAME}` : "https://xionix69.github.io/NutriX/";
+    let granted = 0;
+
+    for (const m of members) {
+        const sub = await db.prepare(`SELECT pro_until FROM user_subscriptions WHERE tg_id = ?`).bind(m.tg_id).first().catch(() => null);
+        if (sub && Number(sub.pro_until) > now) continue;
+
+        // Анти-абуз 3: кулдаун 90 дней на аккаунт (нельзя прыгать по семьям ради скидки)
+        const prevDisc = await db.prepare(`SELECT last_used_at FROM family_pro_discounts WHERE tg_id = ?`).bind(m.tg_id).first().catch(() => null);
+        if (prevDisc && Number(prevDisc.last_used_at) > 0 && (now - Number(prevDisc.last_used_at)) < FAMILY_DISCOUNT_COOLDOWN_MS) {
+            continue;
+        }
+
+        await db.prepare(`
+            INSERT INTO family_pro_discounts (tg_id, family_id, granted_by_tg_id, granted_by_name, discount_pct, expires_at, used, last_used_at, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, 0, COALESCE((SELECT last_used_at FROM family_pro_discounts WHERE tg_id = ?), 0), ?)
+            ON CONFLICT(tg_id) DO UPDATE SET
+                family_id = excluded.family_id,
+                granted_by_tg_id = excluded.granted_by_tg_id,
+                granted_by_name = excluded.granted_by_name,
+                discount_pct = excluded.discount_pct,
+                expires_at = excluded.expires_at,
+                used = 0,
+                created_at = excluded.created_at
+        `).bind(m.tg_id, fam.id, buyerTgId, String(buyerName || "Участник семьи").slice(0, 40), PRO_FAMILY_DISCOUNT_PCT, expiresAt, m.tg_id, now).run();
+
+        await sendTelegramMessage(
+            env,
+            m.tg_id,
+            `<b>Нико · Семейная скидка 40%</b>\n${escapeHtml(buyerName || "Участник семьи")} подключил(а) <b>NutriX PRO</b>!\nДля тебя как участника семьи «${escapeHtml(fam.name)}» открыта скидка <b>40%</b> на первый месяц (<b>90 ₽</b> вместо 150 ₽) на 7 дней.`,
+            { inline_keyboard: [[{ text: "Забрать скидку 40% в NutriX", url: appUrl }]] }
+        );
+        granted++;
+    }
+    return granted;
+}
+
+async function activateProForUser(env, db, tgId, buyerName, provider, txId, usedDiscount = false) {
+    const now = Date.now();
+    const existing = await db.prepare(`SELECT pro_until FROM user_subscriptions WHERE tg_id = ?`).bind(tgId).first().catch(() => null);
+    const baseTime = Math.max(now, Number(existing?.pro_until || 0));
+    const nextUntil = baseTime + PRO_DURATION_MS;
+
+    await db.prepare(`
+        INSERT INTO user_subscriptions (tg_id, plan, pro_until, source, last_tx_id, updated_at)
+        VALUES (?, 'pro', ?, ?, ?, ?)
+        ON CONFLICT(tg_id) DO UPDATE SET
+            pro_until = excluded.pro_until,
+            source = excluded.source,
+            last_tx_id = excluded.last_tx_id,
+            updated_at = excluded.updated_at
+    `).bind(tgId, nextUntil, provider, String(txId || ""), now).run();
+
+    if (usedDiscount) {
+        await db.prepare(`
+            UPDATE family_pro_discounts SET used = 1, last_used_at = ? WHERE tg_id = ?
+        `).bind(now, tgId).run().catch(() => {});
+    }
+
+    const grantedCount = await grantFamilyProDiscounts(env, db, tgId, buyerName, now);
+    return { proUntil: nextUntil, familyDiscountsGranted: grantedCount };
+}
+
+async function answerPreCheckoutQuery(env, preCheckoutQueryId, ok = true, errorMessage = "") {
+    const token = env.TELEGRAM_BOT_TOKEN || env.BOT_TOKEN;
+    if (!token || !preCheckoutQueryId) return;
+    const body = { pre_checkout_query_id: preCheckoutQueryId, ok };
+    if (!ok && errorMessage) body.error_message = errorMessage;
+    await fetch(`https://api.telegram.org/bot${token}/answerPreCheckoutQuery`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+    }).catch(() => {});
+}
+
 async function handleAiPhoto(request, env) {
     const { key: userKey } = await resolveAiUserKey(request, env);
     if (!userKey) return jsonRes({ error: "Требуется запуск внутри Telegram Mini App" }, 401);
@@ -598,6 +787,19 @@ async function handleAiPhoto(request, env) {
     const imgCheck = validateImageDataUrl(imgB64, 600 * 1024);
     if (!imgCheck.ok) {
         return jsonRes({ error: imgCheck.error }, imgCheck.error.includes("размер") ? 413 : 400);
+    }
+
+    const tgIdNum = Number(String(userKey).startsWith("tg:") ? String(userKey).slice(3) : 0);
+    if (env.DB && tgIdNum) {
+        const proState = await getUserProState(env.DB, tgIdNum, env);
+        if (!proState.isPro && proState.photoUsedWeek >= FREE_WEEKLY_PHOTO_LIMIT) {
+            return jsonRes({
+                error: `Бесплатный лимит (${FREE_WEEKLY_PHOTO_LIMIT} фото еды в неделю) исчерпан. Подключи NutriX PRO для безлимитного сканера.`,
+                code: "pro_required",
+                photoUsedWeek: proState.photoUsedWeek,
+                photoFreeLimit: FREE_WEEKLY_PHOTO_LIMIT
+            }, 402);
+        }
     }
 
     const quota = await checkAndIncrementAiQuota(env.DB, userKey, env, 2);
@@ -652,6 +854,10 @@ async function handleAiPhoto(request, env) {
             const data = await res.json().catch(() => ({}));
             const raw = data?.choices?.[0]?.message?.content || "{}";
             const parsed = extractJsonObject(raw);
+            if (env.DB && tgIdNum) {
+                await env.DB.prepare(`INSERT INTO ai_photo_usage (id, tg_id, created_at) VALUES (?, ?, ?)`)
+                    .bind(crypto.randomUUID(), tgIdNum, Date.now()).run().catch(() => {});
+            }
             return jsonRes({
                 title: String(parsed.title || "Блюдо по фото").slice(0, 80),
                 grams: Math.max(20, Math.round(Number(parsed.grams) || 280)),
@@ -776,7 +982,8 @@ export default {
             return new Response(null, { status: 204, headers: { ...SECURITY_HEADERS, ..._activeCorsHeaders } });
         }
 
-        if (path !== "/bot/webhook" && !isOriginAllowed(request, env)) {
+        const isServerWebhook = path === "/bot/webhook" || path === "/pro/webhook/platega";
+        if (!isServerWebhook && !isOriginAllowed(request, env)) {
             return jsonRes({ error: "Origin not allowed" }, 403);
         }
 
@@ -804,7 +1011,161 @@ export default {
                 }
                 await answerCallbackQuery(env, cq.id, action === "thx" ? "Спасибо отправлено!" : "Пять передано!");
             }
+
+            // Telegram Stars: pre_checkout_query (ответ < 10 сек)
+            if (update?.pre_checkout_query?.id) {
+                const pq = update.pre_checkout_query;
+                const validPayload = String(pq.invoice_payload || "").startsWith("pro:");
+                await answerPreCheckoutQuery(env, pq.id, validPayload, validPayload ? "" : "Некорректный платёж");
+            }
+
+            // Telegram Stars: successful_payment
+            const sp = update?.message?.successful_payment;
+            if (sp && sp.currency === "XTR" && env.DB) {
+                const payloadParts = String(sp.invoice_payload || "").split(":");
+                const txId = payloadParts[2] || "";
+                const chargeId = String(sp.telegram_payment_charge_id || "");
+                const payerId = Number(update.message?.from?.id || payloadParts[1] || 0);
+                const payerName = String(update.message?.from?.first_name || "Участник семьи");
+                if (payerId && txId && chargeId) {
+                    const tx = await env.DB.prepare(`SELECT * FROM payment_transactions WHERE id = ?`).bind(txId).first().catch(() => null);
+                    if (tx && tx.status !== "confirmed" && Number(tx.tg_id) === payerId && Number(sp.total_amount) >= Number(tx.amount_stars)) {
+                        await env.DB.prepare(`
+                            UPDATE payment_transactions SET status = 'confirmed', external_id = ?, confirmed_at = ? WHERE id = ?
+                        `).bind(chargeId, Date.now(), txId).run();
+                        await activateProForUser(env, env.DB, payerId, payerName, "stars", txId, Number(tx.discount_pct) > 0);
+                    }
+                }
+            }
             return jsonRes({ ok: true });
+        }
+
+        // 1b. Platega.io Webhook (серверное подтверждение оплаты СБП/картой)
+        if (path === "/pro/webhook/platega" && request.method === "POST") {
+            if (!env.DB) return jsonRes({ error: "DB not configured" }, 503);
+            const expectedSecret = String(env.PLATEGA_SECRET || "");
+            const expectedMerchant = String(env.PLATEGA_MERCHANT_ID || "");
+            const gotSecret = request.headers.get("X-Secret") || "";
+            const gotMerchant = request.headers.get("X-MerchantId") || "";
+            if (!expectedSecret || !expectedMerchant || !timingSafeEqualStr(gotSecret, expectedSecret) || !timingSafeEqualStr(gotMerchant, expectedMerchant)) {
+                return jsonRes({ error: "Forbidden" }, 403);
+            }
+            const cb = await request.json().catch(() => ({}));
+            const status = String(cb.status || "").toUpperCase();
+            const extId = String(cb.id || cb.transactionId || "");
+            const payloadTxId = String(cb.payload || "");
+            if (status === "CONFIRMED" && (payloadTxId || extId)) {
+                const tx = payloadTxId
+                    ? await env.DB.prepare(`SELECT * FROM payment_transactions WHERE id = ?`).bind(payloadTxId).first()
+                    : await env.DB.prepare(`SELECT * FROM payment_transactions WHERE external_id = ?`).bind(extId).first();
+                if (tx && tx.status !== "confirmed") {
+                    const paidAmount = Number(cb.amount || tx.amount_rub);
+                    if (paidAmount >= Number(tx.amount_rub)) {
+                        await env.DB.prepare(`
+                            UPDATE payment_transactions SET status = 'confirmed', external_id = ?, confirmed_at = ? WHERE id = ?
+                        `).bind(extId || tx.external_id, Date.now(), tx.id).run();
+                        const mem = await env.DB.prepare(`SELECT first_name FROM family_members WHERE tg_id = ? LIMIT 1`).bind(tx.tg_id).first().catch(() => null);
+                        await activateProForUser(env, env.DB, Number(tx.tg_id), mem?.first_name || "Участник семьи", "platega", tx.id, Number(tx.discount_pct) > 0);
+                    }
+                }
+            }
+            return jsonRes({ ok: true });
+        }
+
+        // 1c. NutriX PRO API (/pro/status, /pro/checkout/platega, /pro/checkout/stars)
+        if (path.startsWith("/pro/")) {
+            if (!env.DB) return jsonRes({ error: "DB not configured" }, 503);
+            const tgUser = await verifyTelegramInitData(request.headers.get("X-Telegram-Init-Data"), (env.TELEGRAM_BOT_TOKEN || env.BOT_TOKEN));
+            if (!tgUser) return jsonRes({ error: "Unauthorized" }, 401);
+
+            if (path === "/pro/status" && request.method === "GET") {
+                const st = await getUserProState(env.DB, tgUser.id, env);
+                return jsonRes(st);
+            }
+
+            if (path === "/pro/checkout/platega" && request.method === "POST") {
+                const rl = checkRateLimit(`pay:${tgUser.id}`, 6, 5 * 60 * 1000);
+                if (!rl.allowed) return jsonRes({ error: "Слишком много попыток оплаты. Подожди немного." }, 429, _activeCorsHeaders, { "Retry-After": String(rl.retryAfter) });
+                if (!env.PLATEGA_MERCHANT_ID || !env.PLATEGA_SECRET) {
+                    return jsonRes({ error: "Оплата через Platega скоро заработает — пока можно оплатить Telegram Stars." }, 503);
+                }
+                const st = await getUserProState(env.DB, tgUser.id, env);
+                const txId = crypto.randomUUID();
+                const discountPct = st.discount ? st.discount.pct : 0;
+                const amountRub = st.priceRub;
+
+                await env.DB.prepare(`
+                    INSERT INTO payment_transactions (id, tg_id, provider, external_id, amount_rub, amount_stars, discount_pct, status, created_at, confirmed_at)
+                    VALUES (?, ?, 'platega', '', ?, 0, ?, 'pending', ?, 0)
+                `).bind(txId, tgUser.id, amountRub, discountPct, Date.now()).run();
+
+                const returnUrl = env.BOT_USERNAME ? `https://t.me/${env.BOT_USERNAME}` : "https://xionix69.github.io/NutriX/";
+                const pRes = await fetch("https://app.platega.io/transaction/process", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                        "X-MerchantId": env.PLATEGA_MERCHANT_ID,
+                        "X-Secret": env.PLATEGA_SECRET
+                    },
+                    body: JSON.stringify({
+                        paymentMethod: 2,
+                        paymentDetails: { amount: amountRub, currency: "RUB" },
+                        description: discountPct ? "NutriX PRO (30 дней, семейная скидка 40%)" : "NutriX PRO (30 дней)",
+                        return: returnUrl,
+                        failedUrl: returnUrl,
+                        payload: txId
+                    })
+                });
+                if (!pRes.ok) {
+                    return jsonRes({ error: "Платёжный шлюз Platega временно недоступен. Попробуй позже." }, 502);
+                }
+                const pData = await pRes.json().catch(() => ({}));
+                const redirectUrl = pData.redirect || pData.paymentUrl || "";
+                const extId = String(pData.transactionId || pData.id || "");
+                if (!redirectUrl) return jsonRes({ error: "Не удалось создать ссылку на оплату." }, 502);
+
+                await env.DB.prepare(`UPDATE payment_transactions SET external_id = ? WHERE id = ?`).bind(extId, txId).run();
+                return jsonRes({ redirectUrl, transactionId: txId, amountRub, discountPct });
+            }
+
+            if (path === "/pro/checkout/stars" && request.method === "POST") {
+                const rl = checkRateLimit(`pay:${tgUser.id}`, 6, 5 * 60 * 1000);
+                if (!rl.allowed) return jsonRes({ error: "Слишком много попыток оплаты. Подожди немного." }, 429, _activeCorsHeaders, { "Retry-After": String(rl.retryAfter) });
+                const botToken = env.TELEGRAM_BOT_TOKEN || env.BOT_TOKEN;
+                if (!botToken) return jsonRes({ error: "Telegram Stars временно недоступны" }, 503);
+
+                const st = await getUserProState(env.DB, tgUser.id, env);
+                const txId = crypto.randomUUID();
+                const discountPct = st.discount ? st.discount.pct : 0;
+                const amountStars = st.priceStars;
+
+                await env.DB.prepare(`
+                    INSERT INTO payment_transactions (id, tg_id, provider, external_id, amount_rub, amount_stars, discount_pct, status, created_at, confirmed_at)
+                    VALUES (?, ?, 'stars', '', 0, ?, ?, 'pending', ?, 0)
+                `).bind(txId, tgUser.id, amountStars, discountPct, Date.now()).run();
+
+                const invRes = await fetch(`https://api.telegram.org/bot${botToken}/createInvoiceLink`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        title: "NutriX PRO — 30 дней",
+                        description: discountPct
+                            ? "Безлимит AI-фото еды, Zero-Guilt «Переел?», адаптивный TDEE и семейная скидка 40%."
+                            : "Безлимит AI-фото еды, Zero-Guilt «Переел?», адаптивный TDEE и скидка 40% для семьи.",
+                        payload: `pro:${tgUser.id}:${txId}`,
+                        provider_token: "",
+                        currency: "XTR",
+                        prices: [{ label: "NutriX PRO (30 дней)", amount: amountStars }]
+                    })
+                });
+                const invData = await invRes.json().catch(() => ({}));
+                if (!invRes.ok || !invData?.ok || !invData?.result) {
+                    return jsonRes({ error: "Не удалось создать счёт Telegram Stars." }, 502);
+                }
+                return jsonRes({ invoiceLink: invData.result, transactionId: txId, amountStars, discountPct });
+            }
+
+            return jsonRes({ error: "Unknown pro endpoint" }, 404);
         }
 
         // 2. Корневой AI-расчёт КБЖУ (текст) и AI-фото тарелки
@@ -979,8 +1340,8 @@ export default {
                 }
 
                 const countRow = await db.prepare(`SELECT COUNT(*) AS c FROM family_members WHERE family_id = ?`).bind(fam.id).first();
-                if (!prev && (countRow?.c || 0) >= 6) {
-                    return jsonRes({ error: "В семье уже максимум участников (6)" }, 409);
+                if (!prev && (countRow?.c || 0) >= 4) {
+                    return jsonRes({ error: "В семье уже максимум участников (4)" }, 409);
                 }
 
                 if (!prev) {

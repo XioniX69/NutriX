@@ -1,0 +1,411 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import crypto from "node:crypto";
+if (!globalThis.crypto) globalThis.crypto = crypto.webcrypto;
+import worker from "../worker/worker.js";
+
+const BOT_TOKEN = "123456:TEST_BOT_TOKEN_FOR_PRO_SUITE";
+const PLATEGA_MERCHANT_ID = "merchant-test-001";
+const PLATEGA_SECRET = "platega_super_secret_key_64";
+
+function makeSignedInitData(userObj, authDateSec = Math.floor(Date.now() / 1000)) {
+    const params = new URLSearchParams();
+    params.set("auth_date", String(authDateSec));
+    params.set("query_id", "AAHdF6IQAAAAAN0XohDhrOrc");
+    params.set("user", JSON.stringify(userObj));
+    const entries = Array.from(params.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+    const dataCheckString = entries.map(([k, v]) => `${k}=${v}`).join("\n");
+    const secretKey = crypto.createHmac("sha256", "WebAppData").update(BOT_TOKEN).digest();
+    const hash = crypto.createHmac("sha256", secretKey).update(dataCheckString).digest("hex");
+    params.set("hash", hash);
+    return params.toString();
+}
+
+function makeStatefulMockDb(seed = {}) {
+    const state = {
+        families: seed.families || [{ id: "fam-1", name: "Семья", invite_code: "JOIN42", owner_tg_id: 1001 }],
+        family_members: seed.family_members || [],
+        family_shared_meals: seed.family_shared_meals || [],
+        user_subscriptions: new Map(Object.entries(seed.user_subscriptions || {}).map(([k, v]) => [Number(k), v])),
+        family_pro_discounts: new Map(Object.entries(seed.family_pro_discounts || {}).map(([k, v]) => [Number(k), v])),
+        payment_transactions: new Map(Object.entries(seed.payment_transactions || {})),
+        ai_photo_usage: seed.ai_photo_usage || []
+    };
+
+    const db = {
+        _state: state,
+        prepare(sql) {
+            const s = sql.replace(/\s+/g, " ").trim();
+            return {
+                bind(...args) {
+                    return {
+                        async first() {
+                            if (s.includes("FROM families WHERE invite_code")) {
+                                return state.families.find(f => f.invite_code === args[0]) || null;
+                            }
+                            if (s.includes("JOIN families f") && s.includes("WHERE m.tg_id")) {
+                                const m = state.family_members.find(x => Number(x.tg_id) === Number(args[0]));
+                                if (!m) return null;
+                                const f = state.families.find(x => x.id === m.family_id);
+                                return f ? { ...f, my_role: m.role || "member", my_share_wins: 1 } : null;
+                            }
+                            if (s.includes("SELECT COUNT(*) AS c FROM family_members WHERE family_id")) {
+                                return { c: state.family_members.filter(m => m.family_id === args[0]).length };
+                            }
+                            if (s.includes("SELECT COUNT(*) AS c FROM ai_photo_usage")) {
+                                const [tgId, since] = args;
+                                return { c: state.ai_photo_usage.filter(x => Number(x.tg_id) === Number(tgId) && x.created_at >= since).length };
+                            }
+                            if (s.includes("FROM user_subscriptions WHERE tg_id")) {
+                                return state.user_subscriptions.get(Number(args[0])) || null;
+                            }
+                            if (s.includes("FROM family_pro_discounts WHERE tg_id")) {
+                                return state.family_pro_discounts.get(Number(args[0])) || null;
+                            }
+                            if (s.includes("FROM family_shared_meals WHERE family_id")) {
+                                return state.family_shared_meals.some(x => x.family_id === args[0]) ? { ok: 1 } : null;
+                            }
+                            if (s.includes("FROM family_grocery_checks") || s.includes("FROM family_grocery_urgent") || s.includes("FROM family_dinner_votes")) {
+                                return null;
+                            }
+                            if (s.includes("FROM payment_transactions WHERE id = ?")) {
+                                return state.payment_transactions.get(String(args[0])) || null;
+                            }
+                            if (s.includes("FROM payment_transactions WHERE external_id = ?")) {
+                                return Array.from(state.payment_transactions.values()).find(t => t.external_id === String(args[0])) || null;
+                            }
+                            if (s.includes("SELECT first_name FROM family_members WHERE tg_id")) {
+                                const m = state.family_members.find(x => Number(x.tg_id) === Number(args[0]));
+                                return m ? { first_name: m.first_name } : null;
+                            }
+                            if (s.includes("FROM ai_daily_usage")) {
+                                return { cnt: 0 };
+                            }
+                            return null;
+                        },
+                        async all() {
+                            if (s.includes("SELECT tg_id, first_name, joined_at FROM family_members")) {
+                                const [famId, buyerTgId, cutoff] = args;
+                                const results = state.family_members.filter(m =>
+                                    m.family_id === famId &&
+                                    Number(m.tg_id) !== Number(buyerTgId) &&
+                                    Number(m.joined_at) <= Number(cutoff)
+                                );
+                                return { results };
+                            }
+                            return { results: [] };
+                        },
+                        async run() {
+                            if (s.startsWith("UPDATE payment_transactions SET status = 'confirmed'")) {
+                                const [extId, confirmedAt, txId] = args;
+                                const tx = state.payment_transactions.get(String(txId));
+                                if (tx) {
+                                    tx.status = "confirmed";
+                                    tx.external_id = extId;
+                                    tx.confirmed_at = confirmedAt;
+                                }
+                            } else if (s.startsWith("INSERT INTO user_subscriptions")) {
+                                const [tgId, proUntil, source, lastTxId, updatedAt] = args;
+                                state.user_subscriptions.set(Number(tgId), {
+                                    tg_id: Number(tgId),
+                                    plan: "pro",
+                                    pro_until: Number(proUntil),
+                                    source,
+                                    last_tx_id: lastTxId,
+                                    updated_at: updatedAt
+                                });
+                            } else if (s.startsWith("INSERT INTO family_pro_discounts")) {
+                                const [tgId, famId, grantedBy, grantedByName, pct, expiresAt, , createdAt] = args;
+                                const prev = state.family_pro_discounts.get(Number(tgId));
+                                state.family_pro_discounts.set(Number(tgId), {
+                                    tg_id: Number(tgId),
+                                    family_id: famId,
+                                    granted_by_tg_id: grantedBy,
+                                    granted_by_name: grantedByName,
+                                    discount_pct: pct,
+                                    expires_at: expiresAt,
+                                    used: 0,
+                                    last_used_at: prev?.last_used_at || 0,
+                                    created_at: createdAt
+                                });
+                            } else if (s.startsWith("UPDATE family_pro_discounts SET used = 1")) {
+                                const [now, tgId] = args;
+                                const d = state.family_pro_discounts.get(Number(tgId));
+                                if (d) { d.used = 1; d.last_used_at = now; }
+                            }
+                            return { success: true };
+                        }
+                    };
+                },
+                async first() { return null; },
+                async all() { return { results: [] }; },
+                async run() { return { success: true }; }
+            };
+        }
+    };
+    return db;
+}
+
+function makeEnv(db, overrides = {}) {
+    return {
+        BOT_TOKEN,
+        OPENROUTER_API_KEY: "test-openrouter-key",
+        PLATEGA_MERCHANT_ID,
+        PLATEGA_SECRET,
+        DB: db,
+        ...overrides
+    };
+}
+
+test("1. Family member cap is 4: blocks 5th member with 409", async () => {
+    const now = Date.now();
+    const db = makeStatefulMockDb({
+        family_members: [
+            { family_id: "fam-1", tg_id: 1001, first_name: "A", role: "owner", joined_at: now - 100000 },
+            { family_id: "fam-1", tg_id: 1002, first_name: "B", role: "member", joined_at: now - 90000 },
+            { family_id: "fam-1", tg_id: 1003, first_name: "C", role: "member", joined_at: now - 80000 },
+            { family_id: "fam-1", tg_id: 1004, first_name: "D", role: "member", joined_at: now - 70000 }
+        ]
+    });
+    const env = makeEnv(db);
+    const fifthInit = makeSignedInitData({ id: 1005, first_name: "Fifth" });
+    const res = await worker.fetch(new Request("https://nutrix.workers.dev/family/join", {
+        method: "POST",
+        headers: {
+            "Origin": "https://xionix69.github.io",
+            "X-Telegram-Init-Data": fifthInit,
+            "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ inviteCode: "JOIN42" })
+    }), env);
+    assert.equal(res.status, 409);
+    const body = await res.json();
+    assert.ok(body.error.includes("4"));
+});
+
+test("2. Server-side PRO pricing: 150 RUB / 100 Stars base vs 90 RUB / 60 Stars with active 40% family discount", async () => {
+    const now = Date.now();
+    const db = makeStatefulMockDb({
+        family_pro_discounts: {
+            2002: {
+                tg_id: 2002,
+                family_id: "fam-1",
+                granted_by_tg_id: 1001,
+                granted_by_name: "Захар",
+                discount_pct: 40,
+                expires_at: now + 5 * 24 * 3600 * 1000,
+                used: 0,
+                last_used_at: 0
+            }
+        }
+    });
+    const env = makeEnv(db);
+
+    const resBase = await worker.fetch(new Request("https://nutrix.workers.dev/pro/status", {
+        method: "GET",
+        headers: { "Origin": "https://xionix69.github.io", "X-Telegram-Init-Data": makeSignedInitData({ id: 2001, first_name: "Base" }) }
+    }), env);
+    assert.equal(resBase.status, 200);
+    const baseData = await resBase.json();
+    assert.equal(baseData.priceRub, 150);
+    assert.equal(baseData.priceStars, 100);
+    assert.equal(baseData.discount, null);
+
+    const resDisc = await worker.fetch(new Request("https://nutrix.workers.dev/pro/status", {
+        method: "GET",
+        headers: { "Origin": "https://xionix69.github.io", "X-Telegram-Init-Data": makeSignedInitData({ id: 2002, first_name: "Disc" }) }
+    }), env);
+    assert.equal(resDisc.status, 200);
+    const discData = await resDisc.json();
+    assert.equal(discData.priceRub, 90);
+    assert.equal(discData.priceStars, 60);
+    assert.equal(discData.discount?.pct, 40);
+});
+
+test("3. Platega webhook: rejects invalid secret (403), activates PRO once, and is idempotent on replay", async () => {
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = async () => new Response(JSON.stringify({ ok: true }), { status: 200 });
+    try {
+        const db = makeStatefulMockDb({
+            payment_transactions: {
+                "tx-1": { id: "tx-1", tg_id: 3001, provider: "platega", external_id: "", amount_rub: 150, amount_stars: 0, discount_pct: 0, status: "pending" }
+            }
+        });
+        const env = makeEnv(db);
+
+        const badRes = await worker.fetch(new Request("https://nutrix.workers.dev/pro/webhook/platega", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "X-MerchantId": PLATEGA_MERCHANT_ID, "X-Secret": "wrong_secret" },
+            body: JSON.stringify({ id: "ext-1", status: "CONFIRMED", amount: 150, payload: "tx-1" })
+        }), env);
+        assert.equal(badRes.status, 403);
+
+        const okRes1 = await worker.fetch(new Request("https://nutrix.workers.dev/pro/webhook/platega", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "X-MerchantId": PLATEGA_MERCHANT_ID, "X-Secret": PLATEGA_SECRET },
+            body: JSON.stringify({ id: "ext-1", status: "CONFIRMED", amount: 150, payload: "tx-1" })
+        }), env);
+        assert.equal(okRes1.status, 200);
+        const sub1 = db._state.user_subscriptions.get(3001);
+        assert.ok(sub1 && sub1.pro_until > Date.now());
+        const firstUntil = sub1.pro_until;
+
+        // Replay same CONFIRMED webhook: pro_until must NOT extend again
+        const okRes2 = await worker.fetch(new Request("https://nutrix.workers.dev/pro/webhook/platega", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "X-MerchantId": PLATEGA_MERCHANT_ID, "X-Secret": PLATEGA_SECRET },
+            body: JSON.stringify({ id: "ext-1", status: "CONFIRMED", amount: 150, payload: "tx-1" })
+        }), env);
+        assert.equal(okRes2.status, 200);
+        assert.equal(db._state.user_subscriptions.get(3001).pro_until, firstUntil);
+    } finally {
+        globalThis.fetch = origFetch;
+    }
+});
+
+test("4. Family 40% anti-abuse: requires >=1 shared action AND pre-purchase membership", async () => {
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = async () => new Response(JSON.stringify({ ok: true }), { status: 200 });
+    try {
+        const now = Date.now();
+        // Case A: 0 shared actions -> 0 discounts
+        const dbNoAction = makeStatefulMockDb({
+            family_members: [
+                { family_id: "fam-1", tg_id: 4001, first_name: "Buyer", role: "owner", joined_at: now - 3600_000 },
+                { family_id: "fam-1", tg_id: 4002, first_name: "OldMember", role: "member", joined_at: now - 3600_000 }
+            ],
+            family_shared_meals: [],
+            payment_transactions: {
+                "tx-a": { id: "tx-a", tg_id: 4001, provider: "platega", external_id: "", amount_rub: 150, discount_pct: 0, status: "pending" }
+            }
+        });
+        await worker.fetch(new Request("https://nutrix.workers.dev/pro/webhook/platega", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "X-MerchantId": PLATEGA_MERCHANT_ID, "X-Secret": PLATEGA_SECRET },
+            body: JSON.stringify({ id: "ext-a", status: "CONFIRMED", amount: 150, payload: "tx-a" })
+        }), makeEnv(dbNoAction));
+        assert.equal(dbNoAction._state.family_pro_discounts.has(4002), false);
+
+        // Case B: >=1 shared action -> discount ONLY for pre-purchase member (4002), NOT late joiner (4003)
+        const dbWithAction = makeStatefulMockDb({
+            family_members: [
+                { family_id: "fam-1", tg_id: 4001, first_name: "Buyer", role: "owner", joined_at: now - 3600_000 },
+                { family_id: "fam-1", tg_id: 4002, first_name: "OldMember", role: "member", joined_at: now - 60_000 },
+                { family_id: "fam-1", tg_id: 4003, first_name: "LateJoiner", role: "member", joined_at: now + 60_000 }
+            ],
+            family_shared_meals: [{ family_id: "fam-1", id: "m1" }],
+            payment_transactions: {
+                "tx-b": { id: "tx-b", tg_id: 4001, provider: "platega", external_id: "", amount_rub: 150, discount_pct: 0, status: "pending" }
+            }
+        });
+        await worker.fetch(new Request("https://nutrix.workers.dev/pro/webhook/platega", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "X-MerchantId": PLATEGA_MERCHANT_ID, "X-Secret": PLATEGA_SECRET },
+            body: JSON.stringify({ id: "ext-b", status: "CONFIRMED", amount: 150, payload: "tx-b" })
+        }), makeEnv(dbWithAction));
+        assert.equal(dbWithAction._state.family_pro_discounts.get(4002)?.discount_pct, 40);
+        assert.equal(dbWithAction._state.family_pro_discounts.has(4003), false);
+    } finally {
+        globalThis.fetch = origFetch;
+    }
+});
+
+test("5. Free tier 3-photo/week limit returns 402 pro_required on 4th photo; PRO user bypasses", async () => {
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = async () => new Response(JSON.stringify({
+        choices: [{ message: { content: JSON.stringify({ title: "Омлет", grams: 200, kcal: 310, protein: 22, fat: 20, carbs: 4, items: ["яйца"], confidence: "high" }) } }]
+    }), { status: 200, headers: { "Content-Type": "application/json" } });
+
+    // Valid minimal JPEG magic bytes (FF D8 FF E0 ...)
+    const validJpeg = "data:image/jpeg;base64," + Buffer.concat([Buffer.from([0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46, 0x49, 0x46, 0x00, 0x01]), Buffer.alloc(64, 0x00), Buffer.from([0xFF, 0xD9])]).toString("base64");
+    const now = Date.now();
+    try {
+        const db = makeStatefulMockDb({
+            ai_photo_usage: [
+                { tg_id: 5001, created_at: now - 1000 },
+                { tg_id: 5001, created_at: now - 2000 },
+                { tg_id: 5001, created_at: now - 3000 },
+                { tg_id: 5002, created_at: now - 1000 },
+                { tg_id: 5002, created_at: now - 2000 },
+                { tg_id: 5002, created_at: now - 3000 }
+            ],
+            user_subscriptions: {
+                5002: { tg_id: 5002, plan: "pro", pro_until: now + 10 * 24 * 3600 * 1000, source: "stars" }
+            }
+        });
+        const env = makeEnv(db);
+
+        const freeRes = await worker.fetch(new Request("https://nutrix.workers.dev/ai/photo", {
+            method: "POST",
+            headers: {
+                "Origin": "https://xionix69.github.io",
+                "X-Telegram-Init-Data": makeSignedInitData({ id: 5001, first_name: "FreeUser" }),
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({ image_base64: validJpeg })
+        }), env);
+        assert.equal(freeRes.status, 402);
+        const freeBody = await freeRes.json();
+        assert.equal(freeBody.code, "pro_required");
+
+        const proRes = await worker.fetch(new Request("https://nutrix.workers.dev/ai/photo", {
+            method: "POST",
+            headers: {
+                "Origin": "https://xionix69.github.io",
+                "X-Telegram-Init-Data": makeSignedInitData({ id: 5002, first_name: "ProUser" }),
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({ image_base64: validJpeg })
+        }), env);
+        assert.equal(proRes.status, 200);
+    } finally {
+        globalThis.fetch = origFetch;
+    }
+});
+
+test("6. Streak tree state & PRO freeze: blooms when active, at_risk when today missed, frozen preserves streak", async () => {
+    // Minimal window/localStorage shim for storage.js import in Node
+    globalThis.window = globalThis.window || { Telegram: {}, location: { hostname: "xionix69.github.io" } };
+    globalThis.localStorage = globalThis.localStorage || {
+        _m: new Map(),
+        getItem(k) { return this._m.has(k) ? this._m.get(k) : null; },
+        setItem(k, v) { this._m.set(k, String(v)); },
+        removeItem(k) { this._m.delete(k); }
+    };
+    const { appState, getStreakTreeState } = await import("../src/storage.js");
+
+    const fmt = (dt) => `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+    const today = new Date();
+    const yest = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
+    const todayStr = fmt(today);
+    const yestStr = fmt(yest);
+
+    // Case 1: empty -> wilted
+    appState.dailyHistory = {};
+    appState.streakFreezeDates = [];
+    appState.bestStreakDays = 0;
+    let st = getStreakTreeState();
+    assert.equal(st.status, "wilted");
+    assert.equal(st.streak, 0);
+
+    // Case 2: yesterday done, today not done -> at_risk (streak 1)
+    appState.dailyHistory = { [yestStr]: { eatenCount: 2, eatenKcal: 1800 } };
+    st = getStreakTreeState();
+    assert.equal(st.status, "at_risk");
+    assert.equal(st.streak, 1);
+
+    // Case 3: PRO freeze on today -> frozen (streak 2, freezesLeft 1)
+    appState.streakFreezeDates = [todayStr];
+    st = getStreakTreeState();
+    assert.equal(st.status, "frozen");
+    assert.equal(st.streak, 2);
+    assert.equal(st.freezesLeft, 1);
+
+    // Case 4: today completed -> blooming
+    appState.streakFreezeDates = [];
+    appState.dailyHistory[todayStr] = { eatenCount: 1, eatenKcal: 650 };
+    st = getStreakTreeState();
+    assert.equal(st.status, "blooming");
+    assert.equal(st.streak, 2);
+    assert.equal(st.stage, "sprout");
+});

@@ -290,6 +290,11 @@ export async function runPhotoFoodAnalysis() {
     const res = await analyzeFoodPhotoWithAI(_photoDataUrl, hint);
     _isLoading = false;
     if (res?.error) {
+        if (res.code === "pro_required" && typeof window.openProModal === "function") {
+            closeScannerModal();
+            window.openProModal(res.error);
+            return;
+        }
         _errorMsg = res.error;
     } else {
         _photoResult = res;

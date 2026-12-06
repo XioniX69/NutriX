@@ -8,6 +8,7 @@
 
 import { renderIcon } from "./icons.js";
 import { startNikoOnboardingTour, maybeShowNikoHint, showNikoMoment } from "./mascot.js";
+import { renderHomeStreakTreeCard } from "./smartTools.js";
 
 import {
     WEEK_DAYS,
@@ -1092,7 +1093,6 @@ export function createMealRowElement(meal, isHomePreview = false) {
             </div>
             <div class="mc-meta-right">${meal.cookedWeightG ? `${Number(meal.cookedWeightG)} г · ` : ""}${escapeHtml(meal.prepTime || "15 мин")}</div>
         </div>
-        ${isHomePreview ? "" : `
         <div class="mc-actions-bar">
             <button type="button" class="mc-eat-toggle ${meal.eaten ? "active-eat" : ""}" data-act="eat">
                 <span class="mc-eat-check-dot">${meal.eaten ? renderIcon("check", { size: 11, strokeWidth: 2.4 }) : ""}</span>
@@ -1100,19 +1100,23 @@ export function createMealRowElement(meal, isHomePreview = false) {
             </button>
             <div class="mc-icon-actions">
                 <button type="button" class="mc-icon-btn" data-act="swap" title="Подобрать другое блюдо" aria-label="Подобрать другое блюдо">${renderIcon("refresh", { size: 16 })}</button>
-                ${canDelete
+                ${isHomePreview ? "" : (canDelete
                     ? `<button type="button" class="mc-icon-btn" data-act="edit" title="Изменить" aria-label="Изменить">${renderIcon("edit", { size: 16 })}</button>
                        <button type="button" class="mc-icon-btn danger-act" data-act="delete" title="Удалить приём пищи" aria-label="Удалить">${renderIcon("trash", { size: 16 })}</button>`
-                    : `<button type="button" class="mc-icon-btn ${pinned ? "active-pin" : ""}" data-act="pin" title="${pinned ? "Открепить" : "Закрепить на всю неделю"}" aria-label="${pinned ? "Открепить" : "Закрепить"}">${renderIcon("pin", { size: 16, active: pinned })}</button>`}
+                    : `<button type="button" class="mc-icon-btn ${pinned ? "active-pin" : ""}" data-act="pin" title="${pinned ? "Открепить" : "Закрепить на всю неделю"}" aria-label="${pinned ? "Открепить" : "Закрепить"}">${renderIcon("pin", { size: 16, active: pinned })}</button>`)}
                 <button type="button" class="mc-icon-btn" data-act="detail" title="Открыть рецепт" aria-label="Открыть рецепт">${renderIcon("chevronRight", { size: 17 })}</button>
             </div>
-        </div>`}
+        </div>
     `;
 
     card.addEventListener("click", (e) => {
         const btn = e.target.closest("[data-act]");
         if (btn) {
             e.stopPropagation();
+            if (isHomePreview) {
+                store.selectedDayIndex = getTodayDayIndex();
+                syncSelectedDayMeals();
+            }
             const act = btn.dataset.act;
             if (act === "eat") toggleMealEaten(meal.id);
             else if (act === "swap") swapSingleMeal(meal.id);
@@ -1385,7 +1389,9 @@ export function renderHomeOverview() {
 
     const dateStr = new Date().toLocaleDateString("ru-RU", { weekday: "long", day: "numeric", month: "long" });
     document.getElementById("home-date-label").innerText = dateStr.toUpperCase();
-    document.getElementById("home-streak-label").innerText = `Серия: ${formatCountRu(appState.streakDays || 0, "день", "дня", "дней")}`;
+    const streakLabelEl = document.getElementById("home-streak-label");
+    if (streakLabelEl) streakLabelEl.innerText = `Серия: ${formatCountRu(appState.streakDays || 0, "день", "дня", "дней")}`;
+    renderHomeStreakTreeCard();
 
     const dayMeta = DAY_TYPE_META[stats.dayType] || DAY_TYPE_META.rest;
     const dayTitleEl = document.getElementById("home-day-type-title");
@@ -2275,31 +2281,50 @@ export function renderProgressTab() {
     if (!u || !t) return;
 
     recordTodaySnapshot();
-    const entries = Object.values(appState.dailyHistory || {}).sort((a, b) => a.date.localeCompare(b.date));
-    const visible = entries.slice(-(activeProgressMode === "week" ? 7 : 30));
+    const historyMap = appState.dailyHistory || {};
+    const isMonth = activeProgressMode === "month";
+    const spanDays = isMonth ? 30 : 7;
+    const todayDate = new Date(getTodayStr() + "T12:00:00");
+    const calendarDays = [];
+    for (let i = spanDays - 1; i >= 0; i--) {
+        const dObj = new Date(todayDate);
+        dObj.setDate(todayDate.getDate() - i);
+        const iso = dObj.toISOString().slice(0, 10);
+        const rec = historyMap[iso];
+        calendarDays.push({
+            date: iso,
+            eatenKcal: rec ? (Number(rec.eatenKcal) || 0) : 0,
+            hasData: Boolean(rec && (Number(rec.eatenKcal) || 0) > 0)
+        });
+    }
 
+    const loggedDays = calendarDays.filter(d => d.hasData);
     const startDate = appState.startedAt || getTodayStr();
     const daysSinceStart = Math.max(1, Math.floor((new Date(getTodayStr()) - new Date(startDate)) / 86400000) + 1);
-    const startLbl = new Date(startDate).toLocaleDateString("ru-RU", { day: "numeric", month: "short" });
-    document.getElementById("prog-period-label").innerText = `День ${daysSinceStart} · с ${startLbl}`;
+    const periodText = isMonth ? "За 30 дней" : "За 7 дней";
+    document.getElementById("prog-period-label").innerText = `${periodText} · День ${daysSinceStart}`;
 
-    const avg = visible.length ? Math.round(visible.reduce((s, d) => s + (d.eatenKcal || 0), 0) / visible.length) : 0;
+    const avg = loggedDays.length ? Math.round(loggedDays.reduce((s, d) => s + d.eatenKcal, 0) / loggedDays.length) : 0;
     document.getElementById("prog-avg-kcal").innerText = avg.toLocaleString("ru-RU");
     document.getElementById("prog-status-badge").innerText = avg > 0
         ? (Math.abs(avg - t.dailyKcal) <= 180 ? "В коридоре" : (avg < t.dailyKcal ? "Ниже плана" : "Выше плана"))
         : "День старта";
 
-    const bars = visible.slice(-7);
-    const maxVal = Math.max(...bars.map(d => d.eatenKcal || 0), t.dailyKcal, 1);
+    const maxVal = Math.max(...calendarDays.map(d => d.eatenKcal), t.dailyKcal, 1);
     const chartEl = document.getElementById("prog-bar-chart");
-    chartEl.style.gridTemplateColumns = `repeat(${Math.max(1, bars.length)}, 1fr)`;
-    chartEl.innerHTML = bars.map((d, idx) => {
-        const isLast = idx === bars.length - 1;
-        const hPct = Math.max(14, Math.round(((d.eatenKcal || 0) / maxVal) * 100));
-        const shortDt = new Date(d.date).toLocaleDateString("ru-RU", { day: "numeric", month: "numeric" });
+    chartEl.classList.toggle("is-month", isMonth);
+    chartEl.style.gridTemplateColumns = `repeat(${calendarDays.length}, 1fr)`;
+    chartEl.innerHTML = calendarDays.map((d, idx) => {
+        const isLast = idx === calendarDays.length - 1;
+        const hPct = d.hasData ? Math.max(14, Math.round((d.eatenKcal / maxVal) * 100)) : 8;
+        const dObj = new Date(d.date + "T12:00:00");
+        const showLabel = !isMonth || idx === 0 || idx === 14 || isLast;
+        const shortDt = showLabel
+            ? dObj.toLocaleDateString("ru-RU", isMonth ? { day: "numeric", month: "numeric" } : { weekday: "short" })
+            : "";
         return `
-            <div class="nx-bar-col ${isLast ? "active" : ""}">
-                ${isLast ? `<div class="nx-bar-tooltip">${Number(d.eatenKcal) || 0}</div>` : ""}
+            <div class="nx-bar-col ${isLast ? "active" : ""} ${d.hasData ? "" : "is-empty"}">
+                ${isLast ? `<div class="nx-bar-tooltip">${d.eatenKcal}</div>` : ""}
                 <div class="nx-bar-capsule" style="height:${hPct}%"></div>
                 <div class="nx-bar-x">${escapeHtml(shortDt)}</div>
             </div>`;
@@ -3280,6 +3305,10 @@ export async function submitEditMeal() {
 }
 
 export function openZeroGuiltModal() {
+    if (!store.proStatus?.isPro && typeof window.openProModal === "function") {
+        window.openProModal("Мягкий пересчёт Zero-Guilt «Переел?» доступен в NutriX PRO");
+        return;
+    }
     document.getElementById("zg-food-input").value = "";
     document.getElementById("zg-brand-input").value = "";
     document.getElementById("zg-weight-input").value = "";

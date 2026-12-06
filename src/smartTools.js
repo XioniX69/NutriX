@@ -28,7 +28,9 @@ import {
     saveState,
     haptic,
     hapticSelect,
-    syncPushPrefsToWorker
+    syncPushPrefsToWorker,
+    recalculateStreakDays,
+    getStreakTreeState
 } from "./storage.js";
 import {
     rankRecipesByFridge,
@@ -395,6 +397,10 @@ export function addFridgeRecipeToToday(cacheIdx) {
    3. СГЛАДИТЬ ЛИШНИЕ КАЛОРИИ (БЕЗ ЧУВСТВА ВИНЫ)
    ------------------------------------------------------------------------- */
 export function openRebalanceModal() {
+    if (!store.proStatus?.isPro && typeof window.openProModal === "function") {
+        window.openProModal("Мягкий пересчёт Zero-Guilt «Переел?» доступен в NutriX PRO");
+        return;
+    }
     hapticSelect();
     const dayIdx = Number.isInteger(store.selectedDayIndex) ? store.selectedDayIndex : getTodayDayIndex();
     const meals = Array.isArray(appState.plan?.[dayIdx]?.meals) ? appState.plan[dayIdx].meals : [];
@@ -459,6 +465,12 @@ export function applyZeroGuiltRebalance(dailyOffset, days) {
    ------------------------------------------------------------------------- */
 export function openAdaptiveTdeeModal() {
     hapticSelect();
+    if (!store.proStatus?.isPro) {
+        if (typeof window.openProModal === "function") {
+            window.openProModal("Умный пересчёт калорий по тренду веса доступен в NutriX PRO");
+        }
+        return;
+    }
     const targetKcal = Number(appState.targets?.dailyKcal) || 2000;
     const goal = appState.user?.goal || "maintain";
     const info = computeAdaptiveTdeeAdjustment(appState.weightHistory, targetKcal, goal);
@@ -509,6 +521,12 @@ export function toggleTrainingDayMode() {
     const isNowTraining = appState.trainingDayDate !== today;
 
     if (isNowTraining) {
+        if (!store.proStatus?.isPro) {
+            if (typeof window.openProModal === "function") {
+                window.openProModal("Режим «День тренировки» (+углеводы под нагрузку) доступен в NutriX PRO");
+            }
+            return;
+        }
         if (!appState.baseTargetsSnapshot) {
             appState.baseTargetsSnapshot = { ...appState.targets };
         }
@@ -756,6 +774,12 @@ function dataUrlToUint8Array(dataUrl) {
 }
 
 export async function exportGroceryListPdf() {
+    if (!store.proStatus?.isPro) {
+        if (typeof window.openProModal === "function") {
+            window.openProModal("Экспорт списка покупок и отчётов в PDF доступен в NutriX PRO");
+        }
+        return;
+    }
     const list = getUncheckedGroceries();
     if (!list.length) {
         _hooks.onShowToast("Список покупок пуст — нечего выгружать в PDF");
@@ -929,4 +953,483 @@ export async function savePushPrefsFromModal() {
     haptic("medium");
     closeSmartModal();
     _hooks.onShowToast("Настройки напоминаний сохранены");
+}
+
+
+/* -------------------------------------------------------------------------
+   8. PDF-ОТЧЁТ ПРОГРЕССА (NUTRIX PRO — ДЛЯ ТРЕНЕРА ИЛИ ВРАЧА)
+   ------------------------------------------------------------------------- */
+export async function exportProgressPdfReport() {
+    if (!store.proStatus?.isPro) {
+        if (typeof window.openProModal === "function") {
+            window.openProModal("PDF-отчёт прогресса за 30 дней для тренера и врача доступен в NutriX PRO");
+        }
+        return;
+    }
+    haptic("medium");
+
+    const user = appState.user || {};
+    const targets = appState.targets || { dailyKcal: 2000, protein: 140, fat: 65, carbs: 210 };
+    const hist = appState.dailyHistory || {};
+    const tree = getStreakTreeState();
+
+    // Собираем последние 30 дней дневника
+    const now = new Date();
+    const days30 = [];
+    for (let i = 29; i >= 0; i--) {
+        const dt = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+        const y = dt.getFullYear();
+        const m = String(dt.getMonth() + 1).padStart(2, "0");
+        const d = String(dt.getDate()).padStart(2, "0");
+        const key = `${y}-${m}-${d}`;
+        const rec = hist[key];
+        if (rec && (Number(rec.eatenKcal) > 0 || Number(rec.eatenCount) > 0)) {
+            days30.push({ date: key, kcal: Number(rec.eatenKcal) || 0, p: Number(rec.p) || 0, f: Number(rec.f) || 0, c: Number(rec.c) || 0 });
+        }
+    }
+
+    const activeDays = days30.length;
+    const avgKcal = activeDays ? Math.round(days30.reduce((a, b) => a + b.kcal, 0) / activeDays) : 0;
+    const avgP = activeDays ? Math.round(days30.reduce((a, b) => a + b.p, 0) / activeDays) : 0;
+    const avgF = activeDays ? Math.round(days30.reduce((a, b) => a + b.f, 0) / activeDays) : 0;
+    const avgC = activeDays ? Math.round(days30.reduce((a, b) => a + b.c, 0) / activeDays) : 0;
+
+    const weights = (Array.isArray(appState.weightHistory) ? appState.weightHistory : [])
+        .filter(w => Number(w?.weight) > 20)
+        .slice(-14);
+
+    const goalLabels = { lose: "Похудение", gain: "Набор массы", maintain: "Поддержание формы" };
+    const dateLabel = now.toLocaleDateString("ru-RU", { day: "numeric", month: "long", year: "numeric" });
+
+    const W = 1240;
+    const H = 1754;
+    const canvas = document.createElement("canvas");
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext("2d");
+
+    ctx.fillStyle = "#FFFFFF";
+    ctx.fillRect(0, 0, W, H);
+
+    // Шапка
+    ctx.fillStyle = "#0C1119";
+    ctx.fillRect(0, 0, W, 175);
+    ctx.fillStyle = "#10E59B";
+    ctx.fillRect(0, 170, W, 5);
+
+    ctx.fillStyle = "#FFFFFF";
+    ctx.font = "700 44px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+    ctx.fillText("NutriX PRO · Отчёт прогресса", 72, 82);
+    ctx.fillStyle = "rgba(255,255,255,0.78)";
+    ctx.font = "400 24px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+    ctx.fillText(`${dateLabel}  ·  Цель: ${goalLabels[user.goal] || "Баланс"}  ·  Активных дней (30д): ${activeDays}`, 72, 128);
+
+    // KPI-блоки
+    const kpis = [
+        { label: "ЦЕЛЬ ККАЛ / ДЕНЬ", val: `${Math.round(targets.dailyKcal)} ккал`, sub: `Б ${Math.round(targets.protein)} · Ж ${Math.round(targets.fat)} · У ${Math.round(targets.carbs)}` },
+        { label: "СРЕДНЕЕ ЗА 30 ДНЕЙ", val: activeDays ? `${avgKcal} ккал` : "Нет данных", sub: activeDays ? `Б ${avgP} · Ж ${avgF} · У ${avgC}` : "Отмечай приёмы пищи" },
+        { label: "СЕРИЯ / РЕКОРД", val: `${tree.streak} дн.`, sub: `Рекорд: ${tree.bestStreak} дн.` }
+    ];
+    kpis.forEach((k, idx) => {
+        const bx = 72 + idx * 372;
+        const by = 220;
+        ctx.fillStyle = "#F4F7FA";
+        ctx.fillRect(bx, by, 350, 150);
+        ctx.fillStyle = "#64748B";
+        ctx.font = "700 18px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+        ctx.fillText(k.label, bx + 24, by + 42);
+        ctx.fillStyle = "#0F172A";
+        ctx.font = "700 36px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+        ctx.fillText(k.val, bx + 24, by + 92);
+        ctx.fillStyle = "#475569";
+        ctx.font = "500 20px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+        ctx.fillText(k.sub, bx + 24, by + 128);
+    });
+
+    // График веса
+    let y = 430;
+    ctx.fillStyle = "#0F172A";
+    ctx.font = "700 28px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+    ctx.fillText("Динамика веса", 72, y);
+    y += 28;
+
+    const chartX = 72, chartY = y, chartW = W - 144, chartH = 300;
+    ctx.fillStyle = "#F8FAFC";
+    ctx.fillRect(chartX, chartY, chartW, chartH);
+    ctx.strokeStyle = "#E2E8F0";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(chartX, chartY, chartW, chartH);
+
+    if (weights.length >= 2) {
+        const vals = weights.map(w => Number(w.weight));
+        const minW = Math.min(...vals) - 0.5;
+        const maxW = Math.max(...vals) + 0.5;
+        const span = Math.max(0.5, maxW - minW);
+
+        ctx.strokeStyle = "#059669";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        weights.forEach((pt, idx) => {
+            const px = chartX + 48 + (idx / (weights.length - 1)) * (chartW - 96);
+            const py = chartY + chartH - 44 - ((Number(pt.weight) - minW) / span) * (chartH - 88);
+            if (idx === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+        });
+        ctx.stroke();
+
+        weights.forEach((pt, idx) => {
+            const px = chartX + 48 + (idx / (weights.length - 1)) * (chartW - 96);
+            const py = chartY + chartH - 44 - ((Number(pt.weight) - minW) / span) * (chartH - 88);
+            ctx.fillStyle = "#10E59B";
+            ctx.beginPath();
+            ctx.arc(px, py, 6, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = "#0F172A";
+            ctx.font = "600 18px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+            ctx.textAlign = "center";
+            if (idx === 0 || idx === weights.length - 1 || idx % 3 === 0) {
+                ctx.fillText(`${Number(pt.weight).toFixed(1)}`, px, py - 14);
+            }
+            ctx.textAlign = "left";
+        });
+    } else {
+        ctx.fillStyle = "#64748B";
+        ctx.font = "500 22px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+        ctx.fillText("Добавь минимум 2 замера веса в «Прогресс», чтобы построить график.", chartX + 36, chartY + 160);
+    }
+
+    // Таблица последних дней дневника
+    y = chartY + chartH + 64;
+    ctx.fillStyle = "#0F172A";
+    ctx.font = "700 28px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+    ctx.fillText("Последние записи дневника (до 12 дней)", 72, y);
+    y += 38;
+
+    ctx.fillStyle = "#EEF2F6";
+    ctx.fillRect(72, y - 28, W - 144, 42);
+    ctx.fillStyle = "#334155";
+    ctx.font = "700 20px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+    ctx.fillText("Дата", 92, y);
+    ctx.fillText("Калории", 340, y);
+    ctx.fillText("Белки", 560, y);
+    ctx.fillText("Жиры", 760, y);
+    ctx.fillText("Углеводы", 960, y);
+    y += 42;
+
+    const recentRows = days30.slice(-12).reverse();
+    if (!recentRows.length) {
+        ctx.fillStyle = "#64748B";
+        ctx.font = "400 22px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+        ctx.fillText("За последние 30 дней пока нет завершённых записей питания.", 92, y + 10);
+    } else {
+        recentRows.forEach((r) => {
+            ctx.fillStyle = "#0F172A";
+            ctx.font = "500 22px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+            ctx.fillText(r.date, 92, y);
+            ctx.fillText(`${Math.round(r.kcal)} ккал`, 340, y);
+            ctx.fillText(`${Math.round(r.p)} г`, 560, y);
+            ctx.fillText(`${Math.round(r.f)} г`, 760, y);
+            ctx.fillText(`${Math.round(r.c)} г`, 960, y);
+            ctx.fillStyle = "#E2E8F0";
+            ctx.fillRect(72, y + 14, W - 144, 1.5);
+            y += 46;
+        });
+    }
+
+    ctx.fillStyle = "#64748B";
+    ctx.font = "400 20px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+    ctx.fillText("Сформировано в NutriX PRO · t.me/NutriX", 72, H - 56);
+
+    const jpgUrl = canvas.toDataURL("image/jpeg", 0.9);
+    const pdfBlob = buildPdfFromJpegPages([{ bytes: dataUrlToUint8Array(jpgUrl), width: W, height: H }]);
+    const pdfFile = new File([pdfBlob], "nutrix-progress-report.pdf", { type: "application/pdf" });
+
+    if (navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
+        try {
+            await navigator.share({ title: "Отчёт прогресса NutriX PRO", files: [pdfFile] });
+            return;
+        } catch (e) {
+            if (e?.name === "AbortError") return;
+        }
+    }
+
+    const url = URL.createObjectURL(pdfBlob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "nutrix-progress-report.pdf";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    _hooks.onShowToast("PDF-отчёт прогресса сохранён");
+}
+
+/* -------------------------------------------------------------------------
+   9. ЖИВОЕ ДЕРЕВО СЕРИИ (BENTO STREAK TREE + PRO ЗАМОРОЗКА СЕРИИ)
+   ------------------------------------------------------------------------- */
+function pluralDaysRu(n) {
+    const v = Math.abs(Math.round(Number(n) || 0));
+    const mod100 = v % 100;
+    const mod10 = v % 10;
+    if (mod100 >= 11 && mod100 <= 14) return `${v} дней`;
+    if (mod10 === 1) return `${v} день`;
+    if (mod10 >= 2 && mod10 <= 4) return `${v} дня`;
+    return `${v} дней`;
+}
+
+export function renderStreakTreeSvg(tree) {
+    const st = tree?.status || "wilted";
+    const stage = tree?.stage || "seed";
+
+    if (st === "wilted") {
+        // Увядшее дерево — сухие тонкие ветки, опавший лист у корня
+        return `
+        <svg class="nx-tree-svg" viewBox="0 0 116 108" fill="none" aria-hidden="true">
+            <ellipse cx="58" cy="96" rx="40" ry="7" fill="rgba(148,163,184,0.14)"/>
+            <path d="M58 94 C57 78, 56 64, 58 46" stroke="#6E6A63" stroke-width="4.5" stroke-linecap="round"/>
+            <path d="M57 68 C47 61, 40 57, 34 59" stroke="#6E6A63" stroke-width="2.8" stroke-linecap="round"/>
+            <path d="M58 60 C69 54, 77 52, 83 56" stroke="#6E6A63" stroke-width="2.6" stroke-linecap="round"/>
+            <path d="M58 50 C52 40, 48 34, 44 33" stroke="#6E6A63" stroke-width="2.2" stroke-linecap="round"/>
+            <path d="M58 49 C64 40, 69 36, 74 37" stroke="#6E6A63" stroke-width="2.2" stroke-linecap="round"/>
+            <path class="nx-tree-fall-leaf" d="M77 62 C82 61, 85 65, 81 69 C77 70, 74 66, 77 62Z" fill="#9A7B56" opacity="0.8"/>
+            <ellipse cx="42" cy="94" rx="5.5" ry="2.4" transform="rotate(-14 42 94)" fill="#8B6F4E" opacity="0.65"/>
+            <ellipse cx="72" cy="95" rx="4.5" ry="2" transform="rotate(18 72 95)" fill="#78634B" opacity="0.55"/>
+        </svg>`;
+    }
+
+    if (st === "at_risk") {
+        // Под угрозой — начинает вянуть, янтарные поникшие листья опадают
+        return `
+        <svg class="nx-tree-svg" viewBox="0 0 116 108" fill="none" aria-hidden="true">
+            <defs>
+                <radialGradient id="nx-tree-risk-glow" cx="50%" cy="46%" r="48%">
+                    <stop offset="0%" stop-color="#F5B041" stop-opacity="0.28"/>
+                    <stop offset="100%" stop-color="#F5B041" stop-opacity="0"/>
+                </radialGradient>
+            </defs>
+            <circle cx="58" cy="48" r="44" fill="url(#nx-tree-risk-glow)"/>
+            <ellipse cx="58" cy="96" rx="40" ry="7" fill="rgba(245,176,65,0.14)"/>
+            <path d="M58 94 C56 76, 56 62, 58 46" stroke="#8C6B48" stroke-width="5.2" stroke-linecap="round"/>
+            <path d="M57 67 C47 62, 41 58, 37 54" stroke="#8C6B48" stroke-width="3" stroke-linecap="round"/>
+            <path d="M58 62 C68 57, 74 53, 79 50" stroke="#8C6B48" stroke-width="3" stroke-linecap="round"/>
+            <g class="nx-tree-canopy nx-tree-canopy--droop">
+                <circle cx="42" cy="52" r="16" fill="#C98A32" opacity="0.85"/>
+                <circle cx="74" cy="53" r="15" fill="#B87A2B" opacity="0.85"/>
+                <circle cx="58" cy="40" r="20" fill="#E0A13B" opacity="0.92"/>
+                <circle cx="54" cy="34" r="9" fill="#F5C16C" opacity="0.55"/>
+            </g>
+            <path class="nx-tree-fall-leaf" d="M32 68 C37 67, 40 71, 36 75 C32 76, 29 72, 32 68Z" fill="#F5B041"/>
+            <path class="nx-tree-fall-leaf nx-tree-fall-leaf--d2" d="M81 66 C86 65, 88 69, 84 73 C80 74, 78 70, 81 66Z" fill="#D98A2B"/>
+        </svg>`;
+    }
+
+    if (st === "frozen") {
+        // Заморожено PRO — кристальный щит сохраняет пышную крону
+        return `
+        <svg class="nx-tree-svg" viewBox="0 0 116 108" fill="none" aria-hidden="true">
+            <defs>
+                <radialGradient id="nx-tree-ice-glow" cx="50%" cy="48%" r="48%">
+                    <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.34"/>
+                    <stop offset="100%" stop-color="#38BDF8" stop-opacity="0"/>
+                </radialGradient>
+            </defs>
+            <circle cx="58" cy="50" r="46" fill="url(#nx-tree-ice-glow)"/>
+            <ellipse cx="58" cy="96" rx="40" ry="7" fill="rgba(56,189,248,0.18)"/>
+            <path d="M58 94 C57 76, 57 62, 58 46" stroke="#64829A" stroke-width="5.2" stroke-linecap="round"/>
+            <g class="nx-tree-canopy">
+                <circle cx="42" cy="50" r="17" fill="#0EA5E9" opacity="0.82"/>
+                <circle cx="74" cy="50" r="17" fill="#0284C7" opacity="0.82"/>
+                <circle cx="58" cy="37" r="22" fill="#38BDF8" opacity="0.92"/>
+                <circle cx="52" cy="30" r="9" fill="#BAE6FD" opacity="0.65"/>
+            </g>
+            <path d="M58 8 L96 26 L96 62 C96 80 78 92 58 98 C38 92 20 80 20 62 L20 26 Z" stroke="#7DD3FC" stroke-width="1.6" stroke-dasharray="4 3" opacity="0.72"/>
+            <circle class="nx-tree-petal" cx="34" cy="32" r="2.2" fill="#E0F2FE"/>
+            <circle class="nx-tree-petal nx-tree-petal--d2" cx="84" cy="38" r="2" fill="#BAE6FD"/>
+        </svg>`;
+    }
+
+    // BLOOMING — живое, цветущее дерево (разные стадии по длине серии)
+    if (stage === "sprout") {
+        return `
+        <svg class="nx-tree-svg" viewBox="0 0 116 108" fill="none" aria-hidden="true">
+            <defs>
+                <radialGradient id="nx-tree-sprout-glow" cx="50%" cy="56%" r="44%">
+                    <stop offset="0%" stop-color="#10E59B" stop-opacity="0.32"/>
+                    <stop offset="100%" stop-color="#10E59B" stop-opacity="0"/>
+                </radialGradient>
+            </defs>
+            <circle cx="58" cy="60" r="40" fill="url(#nx-tree-sprout-glow)"/>
+            <ellipse cx="58" cy="96" rx="36" ry="6.5" fill="rgba(16,229,155,0.16)"/>
+            <path d="M58 94 C58 80, 57 68, 58 54" stroke="#5A8F69" stroke-width="4.5" stroke-linecap="round"/>
+            <g class="nx-tree-canopy">
+                <path d="M58 64 C44 62, 36 52, 40 44 C49 44, 57 52, 58 64Z" fill="#10E59B"/>
+                <path d="M58 58 C72 56, 80 46, 76 38 C67 38, 59 46, 58 58Z" fill="#22D3EE"/>
+                <circle cx="58" cy="46" r="6" fill="#A7F3D0"/>
+            </g>
+            <circle class="nx-tree-petal" cx="44" cy="34" r="2.4" fill="#6EE7B7"/>
+        </svg>`;
+    }
+
+    // sapling / bloom / legend — пышное цветущее дерево с цветами и парящими лепестками
+    const hasBlossoms = stage === "bloom" || stage === "legend";
+    const isLegend = stage === "legend";
+    return `
+    <svg class="nx-tree-svg" viewBox="0 0 116 108" fill="none" aria-hidden="true">
+        <defs>
+            <radialGradient id="nx-tree-bloom-glow" cx="50%" cy="44%" r="48%">
+                <stop offset="0%" stop-color="${isLegend ? "#22D3EE" : "#10E59B"}" stop-opacity="0.36"/>
+                <stop offset="100%" stop-color="#10E59B" stop-opacity="0"/>
+            </radialGradient>
+            <linearGradient id="nx-crown-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#34F5B2"/>
+                <stop offset="100%" stop-color="#059669"/>
+            </linearGradient>
+        </defs>
+        <circle cx="58" cy="46" r="46" fill="url(#nx-tree-bloom-glow)"/>
+        <ellipse cx="58" cy="96" rx="42" ry="7" fill="rgba(16,229,155,0.18)"/>
+        <path d="M58 94 C56 76, 56 62, 58 46" stroke="#7D5E45" stroke-width="5.6" stroke-linecap="round"/>
+        <path d="M57 68 C47 62, 41 58, 37 53" stroke="#7D5E45" stroke-width="3" stroke-linecap="round"/>
+        <path d="M58 63 C68 57, 74 53, 79 48" stroke="#7D5E45" stroke-width="3" stroke-linecap="round"/>
+        <g class="nx-tree-canopy">
+            <circle cx="40" cy="50" r="18" fill="#0B9E6D"/>
+            <circle cx="76" cy="50" r="18" fill="#0D9488"/>
+            <circle cx="58" cy="36" r="24" fill="url(#nx-crown-grad)"/>
+            <circle cx="50" cy="28" r="10" fill="#A7F3D0" opacity="0.45"/>
+            ${hasBlossoms ? `
+                <circle cx="44" cy="42" r="4.2" fill="#F9A8D4"/>
+                <circle cx="44" cy="42" r="1.6" fill="#FEF08A"/>
+                <circle cx="70" cy="38" r="4.5" fill="#FBCFE8"/>
+                <circle cx="70" cy="38" r="1.7" fill="#FEF08A"/>
+                <circle cx="58" cy="25" r="4.2" fill="#F472B6"/>
+                <circle cx="58" cy="25" r="1.6" fill="#FEF9C3"/>
+                <circle cx="62" cy="49" r="3.6" fill="#F9A8D4"/>
+            ` : `
+                <circle cx="47" cy="40" r="3.2" fill="#A7F3D0"/>
+                <circle cx="68" cy="42" r="3.2" fill="#67E8F9"/>
+            `}
+        </g>
+        <ellipse class="nx-tree-petal" cx="27" cy="32" rx="3" ry="1.8" transform="rotate(-24 27 32)" fill="${hasBlossoms ? "#F9A8D4" : "#6EE7B7"}"/>
+        <ellipse class="nx-tree-petal nx-tree-petal--d2" cx="89" cy="34" rx="2.8" ry="1.6" transform="rotate(28 89 34)" fill="${hasBlossoms ? "#FBCFE8" : "#67E8F9"}"/>
+        <ellipse class="nx-tree-petal nx-tree-petal--d3" cx="78" cy="20" rx="2.4" ry="1.4" transform="rotate(-15 78 20)" fill="#A7F3D0"/>
+    </svg>`;
+}
+
+export function renderHomeStreakTreeCard() {
+    const card = document.getElementById("home-streak-tree-card");
+    if (!card) return;
+    const tree = getStreakTreeState();
+
+    card.classList.remove("is-blooming", "is-at-risk", "is-wilted", "is-frozen");
+    card.classList.add(
+        tree.status === "blooming" ? "is-blooming" :
+        tree.status === "at_risk" ? "is-at-risk" :
+        tree.status === "frozen" ? "is-frozen" : "is-wilted"
+    );
+
+    const statusBadge = {
+        blooming: tree.stage === "legend" ? "Легенда · Цветёт" : tree.stage === "bloom" ? "Цветёт" : tree.stage === "sapling" ? "Крепнет" : "Росток ожил",
+        at_risk: "Начинает вянуть",
+        frozen: "Заморожено · PRO",
+        wilted: "Увяло"
+    }[tree.status];
+
+    const subText = {
+        blooming: `Рекорд: ${pluralDaysRu(tree.bestStreak)} · Серия продлена сегодня`,
+        at_risk: "Отметь приём пищи сегодня, чтобы дерево не увяло",
+        frozen: `Серия под защитой · Осталось заморозок: ${tree.freezesLeft}/${tree.freezesMax}`,
+        wilted: "Отметь любой приём пищи — дерево начнёт цвести"
+    }[tree.status];
+
+    const dotsHtml = tree.last7Days.map(d => {
+        const cls = d.done ? "is-done" : d.frozen ? "is-frozen" : d.isToday ? "is-today" : "";
+        return `<span class="nx-tree-day ${cls}" title="${d.dateStr}"><i></i><small>${d.label}</small></span>`;
+    }).join("");
+
+    const showFreezeBtn = tree.status === "at_risk" || tree.status === "blooming";
+    const isPro = Boolean(store.proStatus?.isPro);
+
+    card.innerHTML = `
+        <div class="nx-tree-visual">${renderStreakTreeSvg(tree)}</div>
+        <div class="nx-tree-info">
+            <div class="nx-tree-top">
+                <span class="nx-tree-badge">${statusBadge}</span>
+                ${showFreezeBtn ? `
+                    <button type="button" class="nx-tree-freeze-btn" onclick="event.stopPropagation(); activateStreakFreeze();" title="Заморозить серию (PRO)">
+                        <span>Заморозить</span>${isPro ? `<b>${tree.freezesLeft}/${tree.freezesMax}</b>` : `<span class="nx-pro-inline-tag">PRO</span>`}
+                    </button>
+                ` : ""}
+            </div>
+            <div class="nx-tree-count">${pluralDaysRu(tree.streak)}</div>
+            <div class="nx-tree-sub">${subText}</div>
+            <div class="nx-tree-week">${dotsHtml}</div>
+        </div>
+    `;
+}
+
+export function openStreakTreeModal() {
+    hapticSelect();
+    const tree = getStreakTreeState();
+    const isPro = Boolean(store.proStatus?.isPro);
+
+    const stages = [
+        { key: "sprout", title: "1–2 дня · Росток", desc: "Первые ростки дисциплины" },
+        { key: "sapling", title: "3–6 дней · Молодая крона", desc: "Привычка набирает силу" },
+        { key: "bloom", title: "7–20 дней · Цветение", desc: "Крона расцветает лепестками" },
+        { key: "legend", title: "21+ дней · Легенда", desc: "Максимальное сияние и ритм" }
+    ];
+
+    const stagesHtml = stages.map(st => {
+        const active = tree.stage === st.key;
+        return `<div class="nx-tree-stage-row ${active ? "is-current" : ""}">
+            <strong>${st.title}</strong>
+            <span>${st.desc}</span>
+        </div>`;
+    }).join("");
+
+    showSmartSheet("Дерево серии", "sparkles", `
+        <div class="nx-tree-modal-hero">
+            ${renderStreakTreeSvg(tree)}
+            <div>
+                <div class="nx-tree-modal-num">${pluralDaysRu(tree.streak)}</div>
+                <div class="nx-tree-modal-meta">Рекорд: ${pluralDaysRu(tree.bestStreak)} · Заморозок в этом месяце: ${tree.freezesLeft} из ${tree.freezesMax}</div>
+            </div>
+        </div>
+        <p class="nx-smart-copy" style="margin-bottom:12px;">Отмечай хотя бы один приём пищи каждый день, чтобы дерево росло и цвело. Если день пропущен, крона начинает вянуть — но с <strong>PRO-заморозкой</strong> серию можно спасти 2 раза в месяц.</p>
+        <div class="nx-tree-stages">${stagesHtml}</div>
+        <button type="button" class="nx-scan-submit" style="margin-top:14px;" onclick="activateStreakFreeze()">
+            ${renderIcon("shield", 17)}<span>${tree.frozenToday ? "Заморозка на сегодня уже активна" : isPro ? `Заморозить серию (${tree.freezesLeft}/${tree.freezesMax})` : "Заморозить серию · NutriX PRO"}</span>
+        </button>
+    `);
+}
+
+export function activateStreakFreeze() {
+    if (!store.proStatus?.isPro) {
+        closeSmartModal();
+        if (typeof window.openProModal === "function") {
+            window.openProModal("Заморозка серии (2 раза в месяц) сохраняет твоё Дерево при пропуске дня — доступно в NutriX PRO");
+        }
+        return;
+    }
+
+    const tree = getStreakTreeState();
+    const todayStr = getTodayStr();
+    if (!Array.isArray(appState.streakFreezeDates)) appState.streakFreezeDates = [];
+
+    if (appState.streakFreezeDates.includes(todayStr)) {
+        _hooks.onShowToast("Сегодняшний день уже под защитой заморозки");
+        return;
+    }
+    if (tree.freezesLeft <= 0) {
+        _hooks.onShowToast("Лимит заморозок в этом месяце (2/2) исчерпан");
+        return;
+    }
+
+    appState.streakFreezeDates.push(todayStr);
+    recalculateStreakDays();
+    saveState();
+    haptic("medium");
+    renderHomeStreakTreeCard();
+    closeSmartModal();
+    _hooks.onStateUpdated();
+    _hooks.onShowToast(`Серия заморожена на сегодня. Осталось заморозок: ${Math.max(0, tree.freezesLeft - 1)}/${tree.freezesMax}`);
 }

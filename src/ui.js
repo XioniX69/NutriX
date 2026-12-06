@@ -2662,12 +2662,50 @@ export function renderGroceriesList() {
         html += `</div>`;
     });
 
+    const pantryNames = Object.keys(appState.pantryItems || {}).filter(k => appState.pantryItems[k]);
+    if (pantryNames.length) {
+        html += `<div class="grocery-group grocery-group--pantry">
+            <div class="grocery-group-head">
+                <span>Уже есть дома</span>
+                <span class="grocery-group-cnt">${pantryNames.length}</span>
+            </div>`;
+        pantryNames.forEach(pName => {
+            const pEnc = encodeURIComponent(pName);
+            html += `
+                <div class="grocery-row grocery-row--pantry">
+                    <div class="g-left">
+                        <div class="custom-checkbox" style="border-color:var(--nx-mint); background:var(--nx-mint-dim, rgba(94,194,138,0.15));">${renderIcon("check", { size: 12, strokeWidth: 2.4 })}</div>
+                        <div class="nx-minw0">
+                            <div class="g-title">${escapeHtml(pName)}</div>
+                            <div class="g-meta-dishes">Есть дома · не нужно покупать</div>
+                        </div>
+                    </div>
+                    <button type="button" class="sub-trigger-btn" onclick="event.stopPropagation(); unmarkGroceryFromPantry('${pEnc}')">Вернуть</button>
+                </div>`;
+        });
+        html += `</div>`;
+    }
+
     container.innerHTML = html || `<div class="hint-ref-box nx-text-center">Все покупки отмечены</div>`;
 }
 
 let activeSubSourceName = null;
 let activeSubFallbackAlt = "";
 
+
+
+export function unmarkGroceryFromPantry(encName) {
+    const name = decodeURIComponent(encName || "").trim();
+    if (!name) return;
+    if (appState.pantryItems && appState.pantryItems[name]) {
+        delete appState.pantryItems[name];
+    }
+    rebuildGroceryList();
+    saveState();
+    hapticSelect();
+    renderGroceries();
+    showToast(`«${name}» возвращено в список покупок`);
+}
 
 export function markGroceryAsPantry(encName) {
     const name = decodeURIComponent(encName || "").trim();

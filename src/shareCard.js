@@ -5,7 +5,7 @@
    ========================================================================= */
 
 import { getTodayDayIndex } from "./math.js";
-import { tg, appState, haptic } from "./storage.js";
+import { tg, appState, store, haptic } from "./storage.js";
 import { estimateGroceryBudgetAndSavings } from "./planner.js";
 import { NIKO_POSES } from "./mascot.js";
 
@@ -80,8 +80,8 @@ export async function generateAndShareStoryCard() {
     }
 
     // 4. Собираем реальную статистику пользователя
-    const dayIdx = Number.isInteger(appState.currentDayIndex) ? appState.currentDayIndex : getTodayDayIndex();
-    const meals = Array.isArray(appState.weeklyPlan?.[dayIdx]) ? appState.weeklyPlan[dayIdx] : [];
+    const dayIdx = Number.isInteger(store.selectedDayIndex) ? store.selectedDayIndex : getTodayDayIndex();
+    const meals = Array.isArray(appState.plan?.[dayIdx]?.meals) ? appState.plan[dayIdx].meals : [];
     const eatenKcal = Math.round(meals.filter(m => m.eaten).reduce((s, m) => s + (Number(m.kcal) || 0), 0));
     const eatenProt = Math.round(meals.filter(m => m.eaten).reduce((s, m) => s + (Number(m.protein) || 0), 0));
     const targetKcal = Math.round(Number(appState.targets?.dailyKcal) || 2000);

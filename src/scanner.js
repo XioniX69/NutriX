@@ -12,6 +12,7 @@ import { renderIcon } from "./icons.js";
 import { escapeHtml, getTodayDayIndex, reconcileMealMacros } from "./math.js";
 import {
     appState,
+    store,
     saveState,
     haptic,
     hapticSelect,
@@ -328,24 +329,37 @@ export function commitScannedMealToDiary() {
         return;
     }
 
-    const dayIdx = Number.isInteger(appState.currentDayIndex) ? appState.currentDayIndex : getTodayDayIndex();
-    if (!Array.isArray(appState.weeklyPlan)) appState.weeklyPlan = [[], [], [], [], [], [], []];
-    if (!Array.isArray(appState.weeklyPlan[dayIdx])) appState.weeklyPlan[dayIdx] = [];
+    const dayIdx = Number.isInteger(store.selectedDayIndex) ? store.selectedDayIndex : getTodayDayIndex();
+    const dayObj = Array.isArray(appState.plan) ? (appState.plan[dayIdx] || appState.plan[0]) : null;
+    if (!dayObj) {
+        _hooks.onShowToast("Сначала сформируй план питания");
+        return;
+    }
+    if (!Array.isArray(dayObj.meals)) dayObj.meals = [];
 
     const mealId = `scan_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-    appState.weeklyPlan[dayIdx].push({
+    dayObj.meals.push({
         id: mealId,
-        slotKey: "extra",
-        typeLabel: _mode === "photo" ? "По фото" : "Штрих-код",
-        title,
+        name: _mode === "photo" ? "По фото" : "Штрих-код",
+        slotKey: "snack",
+        recipeId: "CUSTOM",
+        dishTitle: title,
+        shortDescription: _mode === "photo" ? "Распознано по фото." : "Добавлено по штрих-коду.",
+        primaryCategory: "Мои блюда",
+        prepTime: "Готовое",
         kcal,
         protein,
         fat,
         carbs,
-        totalWeightG: grams,
+        fiber: 2,
+        rawWeightG: grams,
+        cookedWeightG: grams,
         eaten: true,
+        isCustom: true,
+        isOffPlan: false,
         isExtra: true,
-        ingredients: [{ name: title, weight: grams, state: "готовый" }]
+        ingredients: [{ name: title, weight: grams, state: "готовый", dept: "Собственные блюда", yieldFactor: 1.0 }],
+        stepsStructured: []
     });
 
     saveState();

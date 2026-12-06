@@ -307,7 +307,7 @@ export function openFridgeMatchModal() {
         <div class="nx-fridge-card">
             <div class="nx-fridge-card-top">
                 <span class="nx-fridge-badge">${item.matchPct}% уже дома</span>
-                <span class="nx-fridge-meta">${item.recipe.kcal || 0} ккал · ${item.recipe.time_min || 20} мин</span>
+                <span class="nx-fridge-meta">${Math.round(item.recipe.nutrition?.serving_kcal || item.recipe.kcal || 350)} ккал · ${item.recipe.prep_time_min || item.recipe.time_min || 20} мин</span>
             </div>
             <div class="nx-fridge-title">${escapeHtml(item.recipe.title_ru || item.recipe.title || "Рецепт")}</div>
             <div class="nx-fridge-miss">
@@ -333,37 +333,62 @@ export function openFridgeMatchModal() {
 export function addFridgeRecipeToToday(cacheIdx) {
     const entry = _fridgeCache[cacheIdx];
     if (!entry?.recipe) return;
-    const dayIdx = Number.isInteger(appState.currentDayIndex) ? appState.currentDayIndex : getTodayDayIndex();
-    if (!Array.isArray(appState.weeklyPlan)) appState.weeklyPlan = [[], [], [], [], [], [], []];
-    if (!Array.isArray(appState.weeklyPlan[dayIdx])) appState.weeklyPlan[dayIdx] = [];
+    const dayIdx = Number.isInteger(store.selectedDayIndex)
+        ? store.selectedDayIndex
+        : (Number.isInteger(appState.currentDayIndex) ? appState.currentDayIndex : getTodayDayIndex());
 
+    const planArr = Array.isArray(appState.plan) ? appState.plan : [];
+    const dayObj = planArr[dayIdx] || planArr[0];
+    if (!dayObj) {
+        _hooks.onShowToast("Сначала сформируй план питания");
+        return;
+    }
+    if (!Array.isArray(dayObj.meals)) dayObj.meals = [];
+
+    const recipe = entry.recipe;
+    const dishName = recipe.title_ru || recipe.title || recipe.name || "Блюдо из холодильника";
     const targetKcal = Math.round((Number(appState.targets?.dailyKcal) || 2000) * 0.28);
+    const mealId = `fr_${Date.now()}_${cacheIdx}`;
+
     let meal = null;
     try {
-        meal = scaleMasterRecipeToMeal(entry.recipe, targetKcal, "extra", "Из холодильника");
+        meal = scaleMasterRecipeToMeal(recipe, "Из холодильника", "snack", mealId, targetKcal);
+        meal.isExtra = true;
+        if (!meal.dishTitle) meal.dishTitle = dishName;
     } catch (e) {
+        const n = recipe.nutrition || {};
         meal = {
-            id: `fr_${Date.now()}`,
-            slotKey: "extra",
-            typeLabel: "Из холодильника",
-            title: entry.recipe.title_ru || entry.recipe.title || "Блюдо",
-            kcal: Math.round(entry.recipe.kcal || 400),
-            protein: Math.round(entry.recipe.protein || 25),
-            fat: Math.round(entry.recipe.fat || 12),
-            carbs: Math.round(entry.recipe.carbs || 40),
+            id: mealId,
+            name: "Из холодильника",
+            slotKey: "snack",
+            recipeId: recipe.id || "FRIDGE",
+            dishTitle: dishName,
+            shortDescription: "Подобрано из продуктов дома.",
+            primaryCategory: "Из холодильника",
+            prepTime: `${recipe.prep_time_min || 20} мин`,
+            kcal: Math.round(n.serving_kcal || recipe.kcal || 380),
+            protein: Math.round(n.serving_protein_g || recipe.protein || 24),
+            fat: Math.round(n.serving_fat_g || recipe.fat || 12),
+            carbs: Math.round(n.serving_carbs_g || recipe.carbs || 38),
+            fiber: 3,
+            rawWeightG: 280,
+            cookedWeightG: 280,
             eaten: false,
+            isCustom: false,
+            isOffPlan: false,
             isExtra: true,
-            ingredients: entry.recipe.ingredients || []
+            ingredients: recipe.ingredients || [],
+            stepsStructured: []
         };
     }
-    meal.id = `fr_${Date.now()}_${cacheIdx}`;
-    meal.isExtra = true;
-    appState.weeklyPlan[dayIdx].push(meal);
+
+    dayObj.meals.push(meal);
+    try { rebuildGroceryList(); } catch (e) {}
     saveState();
     haptic("medium");
     closeSmartModal();
     _hooks.onStateUpdated();
-    _hooks.onShowToast(`Добавлено: ${meal.title}`);
+    _hooks.onShowToast(`Добавлено в сегодня: ${meal.dishTitle || dishName}`);
 }
 
 /* -------------------------------------------------------------------------
@@ -371,8 +396,8 @@ export function addFridgeRecipeToToday(cacheIdx) {
    ------------------------------------------------------------------------- */
 export function openRebalanceModal() {
     hapticSelect();
-    const dayIdx = Number.isInteger(appState.currentDayIndex) ? appState.currentDayIndex : getTodayDayIndex();
-    const meals = Array.isArray(appState.weeklyPlan?.[dayIdx]) ? appState.weeklyPlan[dayIdx] : [];
+    const dayIdx = Number.isInteger(store.selectedDayIndex) ? store.selectedDayIndex : getTodayDayIndex();
+    const meals = Array.isArray(appState.plan?.[dayIdx]?.meals) ? appState.plan[dayIdx].meals : [];
     const eatenKcal = meals.filter(m => m.eaten).reduce((s, m) => s + (Number(m.kcal) || 0), 0);
     const targetKcal = Number(appState.targets?.dailyKcal) || 2000;
     const plan = computeZeroGuiltRebalance(eatenKcal, targetKcal, 4);

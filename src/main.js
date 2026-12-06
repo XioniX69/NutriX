@@ -346,6 +346,16 @@ registerShareCardHooks({
 });
 
 Object.assign(window, {
+    // NutriX v15
+    openQuickQuiz, closeQuickQuiz, quizSelectGoal, quizSelectGender, quizSelectMode,
+    quizToggleExclusion, quizNextStep, quizPrevStep, completeQuickQuiz,
+    openBarcodeScanner, openPhotoFoodScanner, closeFoodScanner, runBarcodeLookup,
+    setBarcodeWeight, handlePhotoFoodFileChange, runPhotoFoodAnalysis, commitScannedMealToDiary,
+    closeSmartModal, openFridgeMatchModal, addFridgeRecipeToToday, openRebalanceModal,
+    applyZeroGuiltRebalance, openAdaptiveTdeeModal, applyAdaptiveTdeeKcal, toggleTrainingDayMode,
+    openDeliveryExportModal, copyCleanGroceryList, openPushPrefsModal, savePushPrefsFromModal,
+    generateAndShareStoryCard,
+
     getTodayDayIndex,
     haptic,
     hapticSelect,

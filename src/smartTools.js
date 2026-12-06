@@ -30,7 +30,10 @@ import {
     hapticSelect,
     syncPushPrefsToWorker,
     recalculateStreakDays,
-    getStreakTreeState
+    getStreakTreeState,
+    calculateFoodWithAI,
+    recordTodaySnapshot,
+    analyzeCafeMenuPhotoWithAI
 } from "./storage.js";
 import {
     rankRecipesByFridge,
@@ -1182,19 +1185,21 @@ export function renderStreakTreeSvg(tree) {
     const stage = tree?.stage || "seed";
 
     if (st === "wilted") {
-        // Увядшее дерево — сухие тонкие ветки, опавший лист у корня
+        // Увядшее дерево (смещено чуть влево, чтобы рядом стоял грустный Нико)
         return `
-        <svg class="nx-tree-svg" viewBox="0 0 116 108" fill="none" aria-hidden="true">
-            <ellipse cx="58" cy="96" rx="40" ry="7" fill="rgba(148,163,184,0.14)"/>
-            <path d="M58 94 C57 78, 56 64, 58 46" stroke="#6E6A63" stroke-width="4.5" stroke-linecap="round"/>
-            <path d="M57 68 C47 61, 40 57, 34 59" stroke="#6E6A63" stroke-width="2.8" stroke-linecap="round"/>
-            <path d="M58 60 C69 54, 77 52, 83 56" stroke="#6E6A63" stroke-width="2.6" stroke-linecap="round"/>
-            <path d="M58 50 C52 40, 48 34, 44 33" stroke="#6E6A63" stroke-width="2.2" stroke-linecap="round"/>
-            <path d="M58 49 C64 40, 69 36, 74 37" stroke="#6E6A63" stroke-width="2.2" stroke-linecap="round"/>
-            <path class="nx-tree-fall-leaf" d="M77 62 C82 61, 85 65, 81 69 C77 70, 74 66, 77 62Z" fill="#9A7B56" opacity="0.8"/>
-            <ellipse cx="42" cy="94" rx="5.5" ry="2.4" transform="rotate(-14 42 94)" fill="#8B6F4E" opacity="0.65"/>
-            <ellipse cx="72" cy="95" rx="4.5" ry="2" transform="rotate(18 72 95)" fill="#78634B" opacity="0.55"/>
-        </svg>`;
+        <div class="nx-tree-wilted-scene">
+            <svg class="nx-tree-svg nx-tree-svg--wilted" viewBox="0 0 116 108" fill="none" aria-hidden="true">
+                <ellipse cx="44" cy="96" rx="34" ry="6.5" fill="rgba(148,163,184,0.14)"/>
+                <path d="M44 94 C43 78, 42 64, 44 46" stroke="#6E6A63" stroke-width="4.4" stroke-linecap="round"/>
+                <path d="M43 68 C33 61, 26 57, 20 59" stroke="#6E6A63" stroke-width="2.7" stroke-linecap="round"/>
+                <path d="M44 60 C54 54, 61 52, 67 56" stroke="#6E6A63" stroke-width="2.5" stroke-linecap="round"/>
+                <path d="M44 50 C38 40, 34 34, 30 33" stroke="#6E6A63" stroke-width="2.1" stroke-linecap="round"/>
+                <path d="M44 49 C50 40, 55 36, 60 37" stroke="#6E6A63" stroke-width="2.1" stroke-linecap="round"/>
+                <path class="nx-tree-fall-leaf" d="M60 62 C65 61, 68 65, 64 69 C60 70, 57 66, 60 62Z" fill="#9A7B56" opacity="0.8"/>
+                <ellipse cx="29" cy="94" rx="5" ry="2.2" transform="rotate(-14 29 94)" fill="#8B6F4E" opacity="0.65"/>
+            </svg>
+            <img class="nx-tree-sad-niko" src="${NIKO_POSES.support}" alt="Грустный Нико" loading="lazy">
+        </div>`;
     }
 
     if (st === "at_risk") {
@@ -1327,10 +1332,10 @@ export function renderHomeStreakTreeCard() {
     );
 
     const statusBadge = {
-        blooming: tree.stage === "legend" ? "Легенда · Цветёт" : tree.stage === "bloom" ? "Цветёт" : tree.stage === "sapling" ? "Крепнет" : "Росток ожил",
-        at_risk: "Начинает вянуть",
-        frozen: "Заморожено · PRO",
-        wilted: "Увяло"
+        blooming: tree.stage === "legend" ? "прайм · цветёт" : tree.stage === "bloom" ? "цветёт" : tree.stage === "sapling" ? "крепнет" : "росток ожил",
+        at_risk: "начинает вянуть",
+        frozen: "заморожено",
+        wilted: "увяло"
     }[tree.status];
 
     const subText = {
@@ -1375,7 +1380,7 @@ export function openStreakTreeModal() {
         { key: "sprout", title: "1–2 дня · Росток", desc: "Первые ростки дисциплины" },
         { key: "sapling", title: "3–6 дней · Молодая крона", desc: "Привычка набирает силу" },
         { key: "bloom", title: "7–20 дней · Цветение", desc: "Крона расцветает лепестками" },
-        { key: "legend", title: "21+ дней · Легенда", desc: "Максимальное сияние и ритм" }
+        { key: "legend", title: "21+ дней · Прайм", desc: "Максимальное сияние и ритм" }
     ];
 
     const stagesHtml = stages.map(st => {
@@ -1432,4 +1437,892 @@ export function activateStreakFreeze() {
     closeSmartModal();
     _hooks.onStateUpdated();
     _hooks.onShowToast(`Серия заморожена на сегодня. Осталось заморозок: ${Math.max(0, tree.freezesLeft - 1)}/${tree.freezesMax}`);
+}
+
+
+/* -------------------------------------------------------------------------
+   10. NUTRIX PRO v18 (ШАГ 1) — ГОЛОСОВОЙ ВВОД ЕДЫ (VOICE-TO-MACROS)
+   ------------------------------------------------------------------------- */
+let _voiceRec = null;
+let _voiceListening = false;
+let _voiceParsedResult = null;
+
+function stopVoiceRecognition() {
+    _voiceListening = false;
+    if (_voiceRec) {
+        try { _voiceRec.stop(); } catch (e) {}
+        _voiceRec = null;
+    }
+    const btn = document.getElementById("nx-voice-mic-btn");
+    const st = document.getElementById("nx-voice-status");
+    if (btn) btn.classList.remove("is-recording");
+    if (st) st.textContent = "Нажми на микрофон и продиктуй, что съел";
+}
+
+export function openVoiceFoodModal() {
+    hapticSelect();
+    if (!store.proStatus?.isPro) {
+        if (typeof window.openProModal === "function") {
+            window.openProModal("Голосовой ввод еды в 1 тап (Voice-to-Macros) доступен в NutriX PRO");
+        }
+        return;
+    }
+    _voiceParsedResult = null;
+    stopVoiceRecognition();
+
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const hintText = SpeechRec
+        ? "Нажми на микрофон и продиктуй, что съел"
+        : "Нажми на поле ниже и используй микрофон клавиатуры";
+
+    showSmartSheet("Голосовой ввод еды · PRO", "mic", `
+        <div class="nx-voice-hero">
+            <button type="button" id="nx-voice-mic-btn" class="nx-voice-mic-btn" onclick="toggleVoiceFoodListening()" aria-label="Записать голос">
+                <span class="nx-voice-ring"></span>
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="9" y="3" width="6" height="11" rx="3"/>
+                    <path d="M5 11a7 7 0 0 0 14 0"/>
+                    <path d="M12 18v3"/>
+                    <path d="M8.5 21h7"/>
+                </svg>
+            </button>
+            <div id="nx-voice-status" class="nx-voice-status">${hintText}</div>
+        </div>
+
+        <label class="nx-scan-edit-field">
+            <span>Что съел (можно подправить вручную)</span>
+            <textarea id="nx-voice-textarea" class="nx-excl-textarea" rows="3" placeholder="Например: два яйца всмятку, кусок бородинского с сыром и латте без сахара"></textarea>
+        </label>
+
+        <button type="button" id="nx-voice-analyze-btn" class="nx-scan-submit" style="margin-top:8px;" onclick="analyzeVoiceFoodInput()">
+            ${renderIcon("sparkles", 17)}<span>Разобрать КБЖУ за 3 секунды</span>
+        </button>
+
+        <div id="nx-voice-result-box" class="hidden" style="margin-top:12px;"></div>
+    `);
+}
+
+export function toggleVoiceFoodListening() {
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const ta = document.getElementById("nx-voice-textarea");
+    const btn = document.getElementById("nx-voice-mic-btn");
+    const st = document.getElementById("nx-voice-status");
+
+    if (!SpeechRec) {
+        if (ta) ta.focus();
+        if (st) st.textContent = "На этом устройстве используй микрофон на клавиатуре";
+        _hooks.onShowToast("Нажми значок микрофона на клавиатуре");
+        return;
+    }
+
+    if (_voiceListening) {
+        stopVoiceRecognition();
+        return;
+    }
+
+    try {
+        const rec = new SpeechRec();
+        rec.lang = "ru-RU";
+        rec.interimResults = true;
+        rec.continuous = false;
+        _voiceRec = rec;
+        _voiceListening = true;
+        haptic("light");
+        if (btn) btn.classList.add("is-recording");
+        if (st) st.textContent = "Слушаю… продиктуй приём пищи";
+
+        rec.onresult = (event) => {
+            let full = "";
+            for (let i = 0; i < event.results.length; i++) {
+                full += event.results[i][0].transcript + " ";
+            }
+            if (ta) ta.value = full.trim();
+        };
+        rec.onerror = () => {
+            stopVoiceRecognition();
+            if (st) st.textContent = "Не удалось услышать. Попробуй ещё раз или введи с клавиатуры.";
+        };
+        rec.onend = () => {
+            stopVoiceRecognition();
+            if (ta && ta.value.trim()) {
+                if (st) st.textContent = "Готово! Нажми «Разобрать КБЖУ»";
+            }
+        };
+        rec.start();
+    } catch (e) {
+        stopVoiceRecognition();
+        if (ta) ta.focus();
+    }
+}
+
+export async function analyzeVoiceFoodInput() {
+    stopVoiceRecognition();
+    const ta = document.getElementById("nx-voice-textarea");
+    const btn = document.getElementById("nx-voice-analyze-btn");
+    const box = document.getElementById("nx-voice-result-box");
+    const text = String(ta?.value || "").trim();
+    if (!text) {
+        _hooks.onShowToast("Сначала продиктуй или напиши, что ты съел");
+        return;
+    }
+
+    haptic("medium");
+    if (btn) btn.disabled = true;
+    if (box) {
+        box.classList.remove("hidden");
+        box.innerHTML = `<div class="nx-smart-copy" style="text-align:center;padding:12px;">Считаю КБЖУ через AI…</div>`;
+    }
+
+    try {
+        const res = await calculateFoodWithAI(text);
+        _voiceParsedResult = {
+            title: text.length > 52 ? text.slice(0, 50) + "…" : text,
+            kcal: Math.max(10, Math.round(Number(res.kcal) || 320)),
+            protein: Math.max(0, Math.round(Number(res.protein) || 15)),
+            fat: Math.max(0, Math.round(Number(res.fat) || 12)),
+            carbs: Math.max(0, Math.round(Number(res.carbs) || 32))
+        };
+
+        if (box) {
+            box.innerHTML = `
+                <div class="nx-voice-card">
+                    <div class="nx-voice-card-title">${escapeHtml(_voiceParsedResult.title)}</div>
+                    <div class="nx-scan-macros" style="margin:10px 0 12px;">
+                        <div><span>Калории</span><strong>${_voiceParsedResult.kcal}</strong></div>
+                        <div><span>Белки</span><strong>${_voiceParsedResult.protein} г</strong></div>
+                        <div><span>Жиры</span><strong>${_voiceParsedResult.fat} г</strong></div>
+                        <div><span>Углеводы</span><strong>${_voiceParsedResult.carbs} г</strong></div>
+                    </div>
+                    <button type="button" class="nx-scan-submit" onclick="commitVoiceFoodMeal()">
+                        ${renderIcon("check", 17)}<span>Добавить в дневник сегодня</span>
+                    </button>
+                </div>
+            `;
+        }
+    } catch (e) {
+        if (box) box.innerHTML = `<div class="nx-smart-copy">Ошибка расчёта. Попробуй ещё раз.</div>`;
+    } finally {
+        if (btn) btn.disabled = false;
+    }
+}
+
+export function commitVoiceFoodMeal() {
+    if (!_voiceParsedResult) return;
+    const todayIdx = getTodayDayIndex();
+    if (!Array.isArray(appState.weekPlan)) return;
+    const dayObj = appState.weekPlan[todayIdx];
+    if (!dayObj) return;
+    if (!Array.isArray(dayObj.meals)) dayObj.meals = [];
+
+    dayObj.meals.push({
+        id: `voice_${Date.now()}`,
+        slot: "Дополнительно",
+        title: _voiceParsedResult.title,
+        kcal: _voiceParsedResult.kcal,
+        protein: _voiceParsedResult.protein,
+        fat: _voiceParsedResult.fat,
+        carbs: _voiceParsedResult.carbs,
+        grams: 250,
+        eaten: true,
+        isExtra: true,
+        source: "voice_pro"
+    });
+
+    recordTodaySnapshot();
+    saveState();
+    haptic("success");
+    closeSmartModal();
+    _hooks.onStateUpdated();
+    _hooks.onShowToast(`Добавлено: ${_voiceParsedResult.kcal} ккал`);
+}
+
+/* -------------------------------------------------------------------------
+   11. NUTRIX PRO v18 (ШАГ 1) — ЕЖЕНЕДЕЛЬНЫЙ AI-РАЗБОР ОТ НИКО
+   ------------------------------------------------------------------------- */
+export function computeWeeklyNikoDigest(dailyHistory = {}, weightHistory = [], targets = {}, user = {}) {
+    const goalKcal = Math.max(1200, Number(targets?.dailyKcal) || 2000);
+    const goalProtein = Math.max(60, Number(targets?.protein) || 130);
+    const now = new Date();
+    const dayNames = ["Воскресенье", "Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота"];
+
+    const days = [];
+    for (let i = 6; i >= 0; i--) {
+        const dt = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+        const key = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+        const rec = dailyHistory?.[key];
+        const kcal = Number(rec?.eatenKcal) || 0;
+        const p = Number(rec?.p) || 0;
+        const active = kcal > 0 || (Number(rec?.eatenCount) || 0) >= 1;
+        days.push({ key, dayName: dayNames[dt.getDay()], kcal, p, active, diff: kcal - goalKcal });
+    }
+
+    const activeDays = days.filter(d => d.active);
+    const activeCount = activeDays.length;
+    const avgKcal = activeCount ? Math.round(activeDays.reduce((a, b) => a + b.kcal, 0) / activeCount) : 0;
+    const avgProtein = activeCount ? Math.round(activeDays.reduce((a, b) => a + b.p, 0) / activeCount) : 0;
+    const kcalAdherencePct = activeCount ? Math.max(0, Math.min(100, Math.round(100 - (Math.abs(avgKcal - goalKcal) / goalKcal) * 100))) : 0;
+    const proteinGapG = activeCount ? Math.round(goalProtein - avgProtein) : 0;
+
+    // Самый сложный день недели (перебор >15% или пропуск)
+    let hardestDay = null;
+    const overDays = activeDays.filter(d => d.diff > goalKcal * 0.15).sort((a, b) => b.diff - a.diff);
+    if (overDays.length) {
+        hardestDay = { dayName: overDays[0].dayName, reason: `перебор +${Math.round(overDays[0].diff)} ккал` };
+    } else {
+        const missed = days.find(d => !d.active);
+        if (missed) hardestDay = { dayName: missed.dayName, reason: "день остался без записей" };
+    }
+
+    // Динамика веса и прогноз
+    const cleanW = (Array.isArray(weightHistory) ? weightHistory : []).filter(w => Number(w?.weight) > 20);
+    const latestWeight = cleanW.length ? Number(cleanW[cleanW.length - 1].weight) : Number(user?.weight || 0);
+    const prevWeight = cleanW.length >= 2 ? Number(cleanW[Math.max(0, cleanW.length - 7)].weight) : latestWeight;
+    const weightDeltaKg = Number((latestWeight - prevWeight).toFixed(1));
+
+    const targetWeight = Number(user?.targetWeight || 0);
+    let etaText = "Добавь целевой вес и 2 замера — построю прогноз даты цели";
+    if (latestWeight > 0 && targetWeight > 0 && Math.abs(latestWeight - targetWeight) >= 0.3) {
+        const remainingKg = Math.abs(latestWeight - targetWeight);
+        const weeklyRate = Math.max(0.25, Math.min(1.0, Math.abs(weightDeltaKg) >= 0.15 ? Math.abs(weightDeltaKg) : 0.45));
+        const weeks = Math.max(1, Math.ceil(remainingKg / weeklyRate));
+        const etaDate = new Date(now.getTime() + weeks * 7 * 24 * 3600 * 1000);
+        const etaLabel = etaDate.toLocaleDateString("ru-RU", { day: "numeric", month: "long" });
+        etaText = `При темпе ~${weeklyRate.toFixed(2)} кг/нед. до ${targetWeight} кг примерно ${weeks} нед. (около ${etaLabel})`;
+    }
+
+    // 2 персональных действия на следующую неделю
+    const actions = [];
+    if (proteinGapG >= 15) {
+        actions.push(`Добирай +${proteinGapG} г белка в день: добавь порцию творога, яиц или куриной грудки на ужин.`);
+    } else if (activeCount >= 4) {
+        actions.push("Отличная точность по белку — держи эту планку, она защищает мышцы и снижает тягу к сладкому.");
+    } else {
+        actions.push("Отмечай минимум 1 приём пищи каждый день (можно голосом за 3 секунды), чтобы Дерево серии цвело.");
+    }
+
+    if (hardestDay) {
+        actions.push(`Фокус на ${hardestDay.dayName}: на прошлой неделе там был ${hardestDay.reason}. Запланируй сытный белковый обед заранее.`);
+    } else {
+        actions.push("Все 7 дней закрыты ровно — идеальный ритм! На следующей неделе можно проверить Умный пересчёт TDEE.");
+    }
+
+    return {
+        activeCount,
+        avgKcal,
+        avgProtein,
+        goalKcal: Math.round(goalKcal),
+        goalProtein: Math.round(goalProtein),
+        kcalAdherencePct,
+        proteinGapG,
+        hardestDay,
+        weightDeltaKg,
+        etaText,
+        actions
+    };
+}
+
+export function openWeeklyNikoDigestModal() {
+    hapticSelect();
+    if (!store.proStatus?.isPro) {
+        if (typeof window.openProModal === "function") {
+            window.openProModal("Еженедельный персональный AI-разбор от Нико доступен в NutriX PRO");
+        }
+        return;
+    }
+
+    const d = computeWeeklyNikoDigest(appState.dailyHistory, appState.weightHistory, appState.targets, appState.user);
+    const pose = d.activeCount >= 5 ? NIKO_POSES.celebrate : d.activeCount >= 2 ? NIKO_POSES.guide : NIKO_POSES.support;
+
+    showSmartSheet("Итоги недели от Нико · PRO", "sparkles", `
+        <div class="nx-smart-hero-row">
+            <img src="${pose}" width="76" height="76" alt="Нико">
+            <div>
+                <div class="nx-smart-badge">Активных дней: ${d.activeCount} из 7</div>
+                <p class="nx-smart-copy">${d.activeCount ? `Среднее попадание в норму калорий — <strong>${d.kcalAdherencePct}%</strong>. Вот твой персональный разбор и 2 правки на новую неделю.` : "За последние 7 дней ещё нет записей — отметь сегодня первый приём, и я соберу точный разбор."}</p>
+            </div>
+        </div>
+
+        <div class="nx-scan-macros" style="margin-bottom:12px;">
+            <div><span>Ср. калории</span><strong>${d.avgKcal || "—"}</strong></div>
+            <div><span>Ср. белок</span><strong>${d.avgProtein ? `${d.avgProtein} г` : "—"}</strong></div>
+            <div><span>Вес (7 дн.)</span><strong>${d.weightDeltaKg > 0 ? "+" : ""}${d.weightDeltaKg} кг</strong></div>
+        </div>
+
+        <div class="nx-digest-box">
+            <div class="nx-digest-lbl">ПРОГНОЗ ЦЕЛИ</div>
+            <div class="nx-digest-val">${escapeHtml(d.etaText)}</div>
+        </div>
+
+        <div class="nx-digest-actions">
+            <div class="nx-digest-lbl">2 ПРАВКИ НА СЛЕДУЮЩУЮ НЕДЕЛЮ</div>
+            ${d.actions.map((a, idx) => `<div class="nx-digest-step"><span>${idx + 1}</span><p>${escapeHtml(a)}</p></div>`).join("")}
+        </div>
+
+        <button type="button" class="nx-scan-submit" style="margin-top:12px;" onclick="closeSmartModal()">
+            ${renderIcon("check", 17)}<span>Принято, идём дальше</span>
+        </button>
+    `);
+}
+
+
+/* -------------------------------------------------------------------------
+   12. NUTRIX PRO v18.1 (ШАГ 2) — КОНСТРУКТОР МЕНЮ ПОД БЮДЖЕТ (₽/НЕД.)
+   ------------------------------------------------------------------------- */
+const EXPENSIVE_ING_RE = /лосос|форел|семг|сёмг|креветк|кальмар|миди|тунец|говядин|телятин|стейк|авокад|кешью|миндал|фисташк|фундук|кедров|пармезан|моцарелл|дорблю|манго|голубик|малин|спарж/i;
+const MID_ING_RE = /индейк|куриц|курин|филе|грудк|треск|минтай|горбуш|сыр|творог|йогурт|яйц|шампиньон|брокколи|перец|помидор|томат|огурц|ягод|банан/i;
+
+export function estimateRecipePortionRub(recipe) {
+    const title = String(recipe?.title || recipe?.name || "");
+    const ings = Array.isArray(recipe?.ingredients)
+        ? recipe.ingredients.map(i => (typeof i === "string" ? i : (i?.name || ""))).join(" ")
+        : "";
+    const text = `${title} ${ings}`;
+    let cost = 95;
+    if (EXPENSIVE_ING_RE.test(text)) cost += 145;
+    else if (MID_ING_RE.test(text)) cost += 35;
+    const kcal = Number(recipe?.kcal || 450);
+    if (kcal > 650) cost += 25;
+    else if (kcal < 300) cost -= 15;
+    return Math.max(55, Math.round(cost / 5) * 5);
+}
+
+let _draftBudgetRub = 5000;
+
+export function openBudgetPlannerModal() {
+    hapticSelect();
+    if (!store.proStatus?.isPro) {
+        if (typeof window.openProModal === "function") {
+            window.openProModal("Умный конструктор меню под бюджет в рублях доступен в NutriX PRO");
+        }
+        return;
+    }
+
+    const list = getFlattenedGroceries();
+    const pantryActive = Array.isArray(appState.pantryActiveList) ? appState.pantryActiveList.map(it => ({ ...it, rawGrams: Number(it.weight || 200), inFridge: true })) : [];
+    const curBudget = estimateGroceryBudgetAndSavings([...list, ...pantryActive], getPantryNamesList());
+    _draftBudgetRub = Number(appState.weeklyBudgetRub) || Math.max(3000, Math.min(8500, Math.round((curBudget.estimatedRub || 5500) * 0.8 / 500) * 500));
+
+    renderBudgetPlannerSheet(curBudget.estimatedRub || 5500);
+}
+
+function renderBudgetPlannerSheet(currentCheckRub) {
+    const target = _draftBudgetRub;
+    const estSave = Math.max(0, currentCheckRub - target);
+    const presets = [
+        { rub: 3500, name: "Эконом", sub: "Курица, яйца, крупы" },
+        { rub: 5500, name: "Оптимум", sub: "Баланс вкуса и цены" },
+        { rub: 8500, name: "Свободный", sub: "Рыба, авокадо, орехи" }
+    ];
+
+    showSmartSheet("Рацион под бюджет · PRO", "wallet", `
+        <div class="nx-budget-strip" style="margin-bottom:12px;">
+            <div><span>Текущий чек</span><strong>~${currentCheckRub.toLocaleString("ru-RU")} ₽</strong></div>
+            <div><span>Цель недели</span><strong id="nx-budget-target-val" class="is-mint">${target.toLocaleString("ru-RU")} ₽</strong></div>
+        </div>
+
+        <div class="nx-budget-presets">
+            ${presets.map(pr => `
+                <button type="button" class="nx-budget-preset ${target === pr.rub ? "is-selected" : ""}" onclick="selectBudgetPreset(${pr.rub}, ${currentCheckRub})">
+                    <strong>${pr.rub.toLocaleString("ru-RU")} ₽</strong>
+                    <span>${pr.name}</span>
+                    <small>${pr.sub}</small>
+                </button>
+            `).join("")}
+        </div>
+
+        <label class="nx-budget-range-wrap">
+            <span>Свой лимит на неделю: <strong id="nx-budget-slider-lbl">${target.toLocaleString("ru-RU")} ₽</strong></span>
+            <input type="range" min="2500" max="12000" step="500" value="${target}" oninput="selectBudgetPreset(Number(this.value), ${currentCheckRub}, true)">
+        </label>
+
+        <div class="nx-digest-box" style="margin-top:10px;">
+            <div class="nx-digest-lbl">ПРОГНОЗ ЭКОНОМИИ</div>
+            <div id="nx-budget-save-msg" class="nx-digest-val">${estSave > 0 ? `Пересборка заменит дорогие ингредиенты на доступные аналоги и сэкономит около <strong>${estSave.toLocaleString("ru-RU")} ₽</strong> уже на этой закупке.` : "Подберём сбалансированные блюда с хорошим белком в рамках твоего бюджета."}</div>
+        </div>
+
+        <button type="button" class="nx-scan-submit" onclick="applyBudgetMenuPlan()">
+            ${renderIcon("check", 17)}<span>Пересобрать меню под ${target.toLocaleString("ru-RU")} ₽/нед.</span>
+        </button>
+    `);
+}
+
+export function selectBudgetPreset(rub, currentCheckRub = 5500, fromSlider = false) {
+    _draftBudgetRub = Math.max(2500, Math.min(12000, Number(rub) || 5000));
+    if (!fromSlider) {
+        hapticSelect();
+        renderBudgetPlannerSheet(currentCheckRub);
+        return;
+    }
+    const valEl = document.getElementById("nx-budget-target-val");
+    const lblEl = document.getElementById("nx-budget-slider-lbl");
+    const saveEl = document.getElementById("nx-budget-save-msg");
+    if (valEl) valEl.textContent = `${_draftBudgetRub.toLocaleString("ru-RU")} ₽`;
+    if (lblEl) lblEl.textContent = `${_draftBudgetRub.toLocaleString("ru-RU")} ₽`;
+    const estSave = Math.max(0, Number(currentCheckRub) - _draftBudgetRub);
+    if (saveEl) {
+        saveEl.innerHTML = estSave > 0
+            ? `Пересборка заменит дорогие ингредиенты на доступные аналоги и сэкономит около <strong>${estSave.toLocaleString("ru-RU")} ₽</strong> уже на этой закупке.`
+            : "Подберём сбалансированные блюда с хорошим белком в рамках твоего бюджета.";
+    }
+}
+
+export function applyBudgetMenuPlan() {
+    if (!store.proStatus?.isPro) {
+        closeSmartModal();
+        if (typeof window.openProModal === "function") window.openProModal("Конструктор меню под бюджет доступен в NutriX PRO");
+        return;
+    }
+
+    const targetRub = _draftBudgetRub;
+    appState.weeklyBudgetRub = targetRub;
+    const recipes = Array.isArray(store.MASTER_RECIPES_DB) ? store.MASTER_RECIPES_DB : [];
+    const plan = Array.isArray(appState.weekPlan) ? appState.weekPlan : [];
+
+    if (recipes.length && plan.length) {
+        const totalMeals = Math.max(14, plan.reduce((acc, d) => acc + (d?.meals?.length || 0), 0));
+        const maxPerMeal = Math.max(70, Math.round(targetRub / totalMeals));
+
+        // Сортируем рецепты по цене (дешевле -> выше для эконом-бюджета)
+        const scored = recipes.map(r => ({ r, cost: estimateRecipePortionRub(r) }));
+        const pool = scored.filter(x => x.cost <= maxPerMeal + 25).sort((a, b) => a.cost - b.cost);
+        const fallbackPool = scored.sort((a, b) => a.cost - b.cost);
+        const activePool = pool.length >= 12 ? pool : fallbackPool.slice(0, Math.min(80, fallbackPool.length));
+
+        let cursor = 0;
+        let replaced = 0;
+        for (const day of plan) {
+            if (!day || !Array.isArray(day.meals)) continue;
+            for (let i = 0; i < day.meals.length; i++) {
+                const m = day.meals[i];
+                if (!m || m.eaten || m.isExtra) continue;
+                const curCost = estimateRecipePortionRub(m);
+                if (curCost <= maxPerMeal + 15) continue;
+
+                const slotMatch = activePool.find((x, idx) => idx >= cursor % activePool.length && (!x.r.slot || !m.slot || x.r.slot === m.slot))
+                    || activePool[cursor % activePool.length];
+                cursor++;
+                if (slotMatch?.r) {
+                    const scaled = typeof scaleMasterRecipeToMeal === "function"
+                        ? scaleMasterRecipeToMeal(slotMatch.r, m.kcal || 450, m.slot || "Обед", m.protein || 30)
+                        : { ...slotMatch.r, slot: m.slot, kcal: m.kcal };
+                    day.meals[i] = { ...scaled, id: m.id || `bud_${Date.now()}_${i}`, eaten: false };
+                    replaced++;
+                }
+            }
+        }
+        try { rebuildGroceryList(); } catch (e) {}
+        saveState();
+        haptic("success");
+        closeSmartModal();
+        _hooks.onStateUpdated();
+        _hooks.onShowToast(replaced ? `Меню обновлено под ${targetRub.toLocaleString("ru-RU")} ₽ (заменено блюд: ${replaced})` : `Текущее меню уже укладывается в ${targetRub.toLocaleString("ru-RU")} ₽`);
+    } else {
+        saveState();
+        closeSmartModal();
+        _hooks.onShowToast(`Бюджет ${targetRub.toLocaleString("ru-RU")} ₽ сохранён`);
+    }
+}
+
+/* -------------------------------------------------------------------------
+   13. NUTRIX PRO v18.1 (ШАГ 2) — РАДАР КЛЮЧЕВЫХ МИКРОНУТРИЕНТОВ
+   ------------------------------------------------------------------------- */
+const MICRO_DEFS = [
+    {
+        key: "fiber", name: "Клетчатка", unit: "г", target: 28,
+        re: /овсян|гречк|чечевиц|нут|фасол|броккол|капуст|яблок|груш|авокад|ягод|отруб|цельнозерн|овощ|салат|морков|шпинат|перловк|булгур/i,
+        perHit: 6.5, base: 5,
+        tip: "Добавь 1 порцию гречки, овсянки или салата из капусты/брокколи."
+    },
+    {
+        key: "omega3", name: "Омега-3", unit: "г", target: 1.6,
+        re: /лосос|форел|семг|сёмг|скумбри|сельдь|сардин|тунец|чиа|льнян|грецк/i,
+        perHit: 1.1, base: 0.15,
+        tip: "Добавь 1–2 порции жирной рыбы (скумбрия, форель) или ложку льняного масла."
+    },
+    {
+        key: "iron", name: "Железо", unit: "мг", target: 14,
+        re: /говядин|печен|индейк|гречк|шпинат|чечевиц|фасол|яйц|тыквен|куриц|курин/i,
+        perHit: 3.6, base: 2.5,
+        tip: "Включи гречку, индейку, говядину или шпинат с источником витамина C."
+    },
+    {
+        key: "calcium", name: "Кальций", unit: "мг", target: 1000,
+        re: /творог|сыр|йогурт|кефир|молок|ряженк|броккол|кунжут|миндал|сметан/i,
+        perHit: 260, base: 140,
+        tip: "Добавь порцию творога, натурального йогурта или 30 г сыра."
+    },
+    {
+        key: "vitD", name: "Витамин D", unit: "мкг", target: 15,
+        re: /лосос|форел|семг|сёмг|скумбри|сельдь|яйц|гриб|шампиньон|печен/i,
+        perHit: 4.2, base: 1.2,
+        tip: "Обрати внимание на яйца, жирную рыбу и прогулки при дневном свете."
+    },
+    {
+        key: "potassium", name: "Калий", unit: "мг", target: 3400,
+        re: /картоф|банан|авокад|шпинат|лосос|фасол|томат|помидор|куриц|творог|гречк|кабач|тыкв/i,
+        perHit: 680, base: 650,
+        tip: "Добавь запечённый картофель, банан, томаты или кабачок."
+    }
+];
+
+export function computeMicronutrientRadar(weekPlan = []) {
+    const days = Array.isArray(weekPlan) ? weekPlan.filter(d => d && Array.isArray(d.meals) && d.meals.length) : [];
+    const dayCount = Math.max(1, days.length);
+
+    const items = MICRO_DEFS.map(def => {
+        let totalHits = 0;
+        for (const d of days) {
+            for (const m of d.meals) {
+                const txt = `${m.title || ""} ${(Array.isArray(m.ingredients) ? m.ingredients.map(i => (typeof i === "string" ? i : i?.name || "")).join(" ") : "")}`;
+                if (def.re.test(txt)) totalHits += 1;
+            }
+        }
+        const avgHitsPerDay = totalHits / dayCount;
+        const avgVal = Number((def.base + avgHitsPerDay * def.perHit).toFixed(def.target < 20 ? 1 : 0));
+        const pct = Math.max(8, Math.min(100, Math.round((avgVal / def.target) * 100)));
+        const level = pct >= 80 ? "good" : pct >= 48 ? "mid" : "low";
+        return {
+            key: def.key,
+            name: def.name,
+            unit: def.unit,
+            avgVal,
+            target: def.target,
+            pct,
+            level,
+            tip: def.tip
+        };
+    });
+
+    const weakest = [...items].sort((a, b) => a.pct - b.pct).slice(0, 2);
+    const overallPct = Math.round(items.reduce((a, b) => a + b.pct, 0) / items.length);
+    return { items, weakest, overallPct };
+}
+
+export function openMicronutrientRadarModal() {
+    hapticSelect();
+    if (!store.proStatus?.isPro) {
+        if (typeof window.openProModal === "function") {
+            window.openProModal("Радар ключевых микронутриентов и подсказки по дефицитам доступны в NutriX PRO");
+        }
+        return;
+    }
+
+    const radar = computeMicronutrientRadar(appState.weekPlan);
+    const barsHtml = radar.items.map(it => `
+        <div class="nx-micro-row">
+            <div class="nx-micro-head">
+                <strong>${it.name}</strong>
+                <span class="tabular">${it.avgVal} / ${it.target} ${it.unit} · <b>${it.pct}%</b></span>
+            </div>
+            <div class="nx-micro-track">
+                <div class="nx-micro-fill is-${it.level}" style="width:${it.pct}%;"></div>
+            </div>
+        </div>
+    `).join("");
+
+    showSmartSheet("Радар микронутриентов · PRO", "activity", `
+        <div class="nx-smart-hero-row">
+            <img src="${radar.overallPct >= 70 ? NIKO_POSES.celebrate : NIKO_POSES.guide}" width="72" height="72" alt="Нико">
+            <div>
+                <div class="nx-smart-badge">Покрытие рациона: ${radar.overallPct}%</div>
+                <p class="nx-smart-copy">Оценка 6 ключевых микронутриентов по составу твоего недельного рациона. Подсветил зоны, которые стоит усилить.</p>
+            </div>
+        </div>
+
+        <div class="nx-micro-list">${barsHtml}</div>
+
+        <div class="nx-digest-actions" style="margin-top:12px;">
+            <div class="nx-digest-lbl">ПОДСКАЗКИ НИКО ПО ДЕФИЦИТАМ</div>
+            ${radar.weakest.map((w, idx) => `<div class="nx-digest-step"><span>${idx + 1}</span><p><strong>${w.name} (${w.pct}%):</strong> ${escapeHtml(w.tip)}</p></div>`).join("")}
+        </div>
+
+        <button type="button" class="nx-scan-submit" style="margin-top:12px;" onclick="closeSmartModal()">
+            ${renderIcon("check", 17)}<span>Понятно</span>
+        </button>
+    `);
+}
+
+
+/* -------------------------------------------------------------------------
+   14. NUTRIX PRO v18.2 (ШАГ 3) — ФОТО МЕНЮ В КАФЕ («ЧТО ЗАКАЗАТЬ?»)
+   ------------------------------------------------------------------------- */
+let _cafeMenuDataUrl = "";
+let _cafeMenuPicks = [];
+
+function getTodayRemainingMacros() {
+    const t = appState.targets || { dailyKcal: 2000, protein: 140, fat: 65, carbs: 210 };
+    const todayIdx = getTodayDayIndex();
+    const meals = appState.weekPlan?.[todayIdx]?.meals || [];
+    let eatenKcal = 0, eatenP = 0, eatenF = 0, eatenC = 0;
+    for (const m of meals) {
+        if (m && m.eaten) {
+            eatenKcal += Number(m.kcal) || 0;
+            eatenP += Number(m.protein) || 0;
+            eatenF += Number(m.fat) || 0;
+            eatenC += Number(m.carbs) || 0;
+        }
+    }
+    return {
+        kcal: Math.max(200, Math.round((Number(t.dailyKcal) || 2000) - eatenKcal)),
+        protein: Math.max(15, Math.round((Number(t.protein) || 140) - eatenP)),
+        fat: Math.max(10, Math.round((Number(t.fat) || 65) - eatenF)),
+        carbs: Math.max(20, Math.round((Number(t.carbs) || 210) - eatenC))
+    };
+}
+
+export function openCafeMenuModal() {
+    hapticSelect();
+    if (!store.proStatus?.isPro) {
+        if (typeof window.openProModal === "function") {
+            window.openProModal("Умное фото меню в кафе («Что заказать под остаток КБЖУ?») доступно в NutriX PRO");
+        }
+        return;
+    }
+    _cafeMenuDataUrl = "";
+    _cafeMenuPicks = [];
+    const rem = getTodayRemainingMacros();
+
+    showSmartSheet("Что заказать в кафе · PRO", "camera", `
+        <div class="nx-smart-hero-row">
+            <img src="${NIKO_POSES.advice}" width="72" height="72" alt="Нико">
+            <div>
+                <div class="nx-smart-badge">Остаток дня: ${rem.kcal} ккал · Б ${rem.protein} г</div>
+                <p class="nx-smart-copy">Сфотографируй страницу меню в кафе или ресторане — я выберу <strong>Топ-3 блюда</strong>, которые идеально впишутся в твой остаток на сегодня.</p>
+            </div>
+        </div>
+
+        <label class="nx-cafe-upload-box">
+            <input type="file" accept="image/*" capture="environment" onchange="handleCafeMenuPhotoChange(this)" style="display:none;">
+            <span id="nx-cafe-upload-label">${renderIcon("camera", 18)}<span>Сфотографировать или выбрать меню</span></span>
+        </label>
+
+        <img id="nx-cafe-preview" class="nx-cafe-preview hidden" alt="Превью меню">
+
+        <button type="button" id="nx-cafe-run-btn" class="nx-scan-submit hidden" style="margin-top:10px;" onclick="runCafeMenuAnalysis()">
+            ${renderIcon("sparkles", 17)}<span>Подобрать Топ-3 блюда</span>
+        </button>
+
+        <div id="nx-cafe-picks-box" class="nx-cafe-picks hidden"></div>
+    `);
+}
+
+export function handleCafeMenuPhotoChange(input) {
+    const file = input?.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+            const maxDim = 1024;
+            let w = img.width, h = img.height;
+            if (w > maxDim || h > maxDim) {
+                const ratio = Math.min(maxDim / w, maxDim / h);
+                w = Math.round(w * ratio);
+                h = Math.round(h * ratio);
+            }
+            const c = document.createElement("canvas");
+            c.width = w;
+            c.height = h;
+            c.getContext("2d").drawImage(img, 0, 0, w, h);
+            _cafeMenuDataUrl = c.toDataURL("image/jpeg", 0.78);
+            const prev = document.getElementById("nx-cafe-preview");
+            const btn = document.getElementById("nx-cafe-run-btn");
+            if (prev) { prev.src = _cafeMenuDataUrl; prev.classList.remove("hidden"); }
+            if (btn) btn.classList.remove("hidden");
+        };
+        img.src = String(reader.result || "");
+    };
+    reader.readAsDataURL(file);
+}
+
+export async function runCafeMenuAnalysis() {
+    if (!_cafeMenuDataUrl) return;
+    const btn = document.getElementById("nx-cafe-run-btn");
+    const box = document.getElementById("nx-cafe-picks-box");
+    const rem = getTodayRemainingMacros();
+
+    haptic("medium");
+    if (btn) btn.disabled = true;
+    if (box) {
+        box.classList.remove("hidden");
+        box.innerHTML = `<div class="nx-smart-copy" style="text-align:center;padding:12px;">Изучаю меню под твой остаток ${rem.kcal} ккал…</div>`;
+    }
+
+    const res = await analyzeCafeMenuPhotoWithAI(_cafeMenuDataUrl, rem);
+    if (btn) btn.disabled = false;
+
+    if (!res.ok) {
+        if (res.code === "pro_required" && typeof window.openProModal === "function") {
+            closeSmartModal();
+            window.openProModal(res.error);
+            return;
+        }
+        if (box) box.innerHTML = `<div class="nx-smart-copy">${escapeHtml(res.error || "Не удалось прочитать меню")}</div>`;
+        return;
+    }
+
+    _cafeMenuPicks = res.picks || [];
+    if (!_cafeMenuPicks.length) {
+        if (box) box.innerHTML = `<div class="nx-smart-copy">Блюда на фото не распознаны. Попробуй снять ближе.</div>`;
+        return;
+    }
+
+    if (box) {
+        box.innerHTML = _cafeMenuPicks.map((p, idx) => `
+            <div class="nx-cafe-pick-card">
+                <div class="nx-cafe-pick-head">
+                    <strong>${idx + 1}. ${escapeHtml(p.title)}</strong>
+                    <span class="nx-cafe-match">${p.matchPct}% матч</span>
+                </div>
+                <div class="nx-cafe-pick-reason">${escapeHtml(p.reason)}</div>
+                <div class="nx-cafe-pick-macros tabular">${p.kcal} ккал · Б ${p.protein} · Ж ${p.fat} · У ${p.carbs}</div>
+                <button type="button" class="nx-v15-pill nx-v15-pill--wide" style="margin-top:8px;" onclick="commitCafeMenuDish(${idx})">
+                    <span>Закажу это (+ в дневник)</span>
+                </button>
+            </div>
+        `).join("");
+    }
+}
+
+export function commitCafeMenuDish(idx) {
+    const pick = _cafeMenuPicks[idx];
+    if (!pick) return;
+    const todayIdx = getTodayDayIndex();
+    const dayObj = appState.weekPlan?.[todayIdx];
+    if (!dayObj) return;
+    if (!Array.isArray(dayObj.meals)) dayObj.meals = [];
+
+    dayObj.meals.push({
+        id: `cafe_${Date.now()}`,
+        slot: "Кафе",
+        title: pick.title,
+        kcal: pick.kcal,
+        protein: pick.protein,
+        fat: pick.fat,
+        carbs: pick.carbs,
+        grams: 300,
+        eaten: true,
+        isExtra: true,
+        source: "cafe_pro"
+    });
+    recordTodaySnapshot();
+    saveState();
+    haptic("success");
+    closeSmartModal();
+    _hooks.onStateUpdated();
+    _hooks.onShowToast(`Добавлено из меню: ${pick.title}`);
+}
+
+/* -------------------------------------------------------------------------
+   15. NUTRIX PRO v18.2 (ШАГ 3) — СЕМЕЙНЫЙ АВТОПИЛОТ («ОБЩАЯ КАСТРЮЛЯ»)
+   ------------------------------------------------------------------------- */
+export function computeSharedPotPortions(members = [], totalCookedGrams = 1000, kcalPer100g = 145, proteinPer100g = 14) {
+    const clean = (Array.isArray(members) ? members : [])
+        .filter(m => m && Number(m.dailyKcal) > 500)
+        .slice(0, 4);
+    if (!clean.length) return [];
+
+    const totalNorm = clean.reduce((sum, m) => sum + Number(m.dailyKcal), 0);
+    const potG = Math.max(200, Number(totalCookedGrams) || 1000);
+    const k100 = Math.max(30, Number(kcalPer100g) || 145);
+    const p100 = Math.max(1, Number(proteinPer100g) || 14);
+
+    let assignedG = 0;
+    return clean.map((m, idx) => {
+        const share = Number(m.dailyKcal) / totalNorm;
+        const grams = idx === clean.length - 1
+            ? Math.max(50, Math.round(potG - assignedG))
+            : Math.round((potG * share) / 5) * 5;
+        assignedG += grams;
+        return {
+            name: String(m.first_name || m.name || `Участник ${idx + 1}`).slice(0, 24),
+            dailyKcal: Math.round(Number(m.dailyKcal)),
+            sharePct: Math.round(share * 100),
+            grams,
+            kcal: Math.round((grams / 100) * k100),
+            protein: Math.round((grams / 100) * p100)
+        };
+    });
+}
+
+let _potGrams = 1000;
+let _potKcal100 = 145;
+let _potProt100 = 14;
+
+export function openSharedPotModal() {
+    hapticSelect();
+    if (!store.proStatus?.isPro) {
+        if (typeof window.openProModal === "function") {
+            window.openProModal("Семейный автопилот «Общая кастрюля» (точные граммовки на каждого члена семьи) доступен в NutriX PRO");
+        }
+        return;
+    }
+    renderSharedPotSheet();
+}
+
+function getSharedPotMembers() {
+    const famMembers = store.familySnapshot?.members;
+    if (Array.isArray(famMembers) && famMembers.length >= 2) {
+        return famMembers.slice(0, 4).map(m => ({
+            name: m.first_name || "Участник",
+            dailyKcal: Number(m.daily_kcal) || 2000
+        }));
+    }
+    const myKcal = Math.round(Number(appState.targets?.dailyKcal) || 2200);
+    const partnerKcal = myKcal >= 2100 ? 1650 : 2300;
+    return [
+        { name: "Я (твоя норма)", dailyKcal: myKcal },
+        { name: "Партнёр (пример)", dailyKcal: partnerKcal }
+    ];
+}
+
+export function updateSharedPotCalc(grams, kcal100) {
+    _potGrams = Math.max(300, Math.min(4000, Number(grams) || 1000));
+    if (kcal100) _potKcal100 = Math.max(50, Math.min(500, Number(kcal100) || 145));
+    renderSharedPotSheet();
+}
+
+function renderSharedPotSheet() {
+    const members = getSharedPotMembers();
+    const portions = computeSharedPotPortions(members, _potGrams, _potKcal100, _potProt100);
+    const hasRealFamily = Array.isArray(store.familySnapshot?.members) && store.familySnapshot.members.length >= 2;
+
+    const rowsHtml = portions.map(p => `
+        <div class="nx-pot-row">
+            <div class="nx-pot-person">
+                <strong>${escapeHtml(p.name)}</strong>
+                <span>Норма ${p.dailyKcal} ккал · доля ${p.sharePct}%</span>
+            </div>
+            <div class="nx-pot-grams">
+                <strong class="tabular">${p.grams} г</strong>
+                <span class="tabular">${p.kcal} ккал · Б ${p.protein} г</span>
+            </div>
+        </div>
+    `).join("");
+
+    showSmartSheet("Общая кастрюля · PRO", "users", `
+        <p class="nx-smart-copy" style="margin-bottom:10px;">
+            ${hasRealFamily
+                ? "Готовь одно блюдо на всех — NutriX точно разделил готовую кастрюлю под личную норму КБЖУ каждого участника семьи."
+                : "Пример расчёта на двоих. Пригласи близких в «Семью», чтобы их реальные нормы подтягивались автоматически."}
+        </p>
+
+        <div class="nx-pot-controls">
+            <label class="nx-budget-range-wrap">
+                <span>Вес готового блюда в кастрюле: <strong class="tabular">${_potGrams} г</strong></span>
+                <input type="range" min="400" max="2500" step="50" value="${_potGrams}" onchange="updateSharedPotCalc(this.value, ${_potKcal100})">
+            </label>
+            <div class="nx-pot-presets">
+                <button type="button" class="nx-budget-preset ${_potKcal100 === 115 ? "is-selected" : ""}" onclick="updateSharedPotCalc(${_potGrams}, 115)"><strong>Суп / рагу</strong><small>~115 ккал/100г</small></button>
+                <button type="button" class="nx-budget-preset ${_potKcal100 === 145 ? "is-selected" : ""}" onclick="updateSharedPotCalc(${_potGrams}, 145)"><strong>Курица + крупа</strong><small>~145 ккал/100г</small></button>
+                <button type="button" class="nx-budget-preset ${_potKcal100 === 190 ? "is-selected" : ""}" onclick="updateSharedPotCalc(${_potGrams}, 190)"><strong>Паста / плов</strong><small>~190 ккал/100г</small></button>
+            </div>
+        </div>
+
+        <div class="nx-pot-list">${rowsHtml}</div>
+
+        <button type="button" class="nx-scan-submit" style="margin-top:12px;" onclick="closeSmartModal()">
+            ${renderIcon("check", 17)}<span>Готово</span>
+        </button>
+    `);
 }

@@ -409,3 +409,145 @@ test("6. Streak tree state & PRO freeze: blooms when active, at_risk when today 
     assert.equal(st.streak, 2);
     assert.equal(st.stage, "sprout");
 });
+
+test("7. Yearly PRO plan: returns 1190 RUB / 790 Stars savings and grants 365 days on CONFIRMED webhook", async () => {
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = async () => new Response(JSON.stringify({ ok: true }), { status: 200 });
+    try {
+        const db = makeStatefulMockDb({
+            payment_transactions: {
+                "tx-yr": { id: "tx-yr", tg_id: 6001, provider: "platega", external_id: "", amount_rub: 1190, amount_stars: 0, discount_pct: 0, status: "pending" }
+            }
+        });
+        const env = makeEnv(db);
+
+        const stRes = await worker.fetch(new Request("https://nutrix.workers.dev/pro/status", {
+            method: "GET",
+            headers: { "Origin": "https://xionix69.github.io", "X-Telegram-Init-Data": makeSignedInitData({ id: 6001, first_name: "YearUser" }) }
+        }), env);
+        assert.equal(stRes.status, 200);
+        const stData = await stRes.json();
+        assert.equal(stData.yearlyPriceRub, 1190);
+        assert.equal(stData.yearlySaveRub, 610);
+        assert.equal(stData.yearlyPriceStars, 790);
+
+        const whRes = await worker.fetch(new Request("https://nutrix.workers.dev/pro/webhook/platega", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "X-MerchantId": PLATEGA_MERCHANT_ID, "X-Secret": PLATEGA_SECRET },
+            body: JSON.stringify({ id: "ext-yr", status: "CONFIRMED", amount: 1190, payload: "tx-yr" })
+        }), env);
+        assert.equal(whRes.status, 200);
+        const sub = db._state.user_subscriptions.get(6001);
+        const days = Math.round((sub.pro_until - Date.now()) / (24 * 3600 * 1000));
+        assert.ok(days >= 364 && days <= 366, `Expected ~365 days, got ${days}`);
+    } finally {
+        globalThis.fetch = origFetch;
+    }
+});
+
+test("8. Weekly Niko AI Digest computes adherence, protein gap, hardest day & 2 tailored actions", async () => {
+    const { computeWeeklyNikoDigest } = await import("../src/smartTools.js");
+    const fmt = (dt) => `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+    const now = new Date();
+    const hist = {};
+    for (let i = 0; i < 6; i++) {
+        const dt = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+        hist[fmt(dt)] = { eatenCount: 3, eatenKcal: i === 2 ? 2600 : 1950, p: 105 };
+    }
+    const res = computeWeeklyNikoDigest(
+        hist,
+        [{ weight: 82.0 }, { weight: 81.4 }],
+        { dailyKcal: 2000, protein: 140 },
+        { weight: 81.4, targetWeight: 76 }
+    );
+    assert.equal(res.activeCount, 6);
+    assert.ok(res.proteinGapG >= 30);
+    assert.ok(res.hardestDay && res.hardestDay.reason.includes("перебор"));
+    assert.equal(res.actions.length, 2);
+    assert.ok(res.etaText.includes("76 кг"));
+});
+
+test("9. Budget recipe cost estimator ranks salmon/avocado significantly higher than chicken/buckwheat", async () => {
+    const { estimateRecipePortionRub } = await import("../src/smartTools.js");
+    const lux = estimateRecipePortionRub({ title: "Стейк из лосося с авокадо и кешью", kcal: 620 });
+    const eco = estimateRecipePortionRub({ title: "Гречка с куриной грудкой и огурцом", kcal: 480 });
+    assert.ok(lux > eco + 80, `Expected lux (${lux}) > eco (${eco}) + 80`);
+});
+
+test("10. Micronutrient Radar scores 6 key nutrients and identifies weakest deficits", async () => {
+    const { computeMicronutrientRadar } = await import("../src/smartTools.js");
+    const sampleWeek = [
+        { meals: [{ title: "Овсянка с творогом и бананом" }, { title: "Гречка с куриной грудкой и брокколи" }] },
+        { meals: [{ title: "Яичница со шпинатом" }, { title: "Рис с индейкой" }] }
+    ];
+    const radar = computeMicronutrientRadar(sampleWeek);
+    assert.equal(radar.items.length, 6);
+    assert.equal(radar.weakest.length, 2);
+    const omega = radar.items.find(x => x.key === "omega3");
+    assert.ok(omega && omega.level === "low", "Without fish/flaxseed omega3 should be low");
+});
+
+test("11. Cafe menu photo picker (/ai/menu-pick): blocks Free with 402 and returns Top-3 picks for PRO", async () => {
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = async () => new Response(JSON.stringify({
+        choices: [{ message: { content: JSON.stringify({ picks: [
+            { title: "Сибас на гриле с овощами", reason: "Высокий белок и ровно в остаток дня", kcal: 420, protein: 38, fat: 16, carbs: 14, matchPct: 96 }
+        ] }) } }]
+    }), { status: 200, headers: { "Content-Type": "application/json" } });
+
+    const validJpeg = "data:image/jpeg;base64," + Buffer.concat([
+        Buffer.from([0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46, 0x49, 0x46, 0x00, 0x01]),
+        Buffer.alloc(64, 0x00),
+        Buffer.from([0xFF, 0xD9])
+    ]).toString("base64");
+    const now = Date.now();
+    try {
+        const db = makeStatefulMockDb({
+            user_subscriptions: {
+                7002: { tg_id: 7002, plan: "pro", pro_until: now + 30 * 24 * 3600 * 1000, source: "stars" }
+            }
+        });
+        const env = makeEnv(db);
+
+        const freeRes = await worker.fetch(new Request("https://nutrix.workers.dev/ai/menu-pick", {
+            method: "POST",
+            headers: {
+                "Origin": "https://xionix69.github.io",
+                "X-Telegram-Init-Data": makeSignedInitData({ id: 7001, first_name: "FreeUser" }),
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({ image_base64: validJpeg, remKcal: 550, remProtein: 42 })
+        }), env);
+        assert.equal(freeRes.status, 402);
+
+        const proRes = await worker.fetch(new Request("https://nutrix.workers.dev/ai/menu-pick", {
+            method: "POST",
+            headers: {
+                "Origin": "https://xionix69.github.io",
+                "X-Telegram-Init-Data": makeSignedInitData({ id: 7002, first_name: "ProUser" }),
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({ image_base64: validJpeg, remKcal: 550, remProtein: 42 })
+        }), env);
+        assert.equal(proRes.status, 200);
+        const data = await proRes.json();
+        assert.equal(data.picks.length, 1);
+        assert.equal(data.picks[0].matchPct, 96);
+    } finally {
+        globalThis.fetch = origFetch;
+    }
+});
+
+test("12. Shared Family Pot autopilot splits cooked grams proportionally to each member's dailyKcal", async () => {
+    const { computeSharedPotPortions } = await import("../src/smartTools.js");
+    const portions = computeSharedPotPortions(
+        [{ name: "Захар", dailyKcal: 2400 }, { name: "Аня", dailyKcal: 1600 }],
+        1000,
+        150,
+        15
+    );
+    assert.equal(portions.length, 2);
+    assert.equal(portions[0].grams, 600);
+    assert.equal(portions[1].grams, 400);
+    assert.equal(portions[0].grams + portions[1].grams, 1000);
+});

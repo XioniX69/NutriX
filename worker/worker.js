@@ -589,8 +589,13 @@ function extractJsonObject(rawText) {
    ========================================================================= */
 const PRO_BASE_PRICE_RUB = 150;
 const PRO_BASE_PRICE_STARS = 100;
+const PRO_YEARLY_PRICE_RUB = 1190;
+const PRO_YEARLY_BASE_RUB = PRO_BASE_PRICE_RUB * 12;
+const PRO_YEARLY_PRICE_STARS = 790;
+const PRO_YEARLY_BASE_STARS = PRO_BASE_PRICE_STARS * 12;
 const PRO_FAMILY_DISCOUNT_PCT = 40;
 const PRO_DURATION_MS = 30 * 24 * 3600 * 1000;
+const PRO_YEARLY_DURATION_MS = 365 * 24 * 3600 * 1000;
 const FAMILY_DISCOUNT_TTL_MS = 7 * 24 * 3600 * 1000;
 const FAMILY_DISCOUNT_COOLDOWN_MS = 90 * 24 * 3600 * 1000;
 const FREE_WEEKLY_PHOTO_LIMIT = 3;
@@ -650,6 +655,12 @@ async function getUserProState(db, tgId, env) {
         basePriceStars: PRO_BASE_PRICE_STARS,
         priceRub,
         priceStars,
+        yearlyPriceRub: PRO_YEARLY_PRICE_RUB,
+        yearlyBaseRub: PRO_YEARLY_BASE_RUB,
+        yearlySaveRub: PRO_YEARLY_BASE_RUB - PRO_YEARLY_PRICE_RUB,
+        yearlySavePct: Math.round((1 - PRO_YEARLY_PRICE_RUB / PRO_YEARLY_BASE_RUB) * 100),
+        yearlyPriceStars: PRO_YEARLY_PRICE_STARS,
+        yearlyBaseStars: PRO_YEARLY_BASE_STARS,
         discount: hasActiveDiscount ? {
             active: true,
             pct: discountPct,
@@ -734,11 +745,11 @@ async function grantFamilyProDiscounts(env, db, buyerTgId, buyerName, purchaseTi
     return granted;
 }
 
-async function activateProForUser(env, db, tgId, buyerName, provider, txId, usedDiscount = false) {
+async function activateProForUser(env, db, tgId, buyerName, provider, txId, usedDiscount = false, durationMs = PRO_DURATION_MS) {
     const now = Date.now();
     const existing = await db.prepare(`SELECT pro_until FROM user_subscriptions WHERE tg_id = ?`).bind(tgId).first().catch(() => null);
     const baseTime = Math.max(now, Number(existing?.pro_until || 0));
-    const nextUntil = baseTime + PRO_DURATION_MS;
+    const nextUntil = baseTime + (Number(durationMs) || PRO_DURATION_MS);
 
     await db.prepare(`
         INSERT INTO user_subscriptions (tg_id, plan, pro_until, source, last_tx_id, updated_at)
@@ -965,6 +976,94 @@ ${streakLine}`,
 /* =========================================================================
    ГЛАВНЫЙ ROUTER WORKER
    ========================================================================= */
+
+async function handleAiMenuPick(request, env) {
+    const { key: userKey } = await resolveAiUserKey(request, env);
+    if (!userKey) return jsonRes({ error: "Требуется запуск внутри Telegram Mini App" }, 401);
+    const apiKey = env.OPENROUTER_API_KEY || env.OPENROUTER_KEY || "";
+    if (!apiKey) return jsonRes({ error: "OPENROUTER_API_KEY missing" }, 503);
+
+    const rl = checkRateLimit(`ai:${userKey}`, 8, 60 * 1000);
+    if (!rl.allowed) return jsonRes({ error: "Слишком частые запросы. Подожди минуту." }, 429, _activeCorsHeaders, { "Retry-After": String(rl.retryAfter) });
+
+    const tgIdNum = Number(String(userKey).startsWith("tg:") ? String(userKey).slice(3) : 0);
+    if (env.DB && tgIdNum) {
+        const proState = await getUserProState(env.DB, tgIdNum, env);
+        if (!proState.isPro) {
+            return jsonRes({
+                error: "Подбор блюд по фото меню кафе («Что заказать?») доступен в NutriX PRO.",
+                code: "pro_required"
+            }, 402);
+        }
+    }
+
+    const body = await request.json().catch(() => ({}));
+    const imgB64 = String(body.image_base64 || "").trim();
+    const imgCheck = validateImageDataUrl(imgB64, 600 * 1024);
+    if (!imgCheck.ok) {
+        return jsonRes({ error: imgCheck.error }, imgCheck.error.includes("размер") ? 413 : 400);
+    }
+
+    const remKcal = Math.max(150, Math.min(4000, Number(body.remKcal) || 650));
+    const remProtein = Math.max(10, Math.min(300, Number(body.remProtein) || 45));
+    const remFat = Math.max(5, Math.min(200, Number(body.remFat) || 22));
+    const remCarbs = Math.max(10, Math.min(450, Number(body.remCarbs) || 65));
+
+    const quota = await checkAndIncrementAiQuota(env.DB, userKey, env, 2);
+    if (!quota.allowed) {
+        return jsonRes({ error: `Дневной лимит AI-расчётов исчерпан (${quota.limit}/день).`, quota }, 429);
+    }
+
+    const userParts = [
+        {
+            type: "text",
+            text: `Прочитай меню ресторана/кафе на фото и выбери ТОП-3 лучших блюда, которые идеально впишутся в остаток КБЖУ пользователя на сегодня: ${remKcal} ккал (Белки ${remProtein} г, Жиры ${remFat} г, Углеводы ${remCarbs} г). Верни строго один JSON-объект без лишнего текста: {"picks":[{"title":"название блюда из меню","reason":"коротко почему подходит (1 предложение)","kcal":number,"protein":number,"fat":number,"carbs":number,"matchPct":number}]}`
+        },
+        {
+            type: "image_url",
+            image_url: { url: imgB64 }
+        }
+    ];
+
+    const models = ["google/gemini-2.5-flash", "google/gemini-2.0-flash-001", "openai/gpt-4o-mini"];
+    for (const model of models) {
+        try {
+            const resp = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+                method: "POST",
+                headers: {
+                    "Authorization": `Bearer ${apiKey}`,
+                    "Content-Type": "application/json",
+                    "HTTP-Referer": "https://xionix69.github.io/NutriX/",
+                    "X-Title": "NutriX Cafe Menu Picker"
+                },
+                body: JSON.stringify({
+                    model,
+                    messages: [{ role: "user", content: userParts }],
+                    temperature: 0.25,
+                    max_tokens: 650
+                })
+            });
+            if (!resp.ok) continue;
+            const data = await resp.json().catch(() => null);
+            const raw = String(data?.choices?.[0]?.message?.content || "").trim();
+            const m = raw.match(/\{[\s\S]*\}/);
+            if (!m) continue;
+            const parsed = JSON.parse(m[0]);
+            const picks = Array.isArray(parsed?.picks) ? parsed.picks.slice(0, 3).map(p => ({
+                title: String(p.title || "Блюдо из меню").slice(0, 80),
+                reason: String(p.reason || "Хорошо вписывается в остаток дня").slice(0, 140),
+                kcal: Math.max(50, Math.round(Number(p.kcal) || 400)),
+                protein: Math.max(0, Math.round(Number(p.protein) || 25)),
+                fat: Math.max(0, Math.round(Number(p.fat) || 14)),
+                carbs: Math.max(0, Math.round(Number(p.carbs) || 35)),
+                matchPct: Math.max(50, Math.min(99, Math.round(Number(p.matchPct) || 90)))
+            })) : [];
+            if (picks.length) return jsonRes({ picks });
+        } catch (e) {}
+    }
+    return jsonRes({ error: "Не удалось распознать меню на фото. Попробуй снять крупнее и чётче." }, 502);
+}
+
 export default {
     async scheduled(event, env, ctx) {
         ctx.waitUntil(runScheduledNikoPushes(env));
@@ -1033,7 +1132,8 @@ export default {
                         await env.DB.prepare(`
                             UPDATE payment_transactions SET status = 'confirmed', external_id = ?, confirmed_at = ? WHERE id = ?
                         `).bind(chargeId, Date.now(), txId).run();
-                        await activateProForUser(env, env.DB, payerId, payerName, "stars", txId, Number(tx.discount_pct) > 0);
+                        const isYearlyStars = Number(tx.amount_stars) >= PRO_YEARLY_PRICE_STARS;
+                        await activateProForUser(env, env.DB, payerId, payerName, "stars", txId, Number(tx.discount_pct) > 0, isYearlyStars ? PRO_YEARLY_DURATION_MS : PRO_DURATION_MS);
                     }
                 }
             }
@@ -1065,7 +1165,8 @@ export default {
                             UPDATE payment_transactions SET status = 'confirmed', external_id = ?, confirmed_at = ? WHERE id = ?
                         `).bind(extId || tx.external_id, Date.now(), tx.id).run();
                         const mem = await env.DB.prepare(`SELECT first_name FROM family_members WHERE tg_id = ? LIMIT 1`).bind(tx.tg_id).first().catch(() => null);
-                        await activateProForUser(env, env.DB, Number(tx.tg_id), mem?.first_name || "Участник семьи", "platega", tx.id, Number(tx.discount_pct) > 0);
+                        const isYearlyPl = Number(tx.amount_rub) >= PRO_YEARLY_PRICE_RUB;
+                        await activateProForUser(env, env.DB, Number(tx.tg_id), mem?.first_name || "Участник семьи", "platega", tx.id, Number(tx.discount_pct) > 0, isYearlyPl ? PRO_YEARLY_DURATION_MS : PRO_DURATION_MS);
                     }
                 }
             }
@@ -1089,10 +1190,12 @@ export default {
                 if (!env.PLATEGA_MERCHANT_ID || !env.PLATEGA_SECRET) {
                     return jsonRes({ error: "Оплата через Platega скоро заработает — пока можно оплатить Telegram Stars." }, 503);
                 }
+                const reqBody = await request.json().catch(() => ({}));
+                const isYearly = reqBody?.plan === "yearly";
                 const st = await getUserProState(env.DB, tgUser.id, env);
                 const txId = crypto.randomUUID();
-                const discountPct = st.discount ? st.discount.pct : 0;
-                const amountRub = st.priceRub;
+                const discountPct = (!isYearly && st.discount) ? st.discount.pct : 0;
+                const amountRub = isYearly ? PRO_YEARLY_PRICE_RUB : st.priceRub;
 
                 await env.DB.prepare(`
                     INSERT INTO payment_transactions (id, tg_id, provider, external_id, amount_rub, amount_stars, discount_pct, status, created_at, confirmed_at)
@@ -1110,7 +1213,7 @@ export default {
                     body: JSON.stringify({
                         paymentMethod: 2,
                         paymentDetails: { amount: amountRub, currency: "RUB" },
-                        description: discountPct ? "NutriX PRO (30 дней, семейная скидка 40%)" : "NutriX PRO (30 дней)",
+                        description: isYearly ? "NutriX PRO (1 год, выгода 34%)" : (discountPct ? "NutriX PRO (30 дней, семейная скидка 40%)" : "NutriX PRO (30 дней)"),
                         return: returnUrl,
                         failedUrl: returnUrl,
                         payload: txId
@@ -1134,10 +1237,12 @@ export default {
                 const botToken = env.TELEGRAM_BOT_TOKEN || env.BOT_TOKEN;
                 if (!botToken) return jsonRes({ error: "Telegram Stars временно недоступны" }, 503);
 
+                const reqBody = await request.json().catch(() => ({}));
+                const isYearly = reqBody?.plan === "yearly";
                 const st = await getUserProState(env.DB, tgUser.id, env);
                 const txId = crypto.randomUUID();
-                const discountPct = st.discount ? st.discount.pct : 0;
-                const amountStars = st.priceStars;
+                const discountPct = (!isYearly && st.discount) ? st.discount.pct : 0;
+                const amountStars = isYearly ? PRO_YEARLY_PRICE_STARS : st.priceStars;
 
                 await env.DB.prepare(`
                     INSERT INTO payment_transactions (id, tg_id, provider, external_id, amount_rub, amount_stars, discount_pct, status, created_at, confirmed_at)
@@ -1148,14 +1253,14 @@ export default {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({
-                        title: "NutriX PRO — 30 дней",
+                        title: isYearly ? "NutriX PRO — 1 год (−34%)" : "NutriX PRO — 30 дней",
                         description: discountPct
                             ? "Безлимит AI-фото еды, Zero-Guilt «Переел?», адаптивный TDEE и семейная скидка 40%."
                             : "Безлимит AI-фото еды, Zero-Guilt «Переел?», адаптивный TDEE и скидка 40% для семьи.",
                         payload: `pro:${tgUser.id}:${txId}`,
                         provider_token: "",
                         currency: "XTR",
-                        prices: [{ label: "NutriX PRO (30 дней)", amount: amountStars }]
+                        prices: [{ label: isYearly ? "NutriX PRO (365 дней)" : "NutriX PRO (30 дней)", amount: amountStars }]
                     })
                 });
                 const invData = await invRes.json().catch(() => ({}));
@@ -1174,6 +1279,9 @@ export default {
         }
         if (path === "/ai/photo" && request.method === "POST") {
             return handleAiPhoto(request, env);
+        }
+        if (path === "/ai/menu-pick" && request.method === "POST") {
+            return handleAiMenuPick(request, env);
         }
 
         // 2b. Настройки умных уведомлений Нико (/user/push-prefs)

@@ -7119,202 +7119,454 @@ html.nx-low-power .nav-item::before {
 .nx-pro-overlay {
     position: fixed;
     inset: 0;
-    z-index: 9900;
-    background: var(--nx-overlay-bg);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
+    z-index: 950;
     display: flex;
     align-items: flex-end;
     justify-content: center;
     padding: 12px;
+    background: rgba(5, 8, 14, 0.78);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    animation: nxProFadeIn 0.2s ease-out;
+}
+.nx-pro-overlay.hidden { display: none; }
+
+@keyframes nxProFadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+@keyframes nxProSheetUp {
+    from { transform: translateY(28px) scale(0.98); opacity: 0; }
+    to { transform: translateY(0) scale(1); opacity: 1; }
+}
+@keyframes nxProShimmer {
+    0% { transform: translateX(-120%) skewX(-20deg); }
+    100% { transform: translateX(220%) skewX(-20deg); }
 }
 
 .nx-pro-sheet {
+    position: relative;
     width: 100%;
-    max-width: 460px;
-    max-height: 90vh;
+    max-width: 440px;
+    max-height: 92vh;
     overflow-y: auto;
-    border-radius: 26px;
-    background: var(--nx-surface);
-    border: 1px solid var(--nx-border-strong);
-    box-shadow: var(--nx-specular), var(--nx-sheet-shadow);
-    padding: 18px 18px calc(18px + env(safe-area-inset-bottom, 0px));
-    animation: nxSheetUp 240ms var(--nx-ease-smooth);
+    overflow-x: hidden;
+    border-radius: 28px;
+    padding: 18px 16px 20px;
+    background: linear-gradient(168deg, #0E1522 0%, #090D14 55%, #070B11 100%);
+    border: 1px solid rgba(16, 229, 155, 0.22);
+    box-shadow: 0 24px 70px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    color: #F8FAFC;
+    animation: nxProSheetUp 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.nx-pro-aura {
+    position: absolute;
+    top: -90px;
+    left: 50%;
+    width: 320px;
+    height: 190px;
+    transform: translateX(-50%);
+    background: radial-gradient(ellipse at center, rgba(16, 229, 155, 0.34) 0%, rgba(34, 211, 238, 0.18) 45%, transparent 72%);
+    pointer-events: none;
+    filter: blur(14px);
 }
 
 .nx-pro-head {
+    position: relative;
+    z-index: 1;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin-bottom: 12px;
+    gap: 12px;
+    margin-bottom: 14px;
 }
-
-.nx-pro-badge {
-    padding: 4px 10px;
-    border-radius: 999px;
-    background: linear-gradient(135deg, var(--nx-mint), var(--nx-mint-2));
-    color: var(--nx-on-mint);
-    font-size: 11px;
-    font-weight: 800;
-    letter-spacing: 0.06em;
+.nx-pro-brand-wrap {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    min-width: 0;
 }
-
+.nx-pro-emblem {
+    flex: 0 0 40px;
+    width: 40px;
+    height: 40px;
+    border-radius: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
+    font-weight: 900;
+    letter-spacing: -0.04em;
+    color: #061310;
+    background: linear-gradient(135deg, #10E59B 0%, #22D3EE 100%);
+    box-shadow: 0 0 24px rgba(16, 229, 155, 0.45);
+}
+.nx-pro-brand-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+.nx-pro-title-row {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+}
 .nx-pro-title {
     font-size: 19px;
     font-weight: 800;
-    letter-spacing: -0.03em;
+    letter-spacing: -0.02em;
+    color: #FFFFFF;
+}
+.nx-pro-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 7px;
+    border-radius: 999px;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    color: #061310;
+    background: linear-gradient(135deg, #10E59B, #22D3EE);
+}
+.nx-pro-subtitle {
+    font-size: 12px;
+    color: #94A3B8;
+}
+.nx-pro-close-btn {
+    flex: 0 0 34px;
+    width: 34px;
+    height: 34px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.06);
+    color: #CBD5E1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
 }
 
 .nx-pro-reason {
+    position: relative;
+    z-index: 1;
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 9px 12px;
-    border-radius: 14px;
-    background: var(--nx-mint-dim);
-    border: 1px solid var(--nx-mint-line);
-    color: var(--nx-mint);
-    font-size: 12px;
-    font-weight: 600;
+    gap: 10px;
+    padding: 10px 12px;
     margin-bottom: 12px;
+    border-radius: 14px;
+    background: rgba(245, 176, 65, 0.12);
+    border: 1px solid rgba(245, 176, 65, 0.3);
+    font-size: 12.5px;
+    line-height: 1.35;
+    color: #FDE68A;
+}
+.nx-pro-reason-ico {
+    flex: 0 0 22px;
+    width: 22px;
+    height: 22px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #F5B041;
 }
 
 .nx-pro-disc-banner {
-    padding: 12px 14px;
-    border-radius: 18px;
-    background: rgba(245, 176, 65, 0.12);
-    border: 1px solid rgba(245, 176, 65, 0.34);
+    position: relative;
+    z-index: 1;
+    padding: 11px 13px;
     margin-bottom: 12px;
+    border-radius: 16px;
+    background: linear-gradient(135deg, rgba(16, 229, 155, 0.15), rgba(34, 211, 238, 0.08));
+    border: 1px solid rgba(16, 229, 155, 0.34);
 }
-
+.nx-pro-disc-pill {
+    display: inline-block;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    color: #10E59B;
+    margin-bottom: 4px;
+}
 .nx-pro-disc-text {
     font-size: 12.5px;
-    line-height: 1.4;
-    margin-top: 7px;
-    color: var(--nx-text);
+    line-height: 1.38;
+    color: #E2E8F0;
 }
 
-.nx-pro-price-hero,
-.nx-pro-active-box {
-    padding: 14px 16px;
-    border-radius: 20px;
-    background: var(--nx-surface-2);
-    border: 1px solid var(--nx-border-strong);
+/* Тарифы: Месяц vs Год */
+.nx-pro-plans {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
     margin-bottom: 14px;
 }
-
-.nx-pro-old-price {
-    font-size: 16px;
+.nx-pro-plan-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    text-align: left;
+    gap: 4px;
+    padding: 13px 12px 12px;
+    border-radius: 18px;
+    background: rgba(255, 255, 255, 0.035);
+    border: 1.5px solid rgba(255, 255, 255, 0.09);
+    color: #F8FAFC;
+    cursor: pointer;
+    transition: border-color 0.2s ease, background 0.2s ease, transform 0.18s ease, box-shadow 0.2s ease;
+}
+.nx-pro-plan-card:active {
+    transform: scale(0.98);
+}
+.nx-pro-plan-card.is-selected {
+    background: linear-gradient(155deg, rgba(16, 229, 155, 0.16), rgba(34, 211, 238, 0.08));
+    border-color: #10E59B;
+    box-shadow: 0 0 0 1px rgba(16, 229, 155, 0.28), 0 12px 26px -12px rgba(16, 229, 155, 0.45);
+}
+.nx-pro-plan-tag {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 7px;
+    border-radius: 999px;
+    font-size: 9.5px;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    background: rgba(255, 255, 255, 0.08);
+    color: #CBD5E1;
+    margin-bottom: 2px;
+}
+.nx-pro-plan-tag.is-emerald {
+    background: linear-gradient(135deg, #10E59B, #22D3EE);
+    color: #061310;
+}
+.nx-pro-plan-tag.is-amber {
+    background: rgba(245, 176, 65, 0.22);
+    color: #FCD34D;
+}
+.nx-pro-plan-name {
+    font-size: 12px;
+    font-weight: 600;
+    color: #CBD5E1;
+}
+.nx-pro-plan-price-row {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    margin-top: 1px;
+}
+.nx-pro-plan-price-row strong {
+    font-size: 21px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    color: #FFFFFF;
+}
+.nx-pro-plan-price-row s {
+    font-size: 12px;
+    color: #64748B;
+}
+.nx-pro-plan-sub {
+    font-size: 10.5px;
+    line-height: 1.3;
+    color: #94A3B8;
+}
+.nx-pro-plan-save {
+    font-size: 10.5px;
     font-weight: 700;
-    color: var(--nx-text-muted);
-    text-decoration: line-through;
+    line-height: 1.3;
+    color: #34F5B2;
 }
 
-.nx-pro-price-note {
-    font-size: 11.5px;
-    color: var(--nx-text-muted);
-    margin-top: 6px;
+.nx-pro-active-box {
+    position: relative;
+    z-index: 1;
+    padding: 14px;
+    margin-bottom: 14px;
+    border-radius: 18px;
+    background: linear-gradient(135deg, rgba(16, 229, 155, 0.16), rgba(34, 211, 238, 0.08));
+    border: 1px solid rgba(16, 229, 155, 0.36);
 }
-
+.nx-pro-active-pill {
+    display: inline-block;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    color: #061310;
+    background: #10E59B;
+    margin-bottom: 6px;
+}
 .nx-pro-active-title {
     font-size: 17px;
     font-weight: 800;
-    margin-top: 10px;
+    color: #FFFFFF;
 }
-
 .nx-pro-active-sub {
-    font-size: 12px;
-    color: var(--nx-text-muted);
-    margin-top: 4px;
+    font-size: 12.5px;
     line-height: 1.4;
+    color: #CBD5E1;
+    margin-top: 4px;
 }
 
+/* Идеально выровненный список возможностей */
 .nx-pro-features {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    margin-bottom: 16px;
-}
-
-.nx-pro-feat {
-    display: flex;
-    align-items: flex-start;
-    gap: 11px;
-}
-
-.nx-pro-feat-ico {
-    width: 32px;
-    height: 32px;
-    border-radius: 10px;
-    background: var(--nx-mint-dim);
-    border: 1px solid var(--nx-mint-line);
-    color: var(--nx-mint);
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-}
-
-.nx-pro-feat strong {
-    display: block;
-    font-size: 13.5px;
-    font-weight: 700;
-}
-
-.nx-pro-feat span {
-    display: block;
-    font-size: 11.5px;
-    color: var(--nx-text-muted);
-    margin-top: 1px;
-}
-
-.nx-pro-pay-stack {
+    position: relative;
+    z-index: 1;
     display: flex;
     flex-direction: column;
     gap: 8px;
+    margin-bottom: 16px;
 }
-
-.nx-pro-pay-btn {
+.nx-pro-feat {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    padding: 14px 16px;
-    border-radius: 16px;
-    font-size: 14px;
+    gap: 12px;
+    padding: 9px 11px;
+    border-radius: 15px;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.055);
+}
+.nx-pro-feat-ico {
+    flex: 0 0 36px;
+    width: 36px;
+    height: 36px;
+    border-radius: 11px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(16, 229, 155, 0.12);
+    color: #10E59B;
+}
+.nx-pro-feat-ico svg {
+    display: block;
+    width: 18px;
+    height: 18px;
+}
+.nx-pro-feat-ico.is-emerald { background: rgba(16, 229, 155, 0.14); color: #10E59B; }
+.nx-pro-feat-ico.is-amber   { background: rgba(245, 176, 65, 0.15); color: #F5B041; }
+.nx-pro-feat-ico.is-cyan    { background: rgba(34, 211, 238, 0.14); color: #22D3EE; }
+.nx-pro-feat-ico.is-sky     { background: rgba(56, 189, 248, 0.15); color: #38BDF8; }
+.nx-pro-feat-ico.is-violet  { background: rgba(167, 139, 250, 0.15); color: #C4B5FD; }
+.nx-pro-feat-ico.is-rose    { background: rgba(244, 114, 182, 0.15); color: #F9A8D4; }
+
+.nx-pro-feat-copy {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+}
+.nx-pro-feat-copy strong {
+    font-size: 13px;
     font-weight: 700;
+    line-height: 1.25;
+    color: #F8FAFC;
+}
+.nx-pro-feat-copy span {
+    font-size: 11.5px;
+    line-height: 1.3;
+    color: #94A3B8;
 }
 
-.nx-pro-stars-btn {
+/* Кнопки оплаты */
+.nx-pro-pay-stack {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+}
+.nx-pro-cta-primary {
+    position: relative;
+    overflow: hidden;
     width: 100%;
+    min-height: 52px;
+    padding: 12px 16px;
+    border: none;
+    border-radius: 16px;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 13px 16px;
-    border-radius: 16px;
-    border: 1px solid var(--nx-border-strong);
-    background: var(--nx-surface-2);
-    color: var(--nx-text);
+    gap: 10px;
+    background: linear-gradient(135deg, #10E59B 0%, #22D3EE 100%);
+    color: #05130F;
+    font-size: 14px;
+    font-weight: 800;
+    cursor: pointer;
+    box-shadow: 0 12px 30px -10px rgba(16, 229, 155, 0.6);
+    transition: transform 0.16s ease, opacity 0.16s ease;
+}
+.nx-pro-cta-primary::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 45%;
+    height: 100%;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.38), transparent);
+    animation: nxProShimmer 3.2s ease-in-out infinite;
+    pointer-events: none;
+}
+.nx-pro-cta-primary:active { transform: scale(0.985); }
+.nx-pro-cta-primary:disabled { opacity: 0.6; }
+.nx-pro-cta-left {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+.nx-pro-cta-left svg { display: block; flex-shrink: 0; }
+.nx-pro-cta-price {
+    font-size: 15px;
+    font-weight: 900;
+    white-space: nowrap;
+}
+.nx-pro-cta-price small {
+    font-size: 11px;
+    font-weight: 700;
+    opacity: 0.78;
+}
+
+.nx-pro-cta-stars {
+    width: 100%;
+    min-height: 46px;
+    padding: 10px 16px;
+    border-radius: 15px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.055);
+    color: #F8FAFC;
     font-size: 13.5px;
     font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
     cursor: pointer;
-    transition: transform 160ms var(--nx-ease-spring), border-color 180ms ease;
+    transition: background 0.16s ease, transform 0.16s ease;
 }
-
-.nx-pro-stars-btn:active {
-    transform: scale(0.975);
-    border-color: var(--nx-mint-line);
-}
+.nx-pro-cta-stars .nx-pro-cta-left svg { color: #F5B041; }
+.nx-pro-cta-stars:active { transform: scale(0.985); background: rgba(255, 255, 255, 0.1); }
+.nx-pro-cta-stars:disabled { opacity: 0.6; }
 
 .nx-pro-err {
     padding: 9px 12px;
     border-radius: 12px;
-    background: var(--nx-danger-dim);
-    color: var(--nx-danger);
+    background: rgba(239, 68, 68, 0.14);
+    border: 1px solid rgba(239, 68, 68, 0.35);
+    color: #FCA5A5;
     font-size: 12px;
-    font-weight: 600;
-    text-align: center;
+    line-height: 1.35;
 }
-
+.nx-pro-err.hidden { display: none; }
+.nx-pro-trust-note {
+    text-align: center;
+    font-size: 11px;
+    color: #64748B;
+    margin-top: 2px;
+}
 
 /* =========================================================================
    NUTRIX v17.1 — ЖИВОЕ ДЕРЕВО СЕРИИ (BENTO STREAK TREE)
@@ -7428,11 +7680,12 @@ html.nx-low-power .nav-item::before {
     gap: 8px;
 }
 .nx-tree-badge {
-    font-size: 11px;
+    font-size: 10px;
     font-weight: 700;
-    letter-spacing: 0.03em;
-    text-transform: uppercase;
-    padding: 3px 8px;
+    letter-spacing: 0.01em;
+    text-transform: none;
+    white-space: nowrap;
+    padding: 2px 7px;
     border-radius: 999px;
     background: rgba(255, 255, 255, 0.06);
     color: var(--nx-text-muted, #94A3B8);
@@ -7604,3 +7857,360 @@ html.nx-low-power .nav-item::before {
     background: #F8FAFC;
     border-color: rgba(15, 23, 42, 0.08);
 }
+
+
+/* =========================================================================
+   NUTRIX v18 — ГРУСТНЫЙ НИКО У ДЕРЕВА + VOICE-TO-MACROS + ИТОГИ НЕДЕЛИ
+   ========================================================================= */
+.nx-tree-wilted-scene {
+    position: relative;
+    width: 88px;
+    height: 82px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.nx-tree-svg--wilted {
+    width: 88px;
+    height: 82px;
+}
+.nx-tree-sad-niko {
+    position: absolute;
+    right: -4px;
+    bottom: 2px;
+    width: 44px;
+    height: 44px;
+    object-fit: contain;
+    pointer-events: none;
+    filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.45));
+}
+
+.nx-voice-hero {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 0 16px;
+}
+.nx-voice-mic-btn {
+    position: relative;
+    width: 72px;
+    height: 72px;
+    border-radius: 999px;
+    border: 1.5px solid rgba(16, 229, 155, 0.42);
+    background: linear-gradient(135deg, rgba(16, 229, 155, 0.18), rgba(34, 211, 238, 0.14));
+    color: #10E59B;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    box-shadow: 0 10px 28px -10px rgba(16, 229, 155, 0.5);
+    transition: transform 0.18s ease, background 0.2s ease;
+}
+.nx-voice-mic-btn:active { transform: scale(0.95); }
+.nx-voice-mic-btn.is-recording {
+    background: linear-gradient(135deg, #10E59B, #22D3EE);
+    color: #05130F;
+    border-color: #34F5B2;
+}
+.nx-voice-ring {
+    position: absolute;
+    inset: -8px;
+    border-radius: 999px;
+    border: 2px solid rgba(16, 229, 155, 0.45);
+    opacity: 0;
+    pointer-events: none;
+}
+.nx-voice-mic-btn.is-recording .nx-voice-ring {
+    animation: nxVoicePulse 1.35s ease-out infinite;
+}
+@keyframes nxVoicePulse {
+    0% { transform: scale(0.92); opacity: 0.85; }
+    100% { transform: scale(1.38); opacity: 0; }
+}
+.nx-voice-status {
+    font-size: 12.5px;
+    color: var(--nx-text-muted, #94A3B8);
+    text-align: center;
+}
+.nx-voice-card {
+    padding: 12px;
+    border-radius: 16px;
+    background: rgba(16, 229, 155, 0.08);
+    border: 1px solid rgba(16, 229, 155, 0.25);
+}
+.nx-voice-card-title {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--nx-text, #F8FAFC);
+}
+
+.nx-digest-box {
+    padding: 12px 13px;
+    border-radius: 16px;
+    background: rgba(34, 211, 238, 0.08);
+    border: 1px solid rgba(34, 211, 238, 0.24);
+    margin-bottom: 12px;
+}
+.nx-digest-lbl {
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    color: #22D3EE;
+    margin-bottom: 5px;
+}
+.nx-digest-val {
+    font-size: 13px;
+    line-height: 1.4;
+    color: var(--nx-text, #F8FAFC);
+}
+.nx-digest-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.nx-digest-step {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.035);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+}
+.nx-digest-step span {
+    flex: 0 0 22px;
+    width: 22px;
+    height: 22px;
+    border-radius: 999px;
+    background: rgba(16, 229, 155, 0.16);
+    color: #10E59B;
+    font-size: 11px;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.nx-digest-step p {
+    margin: 0;
+    font-size: 12.5px;
+    line-height: 1.38;
+    color: var(--nx-text, #E2E8F0);
+}
+[data-theme="daylight"] .nx-digest-box {
+    background: #F0F9FF;
+    border-color: rgba(2, 132, 199, 0.22);
+}
+[data-theme="daylight"] .nx-digest-step {
+    background: #F8FAFC;
+    border-color: rgba(15, 23, 42, 0.08);
+}
+
+
+/* =========================================================================
+   NUTRIX v18.1 (ШАГ 2) — БЮДЖЕТНЫЙ КОНСТРУКТОР + РАДАР МИКРОНУТРИЕНТОВ
+   ========================================================================= */
+.nx-budget-presets {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin-bottom: 12px;
+}
+.nx-budget-preset {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    text-align: left;
+    gap: 2px;
+    padding: 10px 9px;
+    border-radius: 15px;
+    border: 1.5px solid rgba(255, 255, 255, 0.08);
+    background: rgba(255, 255, 255, 0.035);
+    color: var(--nx-text, #F8FAFC);
+    cursor: pointer;
+    transition: border-color 0.18s ease, background 0.18s ease;
+}
+.nx-budget-preset.is-selected {
+    border-color: #10E59B;
+    background: rgba(16, 229, 155, 0.13);
+}
+.nx-budget-preset strong { font-size: 13.5px; font-weight: 800; }
+.nx-budget-preset span { font-size: 11px; font-weight: 700; color: #10E59B; }
+.nx-budget-preset small { font-size: 10px; line-height: 1.25; color: var(--nx-text-muted, #94A3B8); }
+
+.nx-budget-range-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--nx-text-muted, #94A3B8);
+}
+.nx-budget-range-wrap input[type="range"] {
+    width: 100%;
+    accent-color: #10E59B;
+}
+
+.nx-micro-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+.nx-micro-row {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+.nx-micro-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12.5px;
+    color: var(--nx-text, #F8FAFC);
+}
+.nx-micro-head span {
+    font-size: 11.5px;
+    color: var(--nx-text-muted, #94A3B8);
+}
+.nx-micro-head b {
+    color: var(--nx-text, #F8FAFC);
+}
+.nx-micro-track {
+    width: 100%;
+    height: 7px;
+    border-radius: 999px;
+    background: rgba(148, 163, 184, 0.18);
+    overflow: hidden;
+}
+.nx-micro-fill {
+    height: 100%;
+    border-radius: 999px;
+    transition: width 0.35s ease;
+}
+.nx-micro-fill.is-good { background: linear-gradient(90deg, #10E59B, #22D3EE); }
+.nx-micro-fill.is-mid  { background: linear-gradient(90deg, #F5B041, #FCD34D); }
+.nx-micro-fill.is-low  { background: linear-gradient(90deg, #FB7185, #F43F5E); }
+
+[data-theme="daylight"] .nx-budget-preset {
+    background: #F8FAFC;
+    border-color: rgba(15, 23, 42, 0.1);
+}
+[data-theme="daylight"] .nx-budget-preset.is-selected {
+    background: rgba(16, 229, 155, 0.14);
+    border-color: #059669;
+}
+
+
+/* =========================================================================
+   NUTRIX v18.2 (ШАГ 3) — МЕНЮ КАФЕ (AI) + ОБЩАЯ КАСТРЮЛЯ (СЕМЬЯ PRO)
+   ========================================================================= */
+.nx-cafe-upload-box {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    border-radius: 16px;
+    border: 1.5px dashed rgba(16, 229, 155, 0.42);
+    background: rgba(16, 229, 155, 0.07);
+    color: #10E59B;
+    font-size: 13.5px;
+    font-weight: 700;
+    cursor: pointer;
+}
+.nx-cafe-upload-box > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+.nx-cafe-preview {
+    width: 100%;
+    max-height: 190px;
+    object-fit: cover;
+    border-radius: 14px;
+    margin-top: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+}
+.nx-cafe-picks {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 12px;
+}
+.nx-cafe-pick-card {
+    padding: 12px;
+    border-radius: 16px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.nx-cafe-pick-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 13.5px;
+    color: var(--nx-text, #F8FAFC);
+}
+.nx-cafe-match {
+    flex-shrink: 0;
+    font-size: 10.5px;
+    font-weight: 800;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: rgba(16, 229, 155, 0.16);
+    color: #10E59B;
+}
+.nx-cafe-pick-reason {
+    font-size: 12px;
+    line-height: 1.35;
+    color: var(--nx-text-muted, #94A3B8);
+    margin-top: 4px;
+}
+.nx-cafe-pick-macros {
+    font-size: 12px;
+    font-weight: 700;
+    color: #22D3EE;
+    margin-top: 6px;
+}
+
+.nx-pot-controls {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-bottom: 12px;
+}
+.nx-pot-presets {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+}
+.nx-pot-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.nx-pot-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 11px 12px;
+    border-radius: 15px;
+    background: rgba(16, 229, 155, 0.08);
+    border: 1px solid rgba(16, 229, 155, 0.24);
+}
+.nx-pot-person, .nx-pot-grams {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+.nx-pot-grams { text-align: right; }
+.nx-pot-person strong { font-size: 13.5px; color: var(--nx-text, #F8FAFC); }
+.nx-pot-person span { font-size: 11px; color: var(--nx-text-muted, #94A3B8); }
+.nx-pot-grams strong { font-size: 18px; font-weight: 800; color: #10E59B; }
+.nx-pot-grams span { font-size: 11px; color: var(--nx-text-muted, #94A3B8); }
+
+[data-theme="daylight"] .nx-cafe-pick-card,
+[data-theme="daylight"] .nx-pot-row {
+    background: #F8FAFC;
+    border-color: rgba(15, 23, 42, 0.09);
+}
+[data-theme="daylight"] .nx-pot-grams strong { color: #059669; }

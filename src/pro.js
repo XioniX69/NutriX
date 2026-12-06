@@ -1,12 +1,11 @@
 /* =========================================================================
-   NUTRIX v17 — src/pro.js
-   Подписка NutriX PRO (150 ₽/мес · 100 Stars):
-   • Серверная проверка статуса (/pro/status) и семейной скидки 40% (90 ₽ / 60 ★)
+   NUTRIX v17.2 — src/pro.js
+   Подписка NutriX PRO (Месяц 150 ₽ / Год 1 190 ₽ −34% · Telegram Stars):
+   • Серверная проверка статуса (/pro/status) и семейной скидки 40% (90 ₽ / 60 Stars)
    • Двойная оплата: Platega.io (СБП / карта) + Telegram Stars (XTR)
-   • Мягкая бенто-шторка без навязчивых всплывающих окон
+   • Футуристичный стеклянный Aura-пейволл с выбором тарифа и расчётом экономии
    ========================================================================= */
 
-import { renderIcon } from "./icons.js";
 import { escapeHtml } from "./math.js";
 import {
     store,
@@ -26,6 +25,12 @@ const DEFAULT_PRO_STATE = {
     basePriceStars: 100,
     priceRub: 150,
     priceStars: 100,
+    yearlyPriceRub: 1190,
+    yearlyBaseRub: 1800,
+    yearlySaveRub: 610,
+    yearlySavePct: 34,
+    yearlyPriceStars: 790,
+    yearlyBaseStars: 1200,
     discount: null,
     photoUsedWeek: 0,
     photoFreeLimit: 3,
@@ -36,6 +41,10 @@ const DEFAULT_PRO_STATE = {
 let _proHooks = {
     onShowToast: () => {}
 };
+
+// По умолчанию выбран годовой тариф (максимальная выгода), но если активна семейная скидка −40%, начинаем с месяца
+let _selectedBillingPlan = "yearly";
+let _lastModalReason = "";
 
 export function registerProHooks(hooks = {}) {
     _proHooks = { ..._proHooks, ...hooks };
@@ -82,7 +91,7 @@ export function updateProfileProCard() {
     if (st.isPro) {
         if (chipEl) chipEl.textContent = "активна";
         if (titleEl) titleEl.textContent = "NutriX PRO";
-        if (subEl) subEl.textContent = `Осталось ${st.daysLeft} дн. · Безлимит фото и Zero-Guilt`;
+        if (subEl) subEl.textContent = `Осталось ${st.daysLeft} дн. · Все AI и PRO-функции открыты`;
         if (priceEl) priceEl.textContent = "PRO";
     } else if (st.discount?.active) {
         if (chipEl) chipEl.textContent = `скидка −${st.discount.pct}%`;
@@ -92,8 +101,8 @@ export function updateProfileProCard() {
     } else {
         if (chipEl) chipEl.textContent = "подписка";
         if (titleEl) titleEl.textContent = "NutriX PRO";
-        if (subEl) subEl.textContent = "Безлимит фото еды, Zero-Guilt и −40% семье";
-        if (priceEl) priceEl.textContent = `${st.basePriceRub} ₽`;
+        if (subEl) subEl.textContent = "От 99 ₽/мес при оплате за год · −40% семье";
+        if (priceEl) priceEl.textContent = "от 99 ₽";
     }
 }
 
@@ -116,104 +125,181 @@ export function closeProModal() {
     if (el) el.classList.add("hidden");
 }
 
+export function selectProBillingPlan(plan) {
+    _selectedBillingPlan = plan === "monthly" ? "monthly" : "yearly";
+    hapticSelect();
+    const el = document.getElementById("nx-pro-modal");
+    if (el && !el.classList.contains("hidden")) {
+        renderProModalContent(el, _lastModalReason);
+    }
+}
+
 export function openProModal(reason = "") {
     hapticSelect();
+    _lastModalReason = reason || "";
+    const st = getProState();
+    _selectedBillingPlan = st.discount?.active ? "monthly" : "yearly";
     const el = ensureProModalEl();
-    renderProModalContent(el, reason);
+    renderProModalContent(el, _lastModalReason);
     el.classList.remove("hidden");
-    // Параллельно освежаем статус с сервера, чтобы цена/скидка всегда были актуальны
     fetchProStatus().then(() => {
-        if (!el.classList.contains("hidden")) renderProModalContent(el, reason);
+        if (!el.classList.contains("hidden")) renderProModalContent(el, _lastModalReason);
     });
 }
+
+const PRO_ICONS = {
+    close: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>`,
+    camera: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.6l1.2-1.8A1.5 1.5 0 0 1 10.6 3.5h2.8a1.5 1.5 0 0 1 1.3.7L15.9 6h1.6A2.5 2.5 0 0 1 20 8.5v8.5a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17V8.5Z"/><circle cx="12" cy="12.5" r="3.2"/></svg>`,
+    zap: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2.5 4.5 13.5H11l-1 8 9.5-11H13l0-8Z"/></svg>`,
+    trend: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 7-8"/><path d="M15 7h5v5"/></svg>`,
+    shield: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4.5 6.2v5.3c0 4.6 3.1 8.4 7.5 9.5 4.4-1.1 7.5-4.9 7.5-9.5V6.2L12 3Z"/><path d="M9.2 12.2 11 14l3.8-4"/></svg>`,
+    file: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6"/><path d="M9 17h4"/></svg>`,
+    users: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 18.5c.6-3 2.8-4.5 5.5-4.5s4.9 1.5 5.5 4.5"/><circle cx="16.5" cy="9.2" r="2.4"/><path d="M16.5 14c2 0 3.7 1.1 4.2 3.5"/></svg>`,
+    star: `<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.4l2.8 5.9 6.5.9-4.7 4.5 1.1 6.4L12 17l-5.7 3.1 1.1-6.4-4.7-4.5 6.5-.9L12 2.4z"/></svg>`,
+    card: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M2.5 10h19"/><path d="M6.5 15h4"/></svg>`
+};
 
 function renderProModalContent(el, reason = "") {
     const st = getProState();
     const hasDisc = Boolean(st.discount?.active);
-    const reasonHtml = reason
-        ? `<div class="nx-pro-reason">${renderIcon("zap", { size: 15, active: true })}<span>${escapeHtml(reason)}</span></div>`
-        : "";
+    const isYearly = _selectedBillingPlan === "yearly";
 
-    const discountBanner = hasDisc
-        ? `<div class="nx-pro-disc-banner">
-               <span class="nx-bento-chip">семейная скидка −${st.discount.pct}%</span>
-               <div class="nx-pro-disc-text"><strong>${escapeHtml(st.discount.grantedByName)}</strong> уже в PRO — для тебя первый месяц за <strong>${st.priceRub} ₽</strong> вместо ${st.basePriceRub} ₽ (ещё ${st.discount.daysLeft} дн.)</div>
+    const yearlyRub = Number(st.yearlyPriceRub) || 1190;
+    const yearlyBaseRub = Number(st.yearlyBaseRub) || 1800;
+    const yearlySaveRub = Number(st.yearlySaveRub) || (yearlyBaseRub - yearlyRub);
+    const yearlySavePct = Number(st.yearlySavePct) || 34;
+    const yearlyPerMonth = Math.round(yearlyRub / 12);
+    const yearlyStars = Number(st.yearlyPriceStars) || 790;
+
+    const activePriceRub = isYearly ? yearlyRub : st.priceRub;
+    const activePriceStars = isYearly ? yearlyStars : st.priceStars;
+    const activePeriodLabel = isYearly ? "за год" : "в месяц";
+
+    const reasonHtml = reason
+        ? `<div class="nx-pro-reason">
+               <span class="nx-pro-reason-ico">${PRO_ICONS.zap}</span>
+               <span>${escapeHtml(reason)}</span>
            </div>`
         : "";
 
-    const activeHtml = st.isPro
+    const discountBanner = (!st.isPro && hasDisc)
+        ? `<div class="nx-pro-disc-banner">
+               <span class="nx-pro-disc-pill">СЕМЕЙНАЯ СКИДКА −${st.discount.pct}%</span>
+               <div class="nx-pro-disc-text"><strong>${escapeHtml(st.discount.grantedByName)}</strong> уже в PRO — твой первый месяц стоит <strong>${st.priceRub} ₽</strong> вместо ${st.basePriceRub} ₽ (осталось ${st.discount.daysLeft} дн.).</div>
+           </div>`
+        : "";
+
+    const planPickerHtml = st.isPro
         ? `<div class="nx-pro-active-box">
-               <div class="nx-bento-top">
-                   <span class="nx-bento-chip">статус</span>
-                   <span class="nx-bento-pill-tag">Активна · ${st.daysLeft} дн.</span>
+               <div class="nx-pro-active-top">
+                   <span class="nx-pro-active-pill">АКТИВНА · ${st.daysLeft} ДН.</span>
                </div>
                <div class="nx-pro-active-title">NutriX PRO подключена</div>
-               <div class="nx-pro-active-sub">Все функции открыты. Участники твоей семьи (до 4 чел.) получают скидку 40% при наличии совместных действий в семье.</div>
+               <div class="nx-pro-active-sub">Все AI-инструменты, защита Дерева серии и PDF-отчёты открыты. Участники твоей семьи (до 4 чел.) получают −40% на первый месяц.</div>
            </div>`
-        : `<div class="nx-pro-price-hero">
-               <div class="nx-bento-top">
-                   <span class="nx-bento-chip">30 дней</span>
-                   <span class="nx-bento-pill-tag">${hasDisc ? `Выгода ${st.basePriceRub - st.priceRub} ₽` : "База остаётся бесплатной"}</span>
-               </div>
-               <div class="nx-bento-metric">
-                   <strong class="nx-bento-num tabular">${st.priceRub} ₽</strong>
-                   ${hasDisc ? `<span class="nx-pro-old-price tabular">${st.basePriceRub} ₽</span>` : `<span class="nx-bento-unit">/ месяц</span>`}
-               </div>
-               <div class="nx-pro-price-note">или ${st.priceStars} Telegram Stars · отмена в любой момент</div>
+        : `<div class="nx-pro-plans" role="radiogroup" aria-label="Выбор периода подписки">
+               <button type="button" class="nx-pro-plan-card ${!isYearly ? "is-selected" : ""}" onclick="selectProBillingPlan('monthly')">
+                   ${hasDisc ? `<span class="nx-pro-plan-tag is-amber">−${st.discount.pct}% СЕМЬЯ</span>` : `<span class="nx-pro-plan-tag">ГИБКО</span>`}
+                   <div class="nx-pro-plan-name">1 месяц</div>
+                   <div class="nx-pro-plan-price-row">
+                       <strong class="tabular">${st.priceRub} ₽</strong>
+                       ${hasDisc ? `<s class="tabular">${st.basePriceRub} ₽</s>` : ""}
+                   </div>
+                   <div class="nx-pro-plan-sub">${st.priceStars} Stars · отмена в любой момент</div>
+               </button>
+               <button type="button" class="nx-pro-plan-card is-featured ${isYearly ? "is-selected" : ""}" onclick="selectProBillingPlan('yearly')">
+                   <span class="nx-pro-plan-tag is-emerald">ВЫГОДА −${yearlySavePct}%</span>
+                   <div class="nx-pro-plan-name">1 год · 99 ₽/мес</div>
+                   <div class="nx-pro-plan-price-row">
+                       <strong class="tabular">${yearlyRub.toLocaleString("ru-RU")} ₽</strong>
+                       <s class="tabular">${yearlyBaseRub.toLocaleString("ru-RU")} ₽</s>
+                   </div>
+                   <div class="nx-pro-plan-save">Экономия ${yearlySaveRub} ₽ (4 мес. в подарок)</div>
+               </button>
            </div>`;
 
+    const featuresHtml = `
+        <div class="nx-pro-features">
+            <div class="nx-pro-feat">
+                <span class="nx-pro-feat-ico is-emerald">${PRO_ICONS.camera}</span>
+                <div class="nx-pro-feat-copy">
+                    <strong>Голосовой ввод и безлимит AI-фото</strong>
+                    <span>Диктуй еду за 3 сек. и сканируй тарелки без лимита</span>
+                </div>
+            </div>
+            <div class="nx-pro-feat">
+                <span class="nx-pro-feat-ico is-amber">${PRO_ICONS.zap}</span>
+                <div class="nx-pro-feat-copy">
+                    <strong>Zero-Guilt «Переел?»</strong>
+                    <span>Мягкий пересчёт лишних калорий без срывов и чувства вины</span>
+                </div>
+            </div>
+            <div class="nx-pro-feat">
+                <span class="nx-pro-feat-ico is-cyan">${PRO_ICONS.trend}</span>
+                <div class="nx-pro-feat-copy">
+                    <strong>Итоги недели от Нико + Адаптивный TDEE</strong>
+                    <span>Персональный AI-разбор, прогноз цели и день тренировки</span>
+                </div>
+            </div>
+            <div class="nx-pro-feat">
+                <span class="nx-pro-feat-ico is-sky">${PRO_ICONS.shield}</span>
+                <div class="nx-pro-feat-copy">
+                    <strong>Заморозка серии и защита Дерева</strong>
+                    <span>2 заморозки в месяц — твоё дерево не увянет при пропуске</span>
+                </div>
+            </div>
+            <div class="nx-pro-feat">
+                <span class="nx-pro-feat-ico is-violet">${PRO_ICONS.file}</span>
+                <div class="nx-pro-feat-copy">
+                    <strong>PDF-отчёт за 30 дней и PDF-корзина</strong>
+                    <span>Готовая аналитика для тренера, врача и быстрой закупки</span>
+                </div>
+            </div>
+            <div class="nx-pro-feat">
+                <span class="nx-pro-feat-ico is-rose">${PRO_ICONS.users}</span>
+                <div class="nx-pro-feat-copy">
+                    <strong>Скидка 40% всей семье</strong>
+                    <span>До 3 близких в семье получат первый месяц PRO за 90 ₽</span>
+                </div>
+            </div>
+        </div>
+    `;
+
     const payButtons = st.isPro
-        ? `<button type="button" class="btn-primary nx-w-full" onclick="closeProModal()">Отлично, продолжить</button>`
+        ? `<button type="button" class="nx-pro-cta-primary" onclick="closeProModal()"><span>Продолжить в NutriX</span></button>`
         : `<div class="nx-pro-pay-stack">
-               <button type="button" id="nx-pay-platega-btn" class="btn-primary nx-w-full nx-pro-pay-btn" onclick="startPlategaCheckout()">
-                   <span>Оплатить СБП / Картой (Platega)</span>
-                   <strong>${st.priceRub} ₽</strong>
+               <button type="button" id="nx-pay-platega-btn" class="nx-pro-cta-primary" onclick="startPlategaCheckout()">
+                   <span class="nx-pro-cta-left">${PRO_ICONS.card}<span>Оплатить СБП / Картой</span></span>
+                   <strong class="nx-pro-cta-price tabular">${activePriceRub.toLocaleString("ru-RU")} ₽ <small>${activePeriodLabel}</small></strong>
                </button>
-               <button type="button" id="nx-pay-stars-btn" class="nx-pro-stars-btn" onclick="startStarsCheckout()">
-                   <span>Оплатить Telegram Stars</span>
-                   <strong>${st.priceStars} Stars</strong>
+               <button type="button" id="nx-pay-stars-btn" class="nx-pro-cta-stars" onclick="startStarsCheckout()">
+                   <span class="nx-pro-cta-left">${PRO_ICONS.star}<span>Telegram Stars</span></span>
+                   <strong class="tabular">${activePriceStars} Stars</strong>
                </button>
                <div id="nx-pro-pay-err" class="nx-pro-err hidden"></div>
+               <div class="nx-pro-trust-note">Мгновенная активация · Базовый дневник и график прогресса всегда бесплатны</div>
            </div>`;
 
     el.innerHTML = `
         <div class="nx-pro-sheet">
+            <div class="nx-pro-aura" aria-hidden="true"></div>
             <div class="nx-pro-head">
-                <div class="nx-row">
-                    <span class="nx-pro-badge">PRO</span>
-                    <div class="nx-pro-title">NutriX PRO</div>
+                <div class="nx-pro-brand-wrap">
+                    <span class="nx-pro-emblem">NX</span>
+                    <div class="nx-pro-brand-copy">
+                        <div class="nx-pro-title-row">
+                            <span class="nx-pro-title">NutriX</span>
+                            <span class="nx-pro-badge">PRO</span>
+                        </div>
+                        <div class="nx-pro-subtitle">Интеллектуальный автопилот питания</div>
+                    </div>
                 </div>
-                <button type="button" class="nx-icon-circle" onclick="closeProModal()" aria-label="Закрыть">${renderIcon("x", { size: 18 })}</button>
+                <button type="button" class="nx-pro-close-btn" onclick="closeProModal()" aria-label="Закрыть">${PRO_ICONS.close}</button>
             </div>
             ${reasonHtml}
             ${discountBanner}
-            ${activeHtml}
-            <div class="nx-pro-features">
-                <div class="nx-pro-feat">
-                    <span class="nx-pro-feat-ico">${renderIcon("camera", { size: 16, active: true })}</span>
-                    <div><strong>Безлимит фото еды (AI)</strong><span>Вместо 3 бесплатных фото в неделю</span></div>
-                </div>
-                <div class="nx-pro-feat">
-                    <span class="nx-pro-feat-ico">${renderIcon("zap", { size: 16, active: true })}</span>
-                    <div><strong>Zero-Guilt «Переел?»</strong><span>Мягкий пересчёт лишних калорий с учётом брендов</span></div>
-                </div>
-                <div class="nx-pro-feat">
-                    <span class="nx-pro-feat-ico">${renderIcon("users", { size: 16, active: true })}</span>
-                    <div><strong>Скидка 40% всей семье</strong><span>До 3 близких в семье получат PRO за 90 ₽ на 7 дней</span></div>
-                </div>
-                <div class="nx-pro-feat">
-                    <span class="nx-pro-feat-ico">${renderIcon("flame", { size: 16, active: true })}</span>
-                    <div><strong>Адаптивный TDEE и День тренировки</strong><span>Автопересчёт калорий по тренду веса и +углеводы под нагрузку</span></div>
-                </div>
-                <div class="nx-pro-feat">
-                    <span class="nx-pro-feat-dot"></span>
-                    <div><strong>Заморозка серии и защита Дерева</strong><span>2 заморозки в месяц — твоё дерево не увянет при пропуске</span></div>
-                </div>
-                <div class="nx-pro-feat">
-                    <span class="nx-pro-feat-dot"></span>
-                    <div><strong>PDF-отчёт прогресса и PDF-корзина</strong><span>Готовый отчёт за 30 дней для тренера или врача</span></div>
-                </div>
-            </div>
+            ${planPickerHtml}
+            ${featuresHtml}
             ${payButtons}
         </div>
     `;
@@ -241,7 +327,7 @@ export async function startPlategaCheckout() {
         const res = await fetch(`${url}/pro/checkout/platega`, {
             method: "POST",
             headers: getWorkerHeaders(true),
-            body: JSON.stringify({})
+            body: JSON.stringify({ plan: _selectedBillingPlan })
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok || !data.redirectUrl) {
@@ -251,7 +337,6 @@ export async function startPlategaCheckout() {
         if (tg?.openLink) tg.openLink(data.redirectUrl);
         else window.open(data.redirectUrl, "_blank", "noopener");
         _proHooks.onShowToast("После оплаты СБП подписка активируется автоматически");
-        // Мягкий опрос статуса через 6 и 15 сек после возврата
         setTimeout(() => fetchProStatus(), 6000);
         setTimeout(() => fetchProStatus(), 15000);
     } catch (e) {
@@ -271,7 +356,7 @@ export async function startStarsCheckout() {
         const res = await fetch(`${url}/pro/checkout/stars`, {
             method: "POST",
             headers: getWorkerHeaders(true),
-            body: JSON.stringify({})
+            body: JSON.stringify({ plan: _selectedBillingPlan })
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok || !data.invoiceLink) {

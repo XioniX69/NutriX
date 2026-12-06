@@ -1347,3 +1347,31 @@ export async function syncPushPrefsToWorker(prefs = {}) {
         return { ok: false };
     }
 }
+
+
+export async function analyzeCafeMenuPhotoWithAI(imageBase64, remaining = {}) {
+    const url = getWorkerUrl().replace(/\/$/, "");
+    if (!url) return { ok: false, error: "Сервер AI не настроен" };
+    try {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 24000);
+        const res = await fetch(`${url}/ai/menu-pick`, {
+            method: "POST",
+            headers: getWorkerHeaders(true),
+            body: JSON.stringify({
+                image_base64: imageBase64,
+                remKcal: remaining.kcal || 650,
+                remProtein: remaining.protein || 45,
+                remFat: remaining.fat || 22,
+                remCarbs: remaining.carbs || 65
+            }),
+            signal: ctrl.signal
+        });
+        clearTimeout(timer);
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) return { ok: false, error: data.error || "Ошибка анализа меню", code: data.code || "" };
+        return { ok: true, picks: Array.isArray(data.picks) ? data.picks : [] };
+    } catch (e) {
+        return { ok: false, error: "Таймаут или ошибка сети при анализе меню" };
+    }
+}

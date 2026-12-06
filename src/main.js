@@ -111,6 +111,7 @@ import {
     fetchProStatus,
     openProModal,
     closeProModal,
+    selectProBillingPlan,
     startPlategaCheckout,
     startStarsCheckout
 } from "./pro.js";
@@ -140,7 +141,22 @@ import {
     removePantryItemFromFridge,
     openStreakTreeModal,
     activateStreakFreeze,
-    exportProgressPdfReport
+    exportProgressPdfReport,
+    openVoiceFoodModal,
+    toggleVoiceFoodListening,
+    analyzeVoiceFoodInput,
+    commitVoiceFoodMeal,
+    openWeeklyNikoDigestModal,
+    openBudgetPlannerModal,
+    selectBudgetPreset,
+    applyBudgetMenuPlan,
+    openMicronutrientRadarModal,
+    openCafeMenuModal,
+    handleCafeMenuPhotoChange,
+    runCafeMenuAnalysis,
+    commitCafeMenuDish,
+    openSharedPotModal,
+    updateSharedPotCalc
 } from "./smartTools.js";
 import {
     registerShareCardHooks,
@@ -385,6 +401,9 @@ Object.assign(window, {
     selectDeliveryService, openDeliveryAllInKuper, sendItemToDeliveryApp, exportGroceryListPdf,
     addCustomPantryItem, removePantryItemFromFridge,
     openStreakTreeModal, activateStreakFreeze, exportProgressPdfReport,
+    openVoiceFoodModal, toggleVoiceFoodListening, analyzeVoiceFoodInput, commitVoiceFoodMeal, openWeeklyNikoDigestModal,
+    openBudgetPlannerModal, selectBudgetPreset, applyBudgetMenuPlan, openMicronutrientRadarModal,
+    openCafeMenuModal, handleCafeMenuPhotoChange, runCafeMenuAnalysis, commitCafeMenuDish, openSharedPotModal, updateSharedPotCalc,
 
     getTodayDayIndex,
     haptic,
@@ -414,6 +433,7 @@ Object.assign(window, {
     toggleHeroRingView,
     openProModal,
     closeProModal,
+    selectProBillingPlan,
     startPlategaCheckout,
     startStarsCheckout,
     openMenuSettingsModal,

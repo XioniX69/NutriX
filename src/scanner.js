@@ -1,16 +1,16 @@
 /* =========================================================================
-   NUTRIX v15 — src/scanner.js
+   NUTRIX v15.3 — src/scanner.js
    Zero-Friction ввод еды:
-   1) Сканер штрих-кодов (Telegram native showScanQrPopup + OpenFoodFacts v2)
-      с ручным фолбэком для десктопа/браузера.
-   2) AI-фото тарелки / этикетки: сжатие на клиенте до 512px JPEG ->
+   1) Реальный сканер 1D штрих-кодов (EAN-13 / EAN-8 / UPC / Code-128) через
+      живую камеру getUserMedia + встроенный BarcodeDetector API,
+      с авто-фолбэком на ручной ввод цифр или «Фото этикетки» (для iOS/десктопа).
+   2) Фото еды / этикетки: сжатие на клиенте до 512px JPEG ->
       Worker POST /ai/photo -> редактируемая карточка -> добавление в дневник.
    ========================================================================= */
 
 import { renderIcon } from "./icons.js";
 import { escapeHtml, getTodayDayIndex, reconcileMealMacros } from "./math.js";
 import {
-    tg,
     appState,
     saveState,
     haptic,
@@ -37,6 +37,30 @@ let _photoResult = null;
 let _isLoading = false;
 let _errorMsg = "";
 
+// Состояние живой камеры для 1D штрих-кодов
+let _camStream = null;
+let _scanRafId = 0;
+let _camActive = false;
+let _camStatus = "";
+
+function supportsNativeBarcodeDetector() {
+    return typeof window !== "undefined" && typeof window.BarcodeDetector === "function";
+}
+
+function stopLiveBarcodeCamera() {
+    _camActive = false;
+    if (_scanRafId) {
+        cancelAnimationFrame(_scanRafId);
+        _scanRafId = 0;
+    }
+    if (_camStream) {
+        try {
+            _camStream.getTracks().forEach(t => t.stop());
+        } catch (e) {}
+        _camStream = null;
+    }
+}
+
 function ensureScannerModal() {
     let el = document.getElementById("nx-scanner-modal");
     if (el) return el;
@@ -50,6 +74,7 @@ function ensureScannerModal() {
 }
 
 export function closeFoodScanner() {
+    stopLiveBarcodeCamera();
     const el = document.getElementById("nx-scanner-modal");
     if (!el) return;
     el.classList.remove("is-visible");
@@ -57,13 +82,15 @@ export function closeFoodScanner() {
 }
 
 /* -------------------------------------------------------------------------
-   1. СКАНЕР ШТРИХ-КОДОВ
+   1. СКАНЕР 1D ШТРИХ-КОДОВ (EAN-13 / EAN-8 / UPC)
    ------------------------------------------------------------------------- */
 export function openBarcodeScanner() {
+    stopLiveBarcodeCamera();
     _mode = "barcode";
     _barcodeResult = null;
     _barcodeWeight = 100;
     _errorMsg = "";
+    _camStatus = "";
     _isLoading = false;
     hapticSelect();
 
@@ -72,25 +99,82 @@ export function openBarcodeScanner() {
     modal.classList.remove("hidden");
     requestAnimationFrame(() => modal.classList.add("is-visible"));
 
-    // В Telegram WebView сразу запускаем нативный сканер камеры
-    if (tg && typeof tg.showScanQrPopup === "function") {
-        try {
-            tg.showScanQrPopup({ text: "Наведи камеру на штрих-код продукта" }, (scannedText) => {
-                const digits = String(scannedText || "").replace(/[^0-9]/g, "");
-                if (digits.length >= 6) {
-                    if (typeof tg.closeScanQrPopup === "function") tg.closeScanQrPopup();
-                    runBarcodeLookup(digits);
-                    return true;
-                }
-                return false;
-            });
-        } catch (e) {
-            // Фолбэк: пользователь вводит код вручную в модалке
+    // На устройствах с BarcodeDetector сразу запускаем живой сканер 1D штрих-кодов
+    if (supportsNativeBarcodeDetector() && navigator.mediaDevices?.getUserMedia) {
+        startLiveBarcodeCamera();
+    }
+}
+
+export async function startLiveBarcodeCamera() {
+    stopLiveBarcodeCamera();
+    _errorMsg = "";
+
+    if (!navigator.mediaDevices?.getUserMedia) {
+        _camStatus = "Камера недоступна в этом браузере — введи цифры под штрих-кодом или сфотографируй этикетку.";
+        renderScannerModal();
+        return;
+    }
+    if (!supportsNativeBarcodeDetector()) {
+        _camStatus = "Этот браузер (например, iOS WebView) не поддерживает живое сканирование 1D штрих-кодов. Введи цифры ниже или нажми «Фото еды» и сфотографируй этикетку.";
+        renderScannerModal();
+        return;
+    }
+
+    try {
+        _camStatus = "Запускаю камеру...";
+        _camActive = true;
+        renderScannerModal();
+
+        _camStream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } },
+            audio: false
+        });
+
+        const video = document.getElementById("nx-barcode-video");
+        if (!video) {
+            stopLiveBarcodeCamera();
+            return;
         }
+        video.srcObject = _camStream;
+        await video.play();
+        _camStatus = "Наведи камеру на штрих-код упаковки";
+        const statusEl = document.getElementById("nx-barcode-status");
+        if (statusEl) statusEl.textContent = _camStatus;
+
+        const detector = new window.BarcodeDetector({
+            formats: ["ean_13", "ean_8", "upc_a", "upc_e", "code_128", "code_39"]
+        });
+
+        let lastCheck = 0;
+        const scanLoop = async (ts) => {
+            if (!_camActive || !_camStream) return;
+            if (ts - lastCheck >= 220 && video.readyState >= 2) {
+                lastCheck = ts;
+                try {
+                    const codes = await detector.detect(video);
+                    if (codes && codes.length) {
+                        const digits = String(codes[0].rawValue || "").replace(/[^0-9]/g, "");
+                        if (digits.length >= 6) {
+                            haptic("medium");
+                            stopLiveBarcodeCamera();
+                            runBarcodeLookup(digits);
+                            return;
+                        }
+                    }
+                } catch (e) {}
+            }
+            _scanRafId = requestAnimationFrame(scanLoop);
+        };
+        _scanRafId = requestAnimationFrame(scanLoop);
+    } catch (e) {
+        stopLiveBarcodeCamera();
+        _camStatus = "Нет доступа к камере. Введи цифры штрих-кода вручную или сделай фото этикетки.";
+        renderScannerModal();
     }
 }
 
 export async function runBarcodeLookup(explicitCode = "") {
+    stopLiveBarcodeCamera();
     const input = document.getElementById("nx-barcode-input");
     const code = String(explicitCode || input?.value || "").replace(/[^0-9]/g, "");
     if (code.length < 6) {
@@ -106,7 +190,7 @@ export async function runBarcodeLookup(explicitCode = "") {
     const res = await lookupOpenFoodFactsByBarcode(code, _barcodeWeight);
     _isLoading = false;
     if (!res) {
-        _errorMsg = `Штрих-код ${code} не найден в базе OpenFoodFacts. Попробуй сфотографировать этикетку через «Фото еды».`;
+        _errorMsg = `Штрих-код ${code} не найден в базе. Нажми «Фото еды» и просто сфотографируй таблицу КБЖУ на этикетке.`;
     } else {
         _barcodeResult = res;
         haptic("light");
@@ -131,9 +215,10 @@ export function setBarcodeWeight(g) {
 }
 
 /* -------------------------------------------------------------------------
-   2. AI-ФОТО ТАРЕЛКИ / ЭТИКЕТКИ
+   2. ФОТО ЕДЫ / ЭТИКЕТКИ
    ------------------------------------------------------------------------- */
 export function openPhotoFoodScanner() {
+    stopLiveBarcodeCamera();
     _mode = "photo";
     _photoDataUrl = "";
     _photoResult = null;
@@ -275,15 +360,37 @@ export function commitScannedMealToDiary() {
 function renderScannerModal() {
     const modal = ensureScannerModal();
     const isBarcode = _mode === "barcode";
+    const hasNative = supportsNativeBarcodeDetector();
 
     let body = "";
     if (isBarcode) {
         body = `
-            <div class="nx-scan-input-row">
-                <input id="nx-barcode-input" type="text" inputmode="numeric" placeholder="Например: 4607025392408" value="${escapeHtml(_barcodeResult?.barcode || "")}">
+            ${_camActive ? `
+                <div class="nx-barcode-cam-wrap">
+                    <video id="nx-barcode-video" class="nx-barcode-video" autoplay playsinline muted></video>
+                    <div class="nx-barcode-reticle"></div>
+                    <div id="nx-barcode-status" class="nx-barcode-cam-status">${escapeHtml(_camStatus || "Наведи на штрих-код")}</div>
+                </div>
+            ` : `
+                <div class="nx-barcode-actions">
+                    ${hasNative ? `
+                        <button type="button" class="nx-v15-pill nx-v15-pill--wide" onclick="startLiveBarcodeCamera()">
+                            ${renderIcon("barcode", 16)}<span>Сканировать камерой</span>
+                        </button>
+                    ` : `
+                        <button type="button" class="nx-v15-pill nx-v15-pill--wide" onclick="openPhotoFoodScanner()">
+                            ${renderIcon("camera", 16)}<span>Сфоткать этикетку</span>
+                        </button>
+                    `}
+                </div>
+                ${_camStatus ? `<div class="nx-smart-sub" style="margin-top:8px;">${escapeHtml(_camStatus)}</div>` : ""}
+            `}
+
+            <div class="nx-scan-input-row" style="margin-top:10px;">
+                <input id="nx-barcode-input" type="text" inputmode="numeric" placeholder="Цифры под штрих-кодом (460...)" value="${escapeHtml(_barcodeResult?.barcode || "")}" onkeydown="if(event.key==='Enter') runBarcodeLookup()">
                 <button type="button" class="nx-scan-btn-sm" onclick="runBarcodeLookup()" ${_isLoading ? "disabled" : ""}>Найти</button>
             </div>
-            ${_isLoading ? `<div class="nx-scan-loading"><img src="${NIKO_POSES.thinking}" width="56" height="56" alt="Нико"><span>Ищу продукт в базе OpenFoodFacts...</span></div>` : ""}
+            ${_isLoading ? `<div class="nx-scan-loading"><img src="${NIKO_POSES.thinking}" width="56" height="56" alt="Нико"><span>Ищу продукт в базе...</span></div>` : ""}
             ${_errorMsg ? `<div class="nx-scan-error">${escapeHtml(_errorMsg)}</div>` : ""}
             ${_barcodeResult ? `
                 <div class="nx-scan-card">

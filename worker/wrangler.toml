@@ -9,7 +9,7 @@ compatibility_date = "2025-10-01"
 [[d1_databases]]
 binding = "DB"
 database_name = "nutrix-db"
-database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+database_id = "954c7a3e-ebfa-496b-8dd4-e9734c389f79"
 
 # Секреты (задаются через npx wrangler secret put <NAME>):
 # - TELEGRAM_BOT_TOKEN   (токен бота от @BotFather для проверки initData и уведомлений Нико)

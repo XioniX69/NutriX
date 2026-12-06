@@ -270,3 +270,37 @@ CREATE TABLE IF NOT EXISTS support_ticket_messages (
     text TEXT NOT NULL,
     created_at INTEGER NOT NULL
 );
+
+
+-- =========================================================================
+-- NUTRIX v1.0 — Комплаенс РФ (152-ФЗ аудит согласий, ЗоЗПП автопродление)
+-- Примечание по 152-ФЗ ст. 18 ч. 5: при промышленной эксплуатации в РФ
+-- первичная запись ПДн и таблица связки internal_uuid <-> tg_id должны
+-- располагаться на сервере в РФ; edge-слой работает по обезличенному UUID.
+-- =========================================================================
+
+CREATE TABLE IF NOT EXISTS user_consents (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id TEXT NOT NULL,                  -- internal_uuid (обезличенный ключ)
+    consent_type TEXT NOT NULL,             -- 'pd_processing' | 'offer' | 'marketing' | 'recurring_payment'
+    document_version TEXT NOT NULL DEFAULT '1.0.0',
+    accepted_at TEXT NOT NULL,              -- ISO-8601 UTC timestamp
+    telegram_init_data_hash TEXT NOT NULL   -- SHA-256 доказательство факта акцепта
+);
+
+CREATE INDEX IF NOT EXISTS idx_consents_user ON user_consents(user_id, consent_type);
+
+CREATE TABLE IF NOT EXISTS user_privacy_settings (
+    tg_id INTEGER PRIMARY KEY,
+    internal_uuid TEXT NOT NULL UNIQUE,
+    marketing_consent INTEGER NOT NULL DEFAULT 0,
+    receipt_email TEXT DEFAULT '',
+    updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS subscription_renew_settings (
+    tg_id INTEGER PRIMARY KEY,
+    auto_renew INTEGER NOT NULL DEFAULT 1,
+    payment_method_id TEXT DEFAULT '',
+    updated_at INTEGER NOT NULL
+);

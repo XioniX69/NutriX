@@ -91,6 +91,7 @@ import {
     quizSelectMode,
     quizToggleExclusion,
     quizToggleVegan,
+    quizToggleConsent,
     quizNextStep,
     quizPrevStep,
     completeQuickQuiz
@@ -115,7 +116,10 @@ import {
     selectProBillingPlan,
     startPlategaCheckout,
     startStarsCheckout,
-    toggleAdminProMode
+    toggleAdminProMode,
+    syncPaywallConsentState,
+    openSubscriptionManageModal,
+    cancelAutoRenewNow
 } from "./pro.js";
 
 import {
@@ -157,6 +161,9 @@ import {
     openSupportModal,
     selectSupportTopic,
     submitSupportTicket,
+    openLegalHubModal,
+    toggleMarketingConsentNow,
+    confirmDeleteAccountNow,
     openCafeMenuModal,
     handleCafeMenuPhotoChange,
     runCafeMenuAnalysis,
@@ -226,6 +233,7 @@ import {
     assignCatalogRecipeToSelectedDay,
     addCatalogProductToSelectedDay,
     toggleVeganMode,
+    copyAdErid,
     setProgressMode,
     setGroceryPeriod,
     toggleOverlapOptimization,
@@ -398,7 +406,7 @@ registerShareCardHooks({
 Object.assign(window, {
     // NutriX v15: Quick Quiz, Scanner/Photo, Smart Tools, Share Story
     openQuickQuiz, closeQuickQuiz, quizSelectGoal, quizSelectGender, quizSelectMode,
-    quizToggleExclusion, quizToggleVegan, quizNextStep, quizPrevStep, completeQuickQuiz,
+    quizToggleExclusion, quizToggleVegan, quizToggleConsent, quizNextStep, quizPrevStep, completeQuickQuiz,
     openBarcodeScanner, openPhotoFoodScanner, closeFoodScanner, runBarcodeLookup,
     setBarcodeWeight, handlePhotoFoodFileChange, runPhotoFoodAnalysis, commitScannedMealToDiary, startLiveBarcodeCamera,
     closeSmartModal, openFridgeMatchModal, addFridgeRecipeToToday, openRebalanceModal,
@@ -444,7 +452,7 @@ Object.assign(window, {
     selectProBillingPlan,
     startPlategaCheckout,
     startStarsCheckout,
-    toggleAdminProMode,
+    toggleAdminProMode, syncPaywallConsentState, openSubscriptionManageModal, cancelAutoRenewNow,
     openMenuSettingsModal,
     selectDay,
     openDayTypeModal,

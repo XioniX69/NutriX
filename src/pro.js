@@ -275,7 +275,7 @@ function renderProModalContent(el, reason = "") {
                 <span class="nx-pro-feat-ico is-violet">${PRO_ICONS.file}</span>
                 <div class="nx-pro-feat-copy">
                     <strong>PDF-отчёт за 30 дней и PDF-корзина</strong>
-                    <span>Готовая аналитика для тренера, врача и быстрой закупки</span>
+                    <span>Готовая аналитика для тренера, личного архива и быстрой закупки</span>
                 </div>
             </div>
             <div class="nx-pro-feat">
@@ -288,19 +288,39 @@ function renderProModalContent(el, reason = "") {
         </div>
     `;
 
+    const prov = String(st.paymentProvider || "both");
+    const showRf = prov !== "stars";
+    const showStars = prov !== "rf_acquiring";
+    const periodWords = isYearly ? "1 190 ₽ / год (365 дней)" : `${activePriceRub.toLocaleString("ru-RU")} ₽ / месяц (30 дней)`;
+
     const payButtons = st.isPro
-        ? `<button type="button" class="nx-pro-cta-primary" onclick="closeProModal()"><span>Продолжить в NutriX</span></button>`
+        ? `<div class="nx-pro-pay-stack">
+               <button type="button" class="nx-pro-cta-primary" onclick="closeProModal()"><span>Продолжить в NutriX</span></button>
+               <button type="button" class="nx-pro-cta-stars" onclick="closeProModal(); openSubscriptionManageModal();"><span>Управление подпиской и автопродлением</span></button>
+           </div>`
         : `<div class="nx-pro-pay-stack">
-               <button type="button" id="nx-pay-platega-btn" class="nx-pro-cta-primary" onclick="startPlategaCheckout()">
+               <div class="nx-pay-legal-info">
+                   <div><strong>Тариф:</strong> ${periodWords}</div>
+                   <div>Подписка продлевается автоматически. Отменить можно в любой момент в разделе «Профиль → Правовая информация → Управление подпиской».</div>
+               </div>
+               ${showRf ? `<label class="nx-pay-email-wrap">
+                   <span>Email для электронного чека (54-ФЗ):</span>
+                   <input type="email" id="nx-pay-email" class="nx-pay-email-input" placeholder="name@example.ru" value="${escapeHtml(st.receiptEmail || "")}">
+               </label>` : ""}
+               <label class="nx-consent-row nx-consent-row--pay">
+                   <input type="checkbox" id="nx-pay-consent-chk" onchange="syncPaywallConsentState()">
+                   <span>Согласен с условиями <a href="./legal.html#offer" target="_blank" rel="noopener">Публичной оферты</a>, регулярных списаний и <a href="./legal.html#privacy" target="_blank" rel="noopener">Политикой ПДн</a></span>
+               </label>
+               ${showRf ? `<button type="button" id="nx-pay-platega-btn" class="nx-pro-cta-primary" disabled onclick="startPlategaCheckout()">
                    <span class="nx-pro-cta-left">${PRO_ICONS.card}<span>Оплатить СБП / Картой</span></span>
                    <strong class="nx-pro-cta-price tabular">${activePriceRub.toLocaleString("ru-RU")} ₽ <small>${activePeriodLabel}</small></strong>
-               </button>
-               <button type="button" id="nx-pay-stars-btn" class="nx-pro-cta-stars" onclick="startStarsCheckout()">
+               </button>` : ""}
+               ${showStars ? `<button type="button" id="nx-pay-stars-btn" class="nx-pro-cta-stars" disabled onclick="startStarsCheckout()">
                    <span class="nx-pro-cta-left">${PRO_ICONS.star}<span>Telegram Stars</span></span>
                    <strong class="tabular">${activePriceStars} Stars</strong>
-               </button>
+               </button>` : ""}
                <div id="nx-pro-pay-err" class="nx-pro-err hidden"></div>
-               <div class="nx-pro-trust-note">Мгновенная активация · Базовый дневник и график прогресса всегда бесплатны</div>
+               <div class="nx-pro-trust-note">Информационно-справочный сервис · Базовый дневник и график прогресса всегда бесплатны</div>
            </div>`;
 
     el.innerHTML = `
@@ -351,7 +371,7 @@ export async function startPlategaCheckout() {
         const res = await fetch(`${url}/pro/checkout/platega`, {
             method: "POST",
             headers: getWorkerHeaders(true),
-            body: JSON.stringify({ plan: _selectedBillingPlan })
+            body: JSON.stringify({ plan: _selectedBillingPlan, email: String(document.getElementById("nx-pay-email")?.value || "").trim() })
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok || !data.redirectUrl) {
@@ -434,4 +454,69 @@ export async function toggleAdminProMode() {
     } catch (e) {
         _proHooks.onShowToast("Ошибка сети при переключении PRO");
     }
+}
+
+export function syncPaywallConsentState() {
+    const ok = Boolean(document.getElementById("nx-pay-consent-chk")?.checked);
+    const b1 = document.getElementById("nx-pay-platega-btn");
+    const b2 = document.getElementById("nx-pay-stars-btn");
+    if (b1) b1.disabled = !ok;
+    if (b2) b2.disabled = !ok;
+}
+
+export async function cancelAutoRenewNow() {
+    const statusEl = document.getElementById("nx-sub-mgmt-status");
+    const btn = document.getElementById("nx-sub-cancel-btn");
+    if (btn) { btn.disabled = true; btn.innerText = "Отключаем автосписание…"; }
+    try {
+        const res = await fetch(`${getWorkerBaseUrl()}/pro/cancel-renew`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "X-Telegram-Init-Data": tg?.initData || "" }
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) throw new Error(data.error || "Не удалось отключить автосписание");
+        store.proStatus = { ...(store.proStatus || {}), autoRenew: false };
+        haptic("medium");
+        const untilStr = data.proUntil ? new Date(data.proUntil).toLocaleDateString("ru-RU") : "конца оплаченного периода";
+        if (statusEl) statusEl.innerText = `Автосписание отключено, карта отвязана. Доступ к NutriX PRO сохранится до ${untilStr}.`;
+        if (btn) btn.classList.add("hidden");
+    } catch (e) {
+        if (statusEl) statusEl.innerText = e.message || "Ошибка сети";
+        if (btn) { btn.disabled = false; btn.innerText = "Отвязать карту / Отключить автосписание"; }
+    }
+}
+
+export function openSubscriptionManageModal() {
+    const st = getProState();
+    const untilStr = st.proUntil ? new Date(st.proUntil).toLocaleDateString("ru-RU") : "—";
+    const root = ensureProModalRoot();
+    root.innerHTML = `
+        <div class="nx-pro-sheet">
+            <div class="nx-pro-head">
+                <div class="nx-pro-brand-wrap">
+                    <span class="nx-pro-emblem">NX</span>
+                    <div class="nx-pro-brand-copy">
+                        <div class="nx-pro-title">Управление подпиской</div>
+                        <div class="nx-pro-subtitle">Прозрачные условия (ЗоЗПП ст. 16.1, 32)</div>
+                    </div>
+                </div>
+                <button type="button" class="nx-pro-close-btn" onclick="closeProModal()" aria-label="Закрыть">${PRO_ICONS.close}</button>
+            </div>
+            <div class="nx-pay-legal-info" style="margin-bottom:14px;">
+                <div><strong>Текущий статус:</strong> ${st.isPro ? "NutriX PRO активен" : "Бесплатный тариф"}</div>
+                ${st.isPro ? `<div><strong>Оплаченный период до:</strong> ${untilStr}</div>` : ""}
+                ${st.isPro ? `<div><strong>Автопродление:</strong> ${st.autoRenew ? "Включено" : "Отключено (списаний не будет)"}</div>` : ""}
+            </div>
+            ${st.isPro && st.autoRenew ? `
+                <button type="button" id="nx-sub-cancel-btn" class="nx-btn-danger-outline" onclick="cancelAutoRenewNow()">
+                    Отвязать карту / Отключить автосписание
+                </button>
+            ` : (!st.isPro ? `<button type="button" class="nx-pro-cta-primary" onclick="openProModal()"><span>Подключить NutriX PRO</span></button>` : "")}
+            <div id="nx-sub-mgmt-status" class="nx-pro-trust-note" style="margin-top:10px;text-align:left;">
+                Возврат средств при техническом сбое оформляется через «Поддержка NutriX» или на [EMAIL_ПОДДЕРЖКИ] в течение 7 рабочих дней.
+            </div>
+        </div>
+    `;
+    root.classList.remove("hidden");
+    requestAnimationFrame(() => root.classList.add("is-visible"));
 }

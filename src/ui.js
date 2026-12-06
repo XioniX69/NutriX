@@ -2304,6 +2304,7 @@ export function renderRecipesCatalog() {
                 <div class="nx-cat-row" onclick="addCatalogProductToSelectedDay('${escapeHtml(p.id)}')">
                     <div class="nx-flex-1">
                         <div class="nx-cat-title">${escapeHtml(p.name)}</div>
+                        ${(p.type === "sport" || /протеин|креатин|омега|витамин|коллаген|bcaa|бад/i.test(p.name)) ? `<div class="nx-bad-badge">БАД. Не является лекарственным средством</div>` : ""}
                         <div class="nx-cat-meta">
                             ${escapeHtml(typeLabels[p.type] || p.category)} · ${p.serving_g} г${p.price_rub ? ` · ~${p.price_rub} ₽` : ""} ·
                             <strong class="nx-text-accent">${k} ккал</strong>
@@ -4481,4 +4482,18 @@ export function toggleVeganMode() {
             showToast(appState.user.isVegan ? "Веганское меню включено" : "Веганское меню выключено — веган-блюда скрыты");
         }
     );
+}
+
+// 38-ФЗ (ОРД / erid): обязательная маркировка любых рекламных и партнёрских карточек
+export function renderAdBadge(item) {
+    if (!item || !item.is_ad) return "";
+    const adv = escapeHtml(item.advertiser_name || "[РЕКЛАМОДАТЕЛЬ, ИНН]");
+    const erid = escapeHtml(item.erid || "");
+    return `<div class="nx-ad-bar"><span>Реклама · ${adv}</span>${erid ? `<button type="button" class="nx-ad-erid-btn" onclick="event.stopPropagation(); copyAdErid('${erid}')" title="Скопировать erid">•••</button>` : ""}</div>`;
+}
+
+export function copyAdErid(erid) {
+    if (!erid) return;
+    navigator.clipboard?.writeText(`erid: ${erid}`).catch(() => {});
+    showToast(`Токен маркировки скопирован: erid ${erid}`);
 }

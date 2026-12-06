@@ -7,7 +7,7 @@
 
 import { renderIcon } from "./icons.js";
 import { calculateTargets, escapeHtml, getTodayDayIndex } from "./math.js";
-import { tg, appState, saveState, haptic, hapticSelect, runWithLoader } from "./storage.js";
+import { tg, appState, saveState, haptic, hapticSelect, runWithLoader, getWorkerBaseUrl } from "./storage.js";
 import { generateWeeklyPlanOptimized, rebuildGroceryList } from "./planner.js";
 import { NIKO_POSES } from "./mascot.js";
 
@@ -54,6 +54,9 @@ let _draft = {
     activityScore: 5,
     planMode: "quick",
     isVegan: false,
+    consentOffer: false,
+    consentPd: false,
+    consentMarketing: false,
     exclusions: [],
     customExclusions: "",
     mealsCount: 4
@@ -126,6 +129,16 @@ export function quizSelectMode(modeId) {
     renderQuizStep();
 }
 
+export function quizToggleConsent(field, checked) {
+    if (field === "offer") _draft.consentOffer = Boolean(checked);
+    if (field === "pd") _draft.consentPd = Boolean(checked);
+    if (field === "marketing") _draft.consentMarketing = Boolean(checked);
+    const btn = document.getElementById("nx-quiz-primary-btn");
+    if (btn && _step === 3) {
+        btn.disabled = !(_draft.consentOffer && _draft.consentPd);
+    }
+}
+
 export function quizToggleVegan() {
     syncStep3Input();
     _draft.isVegan = !_draft.isVegan;
@@ -186,7 +199,22 @@ export function quizPrevStep() {
 }
 
 export function completeQuickQuiz() {
+    if (!(_draft.consentOffer && _draft.consentPd)) {
+        haptic("light");
+        return;
+    }
     haptic("medium");
+    // 152-ФЗ: логируем факт акцепта согласий в БД (неблокирующе)
+    try {
+        const base = typeof getWorkerBaseUrl === "function" ? getWorkerBaseUrl() : "https://nutrix.zaharshitov222.workers.dev";
+        const cList = ["offer", "pd_processing"];
+        if (_draft.consentMarketing) cList.push("marketing");
+        fetch(`${base}/legal/consent`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "X-Telegram-Init-Data": tg?.initData || "" },
+            body: JSON.stringify({ consents: cList, document_version: "1.0.0", marketing_consent: Boolean(_draft.consentMarketing) })
+        }).catch(() => {});
+    } catch (e) {}
     const mergedPrefs = [
         ..._draft.exclusions,
         ...String(_draft.customExclusions || "").split(/[,;\n]+/).map(s => s.trim()).filter(Boolean)
@@ -335,8 +363,23 @@ function renderQuizStep() {
                 </div>
                 <div class="nx-quiz-meta-note">
                     ${renderIcon("checkCircle", 16)}
-                    <span>Сейчас соберу меню на 7 дней из 5 500 рецептов и 6 500 продуктов и готовый список покупок.</span>
+                    <span>Расчёт выполнен по открытой формуле Миффлина–Сан Жеора. Сейчас соберу меню на 7 дней из 5 500 рецептов и 6 500 продуктов.</span>
                 </div>
+                <div class="nx-consent-box">
+                    <label class="nx-consent-row">
+                        <input type="checkbox" id="nx-c-offer" ${_draft.consentOffer ? "checked" : ""} onchange="quizToggleConsent('offer', this.checked)">
+                        <span>Принимаю условия <a href="./legal.html#offer" target="_blank" rel="noopener">Публичной оферты</a> (обязательно)</span>
+                    </label>
+                    <label class="nx-consent-row">
+                        <input type="checkbox" id="nx-c-pd" ${_draft.consentPd ? "checked" : ""} onchange="quizToggleConsent('pd', this.checked)">
+                        <span>Даю отдельное <a href="./legal.html#pd-consent" target="_blank" rel="noopener">Согласие на обработку ПДн</a> в соответствии с <a href="./legal.html#privacy" target="_blank" rel="noopener">Политикой ПДн</a> (обязательно)</span>
+                    </label>
+                    <label class="nx-consent-row">
+                        <input type="checkbox" id="nx-c-mkt" ${_draft.consentMarketing ? "checked" : ""} onchange="quizToggleConsent('marketing', this.checked)">
+                        <span>Согласен на получение рекламных и акционных сообщений в Telegram (необязательно)</span>
+                    </label>
+                </div>
+                <p class="nx-med-disclaimer-inline">Приложение носит исключительно информационно-справочный характер и не является медицинской услугой, диагнозом или индивидуальной врачебной рекомендацией. Перед изменением рациона или приёмом спортивных добавок проконсультируйтесь с врачом. При наличии заболеваний и аллергий учитывайте ограничения самостоятельно.</p>
             </div>
         `;
     }
@@ -360,7 +403,7 @@ function renderQuizStep() {
             <div class="nx-quiz-content">${bodyHtml}</div>
 
             <div class="nx-quiz-footer">
-                <button type="button" class="nx-quiz-primary" onclick="quizNextStep()">
+                <button type="button" id="nx-quiz-primary-btn" class="nx-quiz-primary" ${_step === 3 && !(_draft.consentOffer && _draft.consentPd) ? "disabled" : ""} onclick="quizNextStep()">
                     <span>${nextLabel}</span>
                     ${renderIcon(_step === 3 ? "check" : "chevronRight", 18)}
                 </button>

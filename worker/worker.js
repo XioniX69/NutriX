@@ -636,6 +636,22 @@ function getPrimaryAdminTgId(env) {
     return admins[0] || 1696224717;
 }
 
+
+const RF_MEDICAL_GUARDRAIL = "СТРОГОЕ ЮРИДИЧЕСКОЕ ПРАВИЛО (323-ФЗ РФ): Ты — информационно-справочный сервис расчёта КБЖУ, а НЕ врач и НЕ диетолог. ЗАПРЕЩЕНО ставить диагнозы, расшифровывать анализы, назначать БАДы/лекарства, составлять лечебные диеты (стол №5/№9, при диабете, гастрите, беременности/лактации). Если пользователь упоминает болезнь, боль, симптомы или лекарства — вежливо откажи и порекомендуй обратиться к врачу. Никогда не запрашивай и не выводи ФИО или личные контакты.";
+
+async function getOrCreatePrivacyRow(db, tgId) {
+    const now = Date.now();
+    let row = await db.prepare(`SELECT * FROM user_privacy_settings WHERE tg_id = ?`).bind(tgId).first().catch(() => null);
+    if (!row) {
+        const uuid = crypto.randomUUID();
+        await db.prepare(
+            `INSERT OR IGNORE INTO user_privacy_settings (tg_id, internal_uuid, marketing_consent, receipt_email, updated_at) VALUES (?, ?, 0, '', ?)`
+        ).bind(tgId, uuid, now).run().catch(() => {});
+        row = { tg_id: tgId, internal_uuid: uuid, marketing_consent: 0, receipt_email: "", updated_at: now };
+    }
+    return row;
+}
+
 function isAdminTgUser(tgId, env) {
     const id = Number(tgId);
     if (!id) return false;
@@ -652,17 +668,23 @@ async function getUserProState(db, tgId, env) {
     let source = "";
     let discountRow = null;
     let photoUsedWeek = 0;
+    let renewRow = null;
+    let privRow = null;
 
     if (db && tgId) {
-        const [sub, disc, pCount] = await Promise.all([
+        const [sub, disc, pCount, ren, prv] = await Promise.all([
             db.prepare(`SELECT pro_until, source FROM user_subscriptions WHERE tg_id = ?`).bind(tgId).first().catch(() => null),
             db.prepare(`SELECT * FROM family_pro_discounts WHERE tg_id = ?`).bind(tgId).first().catch(() => null),
-            getWeeklyPhotoCount(db, tgId)
+            getWeeklyPhotoCount(db, tgId),
+            db.prepare(`SELECT auto_renew FROM subscription_renew_settings WHERE tg_id = ?`).bind(tgId).first().catch(() => null),
+            db.prepare(`SELECT marketing_consent, receipt_email FROM user_privacy_settings WHERE tg_id = ?`).bind(tgId).first().catch(() => null)
         ]);
         proUntil = Number(sub?.pro_until || 0);
         source = String(sub?.source || "");
         discountRow = disc;
         photoUsedWeek = pCount;
+        renewRow = ren;
+        privRow = prv;
     }
 
     const isPro = proUntil > now;
@@ -709,6 +731,10 @@ async function getUserProState(db, tgId, env) {
         photoFreeLimit: FREE_WEEKLY_PHOTO_LIMIT,
         plategaReady: Boolean(env?.PLATEGA_MERCHANT_ID && env?.PLATEGA_SECRET),
         starsReady: Boolean(env?.TELEGRAM_BOT_TOKEN || env?.BOT_TOKEN),
+        paymentProvider: String(env?.PAYMENT_PROVIDER || "both"),
+        autoRenew: Boolean(renewRow ? renewRow.auto_renew : (isPro ? 1 : 0)),
+        marketingConsent: Boolean(privRow?.marketing_consent),
+        receiptEmail: String(privRow?.receipt_email || ""),
         isAdmin: isAdminTgUser(tgId, env)
     };
 }
@@ -1076,7 +1102,7 @@ async function handleAiMenuPick(request, env) {
                 },
                 body: JSON.stringify({
                     model,
-                    messages: [{ role: "user", content: userParts }],
+                    messages: [{ role: "system", content: RF_MEDICAL_GUARDRAIL }, { role: "user", content: userParts }],
                     temperature: 0.25,
                     max_tokens: 650
                 })
@@ -1220,6 +1246,17 @@ export default {
             if (path === "/pro/status" && request.method === "GET") {
                 const st = await getUserProState(env.DB, tgUser.id, env);
                 return jsonRes(st);
+            }
+
+            if (path === "/pro/cancel-renew" && request.method === "POST") {
+                const now = Date.now();
+                await env.DB.prepare(`
+                    INSERT INTO subscription_renew_settings (tg_id, auto_renew, payment_method_id, updated_at)
+                    VALUES (?, 0, '', ?)
+                    ON CONFLICT(tg_id) DO UPDATE SET auto_renew = 0, payment_method_id = '', updated_at = excluded.updated_at
+                `).bind(tgUser.id, now).run();
+                const st = await getUserProState(env.DB, tgUser.id, env);
+                return jsonRes({ ok: true, autoRenew: false, proUntil: st.proUntil });
             }
 
             if (path === "/pro/checkout/platega" && request.method === "POST") {
@@ -1616,6 +1653,77 @@ ${text}
                 await sendSupportBotMessage(env, fromId, `Заявка #${openTk.code} принята! Менеджер скоро подключится и ответит прямо сюда.`);
             }
             return jsonRes({ ok: true, code: openTk.code });
+        }
+
+        // 3.8 Комплаенс РФ: аудит согласий (152-ФЗ), отмена автопродления (ЗоЗПП) и удаление аккаунта
+        if (path === "/legal/consent" && request.method === "POST") {
+            if (!env.DB) return jsonRes({ error: "DB not configured" }, 503);
+            const rawInit = request.headers.get("X-Telegram-Init-Data") || "";
+            const tgUser = await verifyTelegramInitData(rawInit, (env.TELEGRAM_BOT_TOKEN || env.BOT_TOKEN));
+            if (!tgUser) return jsonRes({ error: "Unauthorized" }, 401);
+            const body = await request.json().catch(() => ({}));
+            const allowedTypes = new Set(["pd_processing", "offer", "marketing", "recurring_payment"]);
+            const consents = Array.isArray(body.consents) ? body.consents.filter(c => allowedTypes.has(c)) : [];
+            if (!consents.length) return jsonRes({ error: "Нет согласий для записи" }, 400);
+
+            const docVer = String(body.document_version || "1.0.0").slice(0, 20);
+            const proofHash = await sha256Hex(rawInit || `tg:${tgUser.id}:${Date.now()}`);
+            const priv = await getOrCreatePrivacyRow(env.DB, tgUser.id);
+            const acceptedAt = new Date().toISOString();
+
+            for (const cType of consents) {
+                await env.DB.prepare(
+                    `INSERT INTO user_consents (user_id, consent_type, document_version, accepted_at, telegram_init_data_hash)
+                     VALUES (?, ?, ?, ?, ?)`
+                ).bind(priv.internal_uuid, cType, docVer, acceptedAt, proofHash).run();
+            }
+
+            if (typeof body.marketing_consent === "boolean") {
+                await env.DB.prepare(`UPDATE user_privacy_settings SET marketing_consent = ?, updated_at = ? WHERE tg_id = ?`)
+                    .bind(body.marketing_consent ? 1 : 0, Date.now(), tgUser.id).run().catch(() => {});
+            }
+            if (body.receipt_email) {
+                const email = String(body.receipt_email).trim().slice(0, 120);
+                await env.DB.prepare(`UPDATE user_privacy_settings SET receipt_email = ?, updated_at = ? WHERE tg_id = ?`)
+                    .bind(email, Date.now(), tgUser.id).run().catch(() => {});
+            }
+            return jsonRes({ ok: true, user_id: priv.internal_uuid, accepted_at: acceptedAt, logged: consents.length });
+        }
+
+        if (path === "/legal/marketing" && request.method === "POST") {
+            if (!env.DB) return jsonRes({ error: "DB not configured" }, 503);
+            const rawInit = request.headers.get("X-Telegram-Init-Data") || "";
+            const tgUser = await verifyTelegramInitData(rawInit, (env.TELEGRAM_BOT_TOKEN || env.BOT_TOKEN));
+            if (!tgUser) return jsonRes({ error: "Unauthorized" }, 401);
+            const body = await request.json().catch(() => ({}));
+            const enabled = Boolean(body.enabled);
+            const priv = await getOrCreatePrivacyRow(env.DB, tgUser.id);
+            await env.DB.prepare(`UPDATE user_privacy_settings SET marketing_consent = ?, updated_at = ? WHERE tg_id = ?`)
+                .bind(enabled ? 1 : 0, Date.now(), tgUser.id).run();
+            if (enabled) {
+                const proofHash = await sha256Hex(rawInit || `tg:${tgUser.id}:${Date.now()}`);
+                await env.DB.prepare(
+                    `INSERT INTO user_consents (user_id, consent_type, document_version, accepted_at, telegram_init_data_hash)
+                     VALUES (?, 'marketing', '1.0.0', ?, ?)`
+                ).bind(priv.internal_uuid, new Date().toISOString(), proofHash).run().catch(() => {});
+            }
+            return jsonRes({ ok: true, marketingConsent: enabled });
+        }
+
+        if (path === "/account/delete" && request.method === "POST") {
+            if (!env.DB) return jsonRes({ error: "DB not configured" }, 503);
+            const tgUser = await verifyTelegramInitData(request.headers.get("X-Telegram-Init-Data"), (env.TELEGRAM_BOT_TOKEN || env.BOT_TOKEN));
+            if (!tgUser) return jsonRes({ error: "Unauthorized" }, 401);
+            const id = tgUser.id;
+            await env.DB.prepare(`DELETE FROM family_members WHERE tg_id = ?`).bind(id).run().catch(() => {});
+            await env.DB.prepare(`DELETE FROM user_push_prefs WHERE tg_id = ?`).bind(id).run().catch(() => {});
+            await env.DB.prepare(`DELETE FROM telemetry_users WHERE tg_id = ?`).bind(id).run().catch(() => {});
+            await env.DB.prepare(`DELETE FROM ai_photo_usage WHERE tg_id = ?`).bind(id).run().catch(() => {});
+            await env.DB.prepare(`DELETE FROM family_pro_discounts WHERE tg_id = ?`).bind(id).run().catch(() => {});
+            await env.DB.prepare(`DELETE FROM subscription_renew_settings WHERE tg_id = ?`).bind(id).run().catch(() => {});
+            await env.DB.prepare(`DELETE FROM user_privacy_settings WHERE tg_id = ?`).bind(id).run().catch(() => {});
+            await env.DB.prepare(`UPDATE support_tickets SET user_name = 'Удалённый пользователь', user_username = '', status = 'closed' WHERE user_tg_id = ?`).bind(id).run().catch(() => {});
+            return jsonRes({ ok: true, deleted: true });
         }
 
         // 4. Админ-статистика (скрыта под 404 для посторонних + HMAC initData + rate limit)

@@ -2005,7 +2005,7 @@ export function openMicronutrientRadarModal() {
     hapticSelect();
     if (!store.proStatus?.isPro) {
         if (typeof window.openProModal === "function") {
-            window.openProModal("Радар ключевых микронутриентов и подсказки по дефицитам доступны в NutriX PRO");
+            window.openProModal("Справочный радар пищевой ценности (6 микронутриентов) доступен в NutriX PRO");
         }
         return;
     }
@@ -2438,5 +2438,85 @@ export async function submitSupportTicket() {
     } catch (err) {
         if (statusEl) statusEl.innerText = err.message || "Ошибка отправки";
         if (btn) { btn.disabled = false; btn.innerText = "Отправить заявку"; }
+    }
+}
+
+/* -------------------------------------------------------------------------
+   17. ПРАВОВОЙ ХАБ (152-ФЗ, 323-ФЗ, ЗоЗПП, 38-ФЗ) И УДАЛЕНИЕ АККАУНТА
+   ------------------------------------------------------------------------- */
+export function openLegalHubModal() {
+    hapticSelect();
+    const mktOn = Boolean(store.proStatus?.marketingConsent);
+    showSmartSheet("Правовая информация и данные", "shield", `
+        <div class="nx-legal-hub-list">
+            <a class="nx-legal-hub-row" href="./legal.html#offer" target="_blank" rel="noopener">
+                <span>1. Публичная оферта (v1.0.0)</span>
+                ${renderIcon("chevronRight", 16)}
+            </a>
+            <a class="nx-legal-hub-row" href="./legal.html#privacy" target="_blank" rel="noopener">
+                <span>2. Политика обработки ПДн (152-ФЗ) и Согласие</span>
+                ${renderIcon("chevronRight", 16)}
+            </a>
+            <a class="nx-legal-hub-row" href="./legal.html#disclaimer" target="_blank" rel="noopener">
+                <span>3. Медицинский дисклеймер (323-ФЗ)</span>
+                ${renderIcon("chevronRight", 16)}
+            </a>
+            <button type="button" class="nx-legal-hub-row" onclick="closeSmartModal(); openSubscriptionManageModal();">
+                <span>4. Управление подпиской и отмена автопродления</span>
+                ${renderIcon("chevronRight", 16)}
+            </button>
+            <button type="button" class="nx-legal-hub-row" onclick="closeSmartModal(); openSupportModal();">
+                <span>5. Поддержка (бот «NutriX Поддержка» · [EMAIL_ПОДДЕРЖКИ])</span>
+                ${renderIcon("chevronRight", 16)}
+            </button>
+        </div>
+
+        <label class="nx-consent-row" style="margin:12px 0;">
+            <input type="checkbox" id="nx-hub-mkt-chk" ${mktOn ? "checked" : ""} onchange="toggleMarketingConsentNow(this.checked)">
+            <span>Согласие на получение рекламных и акционных сообщений в Telegram (38-ФЗ)</span>
+        </label>
+
+        <p class="nx-med-disclaimer-inline" style="margin-bottom:14px;">Приложение носит исключительно информационно-справочный характер и не является медицинской услугой, диагнозом или индивидуальной врачебной рекомендацией. Перед изменением рациона или приёмом спортивных добавок проконсультируйтесь с врачом. При наличии заболеваний и аллергий учитывайте ограничения самостоятельно.</p>
+
+        <button type="button" id="nx-del-acc-btn" class="nx-btn-danger-outline" onclick="confirmDeleteAccountNow()">
+            Удалить аккаунт и все мои данные (152-ФЗ)
+        </button>
+    `);
+}
+
+export async function toggleMarketingConsentNow(enabled) {
+    try {
+        const base = typeof getWorkerBaseUrl === "function" ? getWorkerBaseUrl() : "https://nutrix.zaharshitov222.workers.dev";
+        const res = await fetch(`${base}/legal/marketing`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "X-Telegram-Init-Data": tg?.initData || "" },
+            body: JSON.stringify({ enabled: Boolean(enabled) })
+        });
+        if (res.ok) {
+            store.proStatus = { ...(store.proStatus || {}), marketingConsent: Boolean(enabled) };
+            _hooks.onShowToast(enabled ? "Согласие на рекламные сообщения включено" : "Вы отписаны от рекламных сообщений");
+        }
+    } catch (e) {}
+}
+
+export async function confirmDeleteAccountNow() {
+    const ok = typeof window !== "undefined" && window.confirm
+        ? window.confirm("Удалить аккаунт и все твои персональные данные из NutriX без возможности восстановления?")
+        : true;
+    if (!ok) return;
+    const btn = document.getElementById("nx-del-acc-btn");
+    if (btn) { btn.disabled = true; btn.innerText = "Удаляем данные…"; }
+    try {
+        const base = typeof getWorkerBaseUrl === "function" ? getWorkerBaseUrl() : "https://nutrix.zaharshitov222.workers.dev";
+        await fetch(`${base}/account/delete`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "X-Telegram-Init-Data": tg?.initData || "" }
+        }).catch(() => {});
+        try { localStorage.clear(); } catch (e) {}
+        try { indexedDB.deleteDatabase("NutriX_MasterDB_v5"); } catch (e) {}
+        _hooks.onShowToast("Аккаунт и персональные данные удалены");
+        setTimeout(() => window.location.reload(), 650);
+    } catch (e) {
+        if (btn) { btn.disabled = false; btn.innerText = "Удалить аккаунт и все мои данные (152-ФЗ)"; }
     }
 }

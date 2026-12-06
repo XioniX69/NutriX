@@ -29,7 +29,10 @@ function makeStatefulMockDb(seed = {}) {
         user_subscriptions: new Map(Object.entries(seed.user_subscriptions || {}).map(([k, v]) => [Number(k), v])),
         family_pro_discounts: new Map(Object.entries(seed.family_pro_discounts || {}).map(([k, v]) => [Number(k), v])),
         payment_transactions: new Map(Object.entries(seed.payment_transactions || {})),
-        ai_photo_usage: seed.ai_photo_usage || []
+        ai_photo_usage: seed.ai_photo_usage || [],
+        user_consents: [],
+        user_privacy_settings: new Map(),
+        subscription_renew_settings: new Map()
     };
 
     const db = {
@@ -80,6 +83,12 @@ function makeStatefulMockDb(seed = {}) {
                             }
                             if (s.includes("FROM ai_daily_usage")) {
                                 return { cnt: 0 };
+                            }
+                            if (s.includes("FROM user_privacy_settings WHERE tg_id")) {
+                                return state.user_privacy_settings.get(Number(args[0])) || null;
+                            }
+                            if (s.includes("FROM subscription_renew_settings WHERE tg_id")) {
+                                return state.subscription_renew_settings.get(Number(args[0])) || null;
                             }
                             return null;
                         },
@@ -132,6 +141,30 @@ function makeStatefulMockDb(seed = {}) {
                                 const [now, tgId] = args;
                                 const d = state.family_pro_discounts.get(Number(tgId));
                                 if (d) { d.used = 1; d.last_used_at = now; }
+                            } else if (s.startsWith("INSERT INTO user_consents")) {
+                                state.user_consents.push({ args });
+                            } else if (s.startsWith("INSERT INTO user_privacy_settings")) {
+                                const [tgId, internalUuid] = args;
+                                if (!state.user_privacy_settings.has(Number(tgId))) {
+                                    state.user_privacy_settings.set(Number(tgId), {
+                                        tg_id: Number(tgId),
+                                        internal_uuid: internalUuid,
+                                        marketing_consent: 0,
+                                        receipt_email: ""
+                                    });
+                                }
+                            } else if (s.startsWith("INSERT INTO subscription_renew_settings")) {
+                                const [tgId, autoRenew] = args;
+                                state.subscription_renew_settings.set(Number(tgId), {
+                                    tg_id: Number(tgId),
+                                    auto_renew: Number(autoRenew)
+                                });
+                            } else if (s.startsWith("DELETE FROM user_subscriptions WHERE tg_id")) {
+                                state.user_subscriptions.delete(Number(args[0]));
+                            } else if (s.startsWith("DELETE FROM user_privacy_settings WHERE tg_id")) {
+                                state.user_privacy_settings.delete(Number(args[0]));
+                            } else if (s.startsWith("DELETE FROM family_members WHERE tg_id")) {
+                                state.family_members = state.family_members.filter(m => Number(m.tg_id) !== Number(args[0]));
                             }
                             return { success: true };
                         }
@@ -661,4 +694,72 @@ test("18. Support Bot webhook rejects bad secret (403) and accepts valid user ti
     });
     const resStart = await worker.fetch(reqStart, { SUPPORT_WEBHOOK_SECRET: "sup-secret-123" });
     assert.equal(resStart.status, 200);
+});
+
+test("19. RF Compliance: /legal/consent logs immutable consent records with SHA-256 proof", async () => {
+    const db = makeStatefulMockDb();
+    const env = makeEnv(db);
+    const initData = makeSignedInitData({ id: 77701, first_name: "Ivan" });
+    const res = await worker.fetch(new Request("https://nutrix.workers.dev/legal/consent", {
+        method: "POST",
+        headers: {
+            "Origin": "https://xionix69.github.io",
+            "Content-Type": "application/json",
+            "X-Telegram-Init-Data": initData
+        },
+        body: JSON.stringify({ consents: ["offer", "pd_processing"], document_version: "1.0.0", marketing_consent: false })
+    }), env);
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.equal(data.ok, true);
+    assert.equal(data.logged, 2);
+    assert.ok(data.user_id && data.accepted_at);
+    assert.equal(db._state.user_consents.length, 2);
+});
+
+test("20. RF Compliance: /pro/cancel-renew disables autoRenew (ZoZPP) while preserving paid access", async () => {
+    const now = Date.now();
+    const db = makeStatefulMockDb({
+        user_subscriptions: {
+            77702: { tg_id: 77702, plan: "pro", pro_until: now + 20 * 24 * 3600 * 1000, source: "platega" }
+        }
+    });
+    const env = makeEnv(db);
+    const initData = makeSignedInitData({ id: 77702, first_name: "Anna" });
+    const res = await worker.fetch(new Request("https://nutrix.workers.dev/pro/cancel-renew", {
+        method: "POST",
+        headers: {
+            "Origin": "https://xionix69.github.io",
+            "Content-Type": "application/json",
+            "X-Telegram-Init-Data": initData
+        }
+    }), env);
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.equal(data.ok, true);
+    assert.equal(data.autoRenew, false);
+    assert.ok(db._state.user_subscriptions.get(77702).pro_until > now, "Paid access must remain active until pro_until");
+});
+
+test("21. RF Compliance: /account/delete removes user personal data (152-FZ)", async () => {
+    const db = makeStatefulMockDb({
+        family_members: [{ family_id: "fam-1", tg_id: 77703, first_name: "Petr", role: "member", joined_at: Date.now() - 1000 }]
+    });
+    db._state.user_privacy_settings.set(77703, { tg_id: 77703, internal_uuid: "uuid-77703", marketing_consent: 1, receipt_email: "petr@example.ru" });
+    const env = makeEnv(db);
+    const initData = makeSignedInitData({ id: 77703, first_name: "Petr" });
+    const res = await worker.fetch(new Request("https://nutrix.workers.dev/account/delete", {
+        method: "POST",
+        headers: {
+            "Origin": "https://xionix69.github.io",
+            "Content-Type": "application/json",
+            "X-Telegram-Init-Data": initData
+        }
+    }), env);
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.equal(data.ok, true);
+    assert.equal(data.deleted, true);
+    assert.equal(db._state.user_privacy_settings.has(77703), false);
+    assert.equal(db._state.family_members.some(m => m.tg_id === 77703), false);
 });

@@ -8618,3 +8618,110 @@ html.nx-low-power .nav-item::before {
 .meal-page-sub { color: var(--nx-text-muted); font-size: 13px; line-height: 1.45; margin: -8px 0 14px; }
 .meal-plan-settings .overlap-toggle-row { margin-bottom: 0; }
 .meal-pref-input:focus { outline: none; border-color: var(--nx-mint); }
+
+/* NutriX v1.0 — спокойная система карточек для мобильных экранов.
+   Поверхности и акценты используют существующие переменные обеих тем. */
+#main-view .nx-card,
+#main-view .nx-hero-card,
+#main-view .nx-ring-card,
+#main-view .nx-bento-tile,
+#main-view .nx-bento-plate,
+#main-view .nx-meal-card-lg,
+#main-view .nx-action-strip,
+#main-view .nx-complete-day-btn {
+    background-image: none;
+    box-shadow: none;
+    border: 1px solid var(--nx-border);
+    border-radius: 22px;
+}
+#main-view .nx-card:not(.tint),
+#main-view .nx-hero-card,
+#main-view .nx-ring-card,
+#main-view .nx-bento-tile,
+#main-view .nx-bento-plate,
+#main-view .nx-meal-card-lg,
+#main-view .nx-action-strip,
+#main-view .nx-complete-day-btn { background-color: var(--nx-surface); }
+#main-view .nx-meal-card-lg.eaten {
+    background-color: var(--nx-surface-tint);
+    border-color: var(--nx-mint-line);
+}
+#main-view .nx-screen-head { margin-bottom: 18px; }
+#main-view .nx-h1 { font-size: 30px; line-height: 1.1; font-weight: 700; letter-spacing: -.035em; }
+#main-view .nx-subtitle, #main-view .home-greet-sub { line-height: 1.45; }
+#main-view .section-header { margin-top: 22px; margin-bottom: 10px; }
+#main-view .section-title { letter-spacing: -.02em; }
+
+/* Крупная метрика и компактный индикатор — без постоянной анимации и свечения. */
+#main-view .nx-hero-card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 168px;
+    align-items: center;
+    column-gap: 8px;
+    padding: 19px;
+}
+#main-view .nx-ring-head { grid-column: 1 / -1; margin-bottom: 8px; }
+#main-view .nx-ring-title { font-size: 13px; font-weight: 650; }
+#main-view .nx-ring-pct { color: var(--nx-text-muted); font-size: 12px; }
+#main-view .nx-ring-wrap {
+    grid-column: 2; grid-row: 2; width: 168px; height: 168px; margin: 0;
+}
+#main-view .nx-ring-svg { width: 168px; height: 168px; }
+#main-view .nx-ring-wrap::before, #main-view .nx-ring-ticks { display: none; }
+#main-view .nx-ring-progress { stroke: var(--nx-mint); filter: none; }
+#main-view .nx-ring-number { font-size: 32px; font-weight: 700; letter-spacing: -.045em; }
+#main-view .nx-ring-sub { font-size: 10px; letter-spacing: .025em; text-transform: none; }
+#main-view .nx-ring-brand { margin-top: 7px; opacity: .65; }
+#main-view .nx-ring-footer {
+    grid-column: 1; grid-row: 2; display: flex; flex-direction: column;
+    align-items: flex-start; justify-content: center; gap: 18px; padding: 0 0 0 2px;
+}
+#main-view .nx-ring-footer .nx-text-right { text-align: left; }
+#main-view .nx-ring-stat-val { font-size: 22px; line-height: 1.1; font-weight: 700; }
+#main-view .nx-ring-stat-lbl { font-size: 12px; margin-top: 4px; }
+#main-view .nx-hero-macros { grid-column: 1 / -1; margin-top: 14px; padding-top: 16px; gap: 12px; }
+#main-view .nx-macro-lbl { text-transform: none; letter-spacing: 0; font-size: 12px; }
+#main-view .nx-macro-num { font-size: 19px; }
+#main-view .nx-bar-fill { box-shadow: none; }
+
+/* Метрические плитки, списки и элементы выбора: одна поверхность, понятные состояния. */
+#main-view .nx-bento-tile, #main-view .nx-bento-plate { background-image: none; box-shadow: none; }
+#main-view .nx-bento-chip { border: 0; background: var(--nx-surface-2); padding: 5px 9px; }
+#main-view .nx-bento-num, #main-view .prog-big-num { font-weight: 700; letter-spacing: -.04em; }
+#main-view .nx-bento-circle--accent { background: var(--nx-mint); box-shadow: none; }
+#main-view .nx-bento-eq span { background: var(--nx-mint); }
+#main-view .nx-v15-pill { background: var(--nx-surface); background-image: none; box-shadow: none; min-height: 44px; }
+#main-view .nx-seg-bar { background: var(--nx-surface); border: 1px solid var(--nx-border); }
+#main-view .nx-seg-btn { min-height: 40px; }
+#main-view .plan-mode-card { background: var(--nx-surface-2); border-color: transparent; border-radius: 16px; min-height: 78px; }
+#main-view .plan-mode-card.active { background: var(--nx-surface-tint); border-color: var(--nx-mint-line); }
+#main-view .sheet-style-btn { min-height: 44px; }
+#main-view .meal-preferences, #main-view .meal-plan-settings { padding: 20px; }
+#main-view .meal-card-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 20px; }
+#main-view .meal-card-heading h2 { margin-top: 5px; font-size: 20px; line-height: 1.2; font-weight: 700; letter-spacing: -.025em; }
+#main-view .meal-card-kicker { color: var(--nx-text-muted); font-size: 10px; letter-spacing: .08em; font-weight: 700; }
+#main-view .meal-card-symbol { display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 50%; background: var(--nx-mint-dim); color: var(--nx-mint); font-size: 17px; }
+#main-view .meal-preferences .form-label { font-size: 12px; color: var(--nx-text); font-weight: 650; }
+#main-view .meal-pref-input { min-height: 46px; font-size: 16px; border: 1px solid var(--nx-border); }
+#main-view .meal-pref-hint { font-size: 12px; line-height: 1.5; }
+#main-view .meal-pref-vegan { min-height: 44px; }
+#main-view .meal-pref-vegan input { width: 20px; height: 20px; accent-color: var(--nx-mint); }
+
+/* Непрозрачная навигация читается поверх контента и не требует постоянного blur. */
+.bottom-nav {
+    background: var(--nx-bg);
+    border-top: 1px solid var(--nx-border);
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+.nav-item { gap: 3px; font-weight: 600; }
+.nav-item::before { background: var(--nx-mint); box-shadow: none; height: 2px; }
+.nav-item.active .nx-icon { transform: none; }
+#main-view :focus-visible, .bottom-nav :focus-visible { outline: 2px solid var(--nx-mint); outline-offset: 3px; }
+@media (max-width: 360px) {
+    #main-view .nx-hero-card { grid-template-columns: minmax(0, 1fr) 150px; padding: 16px; }
+    #main-view .nx-ring-wrap, #main-view .nx-ring-svg { width: 150px; height: 150px; }
+    #main-view .nx-ring-number { font-size: 29px; }
+    #main-view .meal-preferences, #main-view .meal-plan-settings { padding: 16px; }
+}

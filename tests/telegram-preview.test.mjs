@@ -58,6 +58,28 @@ test('isolated Telegram test mode keeps user identity, cloud and backend out of 
     assert.equal(snapshot.state.user.name,'Демо');
     assert.deepEqual(snapshot.state.user.favoriteFoods,['гречка']);
     assert.deepEqual(errors,[]);
+    // Отклонение подтверждения не изменяет настройки, повторное согласие сохраняет съеденное.
+    await page.evaluate(async () => {
+      const {appState, saveState} = await import('/src/storage.js');
+      appState.weekPlan[0].meals.push({id:'test-extra',name:'Перекус',dishTitle:'Кабачок',ingredients:[{name:'Кабачок'}],eaten:true,isExtra:true,isCustom:true,kcal:50,protein:1,fat:1,carbs:9});
+      appState.pinnedSlots['Обед'] = {isCustom:true,dishTitle:'Кабачок',kcal:200,protein:10,fat:5,carbs:20};
+      saveState();
+    });
+    await page.locator('#pref-exclusions').fill('кабачок');
+    let message = '';
+    page.once('dialog', async dialog => { message = dialog.message(); await dialog.dismiss(); });
+    await page.locator('#meal-pref-save').click();
+    assert.match(message, /Съеденных блюд/);
+    assert.match(message, /Закреплений/);
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('nutrix_telegram_test_state')).user.preferencesText), '');
+    page.once('dialog', dialog => dialog.accept());
+    await page.locator('#meal-pref-save').click();
+    await page.waitForTimeout(1200);
+    const afterConflict = await page.evaluate(() => JSON.parse(localStorage.getItem('nutrix_telegram_test_state')));
+    assert.equal(afterConflict.user.preferencesText, 'кабачок');
+    assert.ok(afterConflict.weekPlan[0].meals.some(m => m.id === 'test-extra' && m.eaten));
+    assert.equal(afterConflict.pinnedSlots['Обед'].dishTitle, 'Кабачок');
+    assert.ok(!afterConflict.weekPlan.flatMap(day => day.meals).some(m => !m.eaten && m.isPinned && m.dishTitle === 'Кабачок'));
     await context.close();
   } finally {
     if (browser) await browser.close();

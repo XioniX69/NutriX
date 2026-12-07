@@ -615,6 +615,8 @@ function withTimeout(promise, ms = 1500) {
 
 
 function registerOfflineServiceWorker() {
+    // Тестовый origin не должен получать service worker обычной версии.
+    if (TELEGRAM_TEST_MODE) return;
     if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
     const isSecure = location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1";
     if (!isSecure) return;

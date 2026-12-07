@@ -1,3 +1,4 @@
+import { findPlanConflicts } from "./plan-conflicts.js";
 import { parseTasteList } from "./taste.js";
 import { fetchWithTimeout } from "./network.js";
 /* =========================================================================
@@ -1608,6 +1609,18 @@ export async function saveMealPreferences() {
         mealsCount: [3, 4, 5].includes(count) ? count : 4,
         isVegan: Boolean(document.getElementById("pref-vegan")?.checked)
     };
+    const conflicts = findPlanConflicts(previousWeek, appState.pinnedSlots, store.MASTER_RECIPES_DB, next);
+    if (conflicts.eaten || conflicts.pinned || conflicts.unknownPins) {
+        const messages = [];
+        if (conflicts.eaten) messages.push(`Съеденных блюд с возможным конфликтом: ${conflicts.eaten}. Они останутся в истории.`);
+        if (conflicts.pinned) messages.push(`Закреплений с возможным конфликтом: ${conflicts.pinned}. Они не будут применяться, пока противоречат настройкам; само закрепление сохранится.`);
+        if (conflicts.unknownPins) messages.push(`Закреплений без доступного рецепта: ${conflicts.unknownPins}. Проверить их состав не удалось.`);
+        messages.push("Текстовая проверка не гарантирует безопасность при аллергиях. Продолжить?");
+        if (!window.confirm(messages.join("\n\n"))) {
+            if (button) button.disabled = false;
+            return;
+        }
+    }
     try {
         await runWithLoader("Подбираем меню с учётом твоих вкусов…", () => {
             appState.user = next;

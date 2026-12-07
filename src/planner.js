@@ -317,6 +317,9 @@ export function isSlotPinned(slotName) {
 export function buildPinnedMealForSlot(pinSpec, slotName, slotKey, mealId, targetKcal) {
     if (!pinSpec) return null;
     if (pinSpec.isCustom) {
+        // Пользовательское закрепление тоже проходит текстовые ограничения.
+        // Одного названия недостаточно для проверки состава и аллергенов.
+        if (!recipeMatchesUserConstraints({ title_ru: pinSpec.dishTitle || "", ingredients: [{ name: pinSpec.dishTitle || "" }] }, appState.user)) return null;
         const w = Number(pinSpec.weight) || 250;
         return {
             id: mealId,

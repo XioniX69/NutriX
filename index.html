@@ -395,6 +395,7 @@
             <div class="nx-screen-head"><div><h1 class="nx-h1">Моё питание</h1></div></div>
             <div class="meal-page-sub">Стиль и режимы применяются сразу; вкусы и ограничения — по кнопке сохранения.</div>
             <div class="nx-card meal-preferences">
+                <div class="meal-card-heading"><div><span class="meal-card-kicker">ВАШ РАЦИОН</span><h2>Вкусы и предпочтения</h2></div><span class="meal-card-symbol" aria-hidden="true">✳</span></div>
                 <label class="form-label" for="pref-favorites">Любимые продукты</label>
                 <input id="pref-favorites" class="meal-pref-input" maxlength="300" placeholder="Например: курица, гречка" autocomplete="off">
                 <div class="meal-pref-hint">Чаще предлагать блюда с этими продуктами, если они есть в базе.</div>
@@ -419,7 +420,7 @@
                 <button id="meal-pref-save" type="button" class="nx-cta-pill" onclick="saveMealPreferences()">Сохранить и обновить рацион</button>
             </div>
             <div class="nx-card meal-plan-settings">
-            <div class="section-title section-title--sm">Настройки плана</div>
+            <div class="meal-card-heading"><div><span class="meal-card-kicker">КАК ГОТОВИМ</span><h2>Настройки плана</h2></div></div>
 
             <div class="form-label">Стиль блюд</div>
             <div class="sheet-style-row" id="cuisine-style-pills">

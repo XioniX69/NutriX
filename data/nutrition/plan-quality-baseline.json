@@ -1,0 +1,805 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-07T18:50:47.157Z",
+  "runtime": "v22.22.3",
+  "environment": "Node.js sandbox; timing is not a mobile benchmark",
+  "recipeDatabase": "nutrix_db_lite_5500 v4-lite; nutrition unverified",
+  "seed": 0,
+  "results": [
+    {
+      "id": "maintain-female",
+      "durationMs": 1091,
+      "days": [
+        {
+          "goal": {
+            "kcal": 2061,
+            "protein": 88,
+            "fat": 65,
+            "carbs": 281
+          },
+          "planned": {
+            "kcal": 2058,
+            "protein": 89,
+            "fat": 65,
+            "carbs": 281
+          },
+          "delta": {
+            "kcal": -3,
+            "protein": 1,
+            "fat": 0,
+            "carbs": 0
+          },
+          "relativePercent": {
+            "kcal": 0.15,
+            "protein": 1.14,
+            "fat": 0,
+            "carbs": 0
+          },
+          "violations": 0
+        },
+        {
+          "goal": {
+            "kcal": 2061,
+            "protein": 88,
+            "fat": 65,
+            "carbs": 281
+          },
+          "planned": {
+            "kcal": 2056,
+            "protein": 88,
+            "fat": 66,
+            "carbs": 282
+          },
+          "delta": {
+            "kcal": -5,
+            "protein": 0,
+            "fat": 1,
+            "carbs": 1
+          },
+          "relativePercent": {
+            "kcal": 0.24,
+            "protein": 0,
+            "fat": 1.54,
+            "carbs": 0.36
+          },
+          "violations": 0
+        },
+        {
+          "goal": {
+            "kcal": 2061,
+            "protein": 88,
+            "fat": 65,
+            "carbs": 281
+          },
+          "planned": {
+            "kcal": 2054,
+            "protein": 89,
+            "fat": 65,
+            "carbs": 282
+          },
+          "delta": {
+            "kcal": -7,
+            "protein": 1,
+            "fat": 0,
+            "carbs": 1
+          },
+          "relativePercent": {
+            "kcal": 0.34,
+            "protein": 1.14,
+            "fat": 0,
+            "carbs": 0.36
+          },
+          "violations": 0
+        },
+        {
+          "goal": {
+            "kcal": 2061,
+            "protein": 88,
+            "fat": 65,
+            "carbs": 281
+          },
+          "planned": {
+            "kcal": 2047,
+            "protein": 88,
+            "fat": 64,
+            "carbs": 282
+          },
+          "delta": {
+            "kcal": -14,
+            "protein": 0,
+            "fat": -1,
+            "carbs": 1
+          },
+          "relativePercent": {
+            "kcal": 0.68,
+            "protein": 0,
+            "fat": 1.54,
+            "carbs": 0.36
+          },
+          "violations": 0
+        },
+        {
+          "goal": {
+            "kcal": 2061,
+            "protein": 88,
+            "fat": 65,
+            "carbs": 281
+          },
+          "planned": {
+            "kcal": 2052,
+            "protein": 89,
+            "fat": 65,
+            "carbs": 280
+          },
+          "delta": {
+            "kcal": -9,
+            "protein": 1,
+            "fat": 0,
+            "carbs": -1
+          },
+          "relativePercent": {
+            "kcal": 0.44,
+            "protein": 1.14,
+            "fat": 0,
+            "carbs": 0.36
+          },
+          "violations": 0
+        },
+        {
+          "goal": {
+            "kcal": 2061,
+            "protein": 88,
+            "fat": 65,
+            "carbs": 281
+          },
+          "planned": {
+            "kcal": 2052,
+            "protein": 88,
+            "fat": 65,
+            "carbs": 281
+          },
+          "delta": {
+            "kcal": -9,
+            "protein": 0,
+            "fat": 0,
+            "carbs": 0
+          },
+          "relativePercent": {
+            "kcal": 0.44,
+            "protein": 0,
+            "fat": 0,
+            "carbs": 0
+          },
+          "violations": 0
+        },
+        {
+          "goal": {
+            "kcal": 2061,
+            "protein": 88,
+            "fat": 65,
+            "carbs": 281
+          },
+          "planned": {
+            "kcal": 2057,
+            "protein": 89,
+            "fat": 66,
+            "carbs": 282
+          },
+          "delta": {
+            "kcal": -4,
+            "protein": 1,
+            "fat": 1,
+            "carbs": 1
+          },
+          "relativePercent": {
+            "kcal": 0.19,
+            "protein": 1.14,
+            "fat": 1.54,
+            "carbs": 0.36
+          },
+          "violations": 0
+        }
+      ]
+    },
+    {
+      "id": "exclude-fish",
+      "durationMs": 607,
+      "days": [
+        {
+          "goal": {
+            "kcal": 2740,
+            "protein": 108,
+            "fat": 80,
+            "carbs": 397
+          },
+          "planned": {
+            "kcal": 2702,
+            "protein": 109,
+            "fat": 80,
+            "carbs": 398
+          },
+          "delta": {
+            "kcal": -38,
+            "protein": 1,
+            "fat": 0,
+            "carbs": 1
+          },
+          "relativePercent": {
+            "kcal": 1.39,
+            "protein": 0.93,
+            "fat": 0,
+            "carbs": 0.25
+          },
+          "violations": 0
+        },
+        {
+          "goal": {
+            "kcal": 2740,
+            "protein": 108,
+            "fat": 80,
+            "carbs": 397
+          },
+          "planned": {
+            "kcal": 2655,
+            "protein": 114,
+            "fat": 80,
+            "carbs": 377
+          },
+          "delta": {
+            "kcal": -85,
+            "protein": 6,
+            "fat": 0,
+            "carbs": -20
+          },
+          "relativePercent": {
+            "kcal": 3.1,
+            "protein": 5.56,
+            "fat": 0,
+            "carbs": 5.04
+          },
+          "violations": 0
+        },
+        {
+          "goal": {
+            "kcal": 2740,
+            "protein": 108,
+            "fat": 80,
+            "carbs": 397
+          },
+          "planned": {
+            "kcal": 2684,
+            "protein": 110,
+            "fat": 80,
+            "carbs": 396
+          },
+          "delta": {
+            "kcal": -56,
+            "protein": 2,
+            "fat": 0,
+            "carbs": -1
+          },
+          "relativePercent": {
+            "kcal": 2.04,
+            "protein": 1.85,
+            "fat": 0,
+            "carbs": 0.25
+          },
+          "violations": 0
+        },
+        {
+          "goal": {
+            "kcal": 2740,
+            "protein": 108,
+            "fat": 80,
+            "carbs": 397
+          },
+          "planned": {
+            "kcal": 2627,
+            "protein": 117,
+            "fat": 80,
+            "carbs": 367
+          },
+          "delta": {
+            "kcal": -113,
+            "protein": 9,
+            "fat": 0,
+            "carbs": -30
+          },
+          "relativePercent": {
+            "kcal": 4.12,
+            "protein": 8.33,
+            "fat": 0,
+            "carbs": 7.56
+          },
+          "violations": 0
+        },
+        {
+          "goal": {
+            "kcal": 2740,
+            "protein": 108,
+            "fat": 80,
+            "carbs": 397
+          },
+          "planned": {
+            "kcal": 2675,
+            "protein": 111,
+            "fat": 80,
+            "carbs": 389
+          },
+          "delta": {
+            "kcal": -65,
+            "protein": 3,
+            "fat": 0,
+            "carbs": -8
+          },
+          "relativePercent": {
+            "kcal": 2.37,
+            "protein": 2.78,
+            "fat": 0,
+            "carbs": 2.02
+          },
+          "violations": 0
+        },
+        {
+          "goal": {
+            "kcal": 2740,
+            "protein": 108,
+            "fat": 80,
+            "carbs": 397
+          },
+          "planned": {
+            "kcal": 2591,
+            "protein": 117,
+            "fat": 81,
+            "carbs": 371
+          },
+          "delta": {
+            "kcal": -149,
+            "protein": 9,
+            "fat": 1,
+            "carbs": -26
+          },
+          "relativePercent": {
+            "kcal": 5.44,
+            "protein": 8.33,
+            "fat": 1.25,
+            "carbs": 6.55
+          },
+          "violations": 0
+        },
+        {
+          "goal": {
+            "kcal": 2740,
+            "protein": 108,
+            "fat": 80,
+            "carbs": 397
+          },
+          "planned": {
+            "kcal": 2529,
+            "protein": 117,
+            "fat": 84,
+            "carbs": 342
+          },
+          "delta": {
+            "kcal": -211,
+            "protein": 9,
+            "fat": 4,
+            "carbs": -55
+          },
+          "relativePercent": {
+            "kcal": 7.7,
+            "protein": 8.33,
+            "fat": 5,
+            "carbs": 13.85
+          },
+          "violations": 0
+        }
+      ]
+    },
+    {
+      "id": "vegan",
+      "durationMs": 877,
+      "days": [
+        {
+          "goal": {
+            "kcal": 1855,
+            "protein": 78,
+            "fat": 63,
+            "carbs": 244
+          },
+          "planned": {
+            "kcal": 1854,
+            "protein": 79,
+            "fat": 63,
+            "carbs": 244
+          },
+          "delta": {
+            "kcal": -1,
+            "protein": 1,
+            "fat": 0,
+            "carbs": 0
+          },
+          "relativePercent": {
+            "kcal": 0.05,
+            "protein": 1.28,
+            "fat": 0,
+            "carbs": 0
+          },
+          "violations": 0
+        },
+        {
+          "goal": {
+            "kcal": 1855,
+            "protein": 78,
+            "fat": 63,
+            "carbs": 244
+          },
+          "planned": {
+            "kcal": 1855,
+            "protein": 78,
+            "fat": 63,
+            "carbs": 244
+          },
+          "delta": {
+            "kcal": 0,
+            "protein": 0,
+            "fat": 0,
+            "carbs": 0
+          },
+          "relativePercent": {
+            "kcal": 0,
+            "protein": 0,
+            "fat": 0,
+            "carbs": 0
+          },
+          "violations": 0
+        },
+        {
+          "goal": {
+            "kcal": 1855,
+            "protein": 78,
+            "fat": 63,
+            "carbs": 244
+          },
+          "planned": {
+            "kcal": 1856,
+            "protein": 78,
+            "fat": 63,
+            "carbs": 245
+          },
+          "delta": {
+            "kcal": 1,
+            "protein": 0,
+            "fat": 0,
+            "carbs": 1
+          },
+          "relativePercent": {
+            "kcal": 0.05,
+            "protein": 0,
+            "fat": 0,
+            "carbs": 0.41
+          },
+          "violations": 0
+        },
+        {
+          "goal": {
+            "kcal": 1855,
+            "protein": 78,
+            "fat": 63,
+            "carbs": 244
+          },
+          "planned": {
+            "kcal": 1855,
+            "protein": 78,
+            "fat": 62,
+            "carbs": 244
+          },
+          "delta": {
+            "kcal": 0,
+            "protein": 0,
+            "fat": -1,
+            "carbs": 0
+          },
+          "relativePercent": {
+            "kcal": 0,
+            "protein": 0,
+            "fat": 1.59,
+            "carbs": 0
+          },
+          "violations": 0
+        },
+        {
+          "goal": {
+            "kcal": 1855,
+            "protein": 78,
+            "fat": 63,
+            "carbs": 244
+          },
+          "planned": {
+            "kcal": 1855,
+            "protein": 78,
+            "fat": 63,
+            "carbs": 244
+          },
+          "delta": {
+            "kcal": 0,
+            "protein": 0,
+            "fat": 0,
+            "carbs": 0
+          },
+          "relativePercent": {
+            "kcal": 0,
+            "protein": 0,
+            "fat": 0,
+            "carbs": 0
+          },
+          "violations": 0
+        },
+        {
+          "goal": {
+            "kcal": 1855,
+            "protein": 78,
+            "fat": 63,
+            "carbs": 244
+          },
+          "planned": {
+            "kcal": 1856,
+            "protein": 79,
+            "fat": 63,
+            "carbs": 245
+          },
+          "delta": {
+            "kcal": 1,
+            "protein": 1,
+            "fat": 0,
+            "carbs": 1
+          },
+          "relativePercent": {
+            "kcal": 0.05,
+            "protein": 1.28,
+            "fat": 0,
+            "carbs": 0.41
+          },
+          "violations": 0
+        },
+        {
+          "goal": {
+            "kcal": 1855,
+            "protein": 78,
+            "fat": 63,
+            "carbs": 244
+          },
+          "planned": {
+            "kcal": 1854,
+            "protein": 78,
+            "fat": 63,
+            "carbs": 243
+          },
+          "delta": {
+            "kcal": -1,
+            "protein": 0,
+            "fat": 0,
+            "carbs": -1
+          },
+          "relativePercent": {
+            "kcal": 0.05,
+            "protein": 0,
+            "fat": 0,
+            "carbs": 0.41
+          },
+          "violations": 0
+        }
+      ]
+    },
+    {
+      "id": "larger-target",
+      "durationMs": 1387,
+      "days": [
+        {
+          "goal": {
+            "kcal": 3665,
+            "protein": 142,
+            "fat": 105,
+            "carbs": 538
+          },
+          "planned": {
+            "kcal": 3634,
+            "protein": 142,
+            "fat": 104,
+            "carbs": 540
+          },
+          "delta": {
+            "kcal": -31,
+            "protein": 0,
+            "fat": -1,
+            "carbs": 2
+          },
+          "relativePercent": {
+            "kcal": 0.85,
+            "protein": 0,
+            "fat": 0.95,
+            "carbs": 0.37
+          },
+          "violations": 0
+        },
+        {
+          "goal": {
+            "kcal": 3665,
+            "protein": 142,
+            "fat": 105,
+            "carbs": 538
+          },
+          "planned": {
+            "kcal": 3640,
+            "protein": 141,
+            "fat": 104,
+            "carbs": 539
+          },
+          "delta": {
+            "kcal": -25,
+            "protein": -1,
+            "fat": -1,
+            "carbs": 1
+          },
+          "relativePercent": {
+            "kcal": 0.68,
+            "protein": 0.7,
+            "fat": 0.95,
+            "carbs": 0.19
+          },
+          "violations": 0
+        },
+        {
+          "goal": {
+            "kcal": 3665,
+            "protein": 142,
+            "fat": 105,
+            "carbs": 538
+          },
+          "planned": {
+            "kcal": 3615,
+            "protein": 143,
+            "fat": 105,
+            "carbs": 541
+          },
+          "delta": {
+            "kcal": -50,
+            "protein": 1,
+            "fat": 0,
+            "carbs": 3
+          },
+          "relativePercent": {
+            "kcal": 1.36,
+            "protein": 0.7,
+            "fat": 0,
+            "carbs": 0.56
+          },
+          "violations": 0
+        },
+        {
+          "goal": {
+            "kcal": 3665,
+            "protein": 142,
+            "fat": 105,
+            "carbs": 538
+          },
+          "planned": {
+            "kcal": 3626,
+            "protein": 142,
+            "fat": 105,
+            "carbs": 541
+          },
+          "delta": {
+            "kcal": -39,
+            "protein": 0,
+            "fat": 0,
+            "carbs": 3
+          },
+          "relativePercent": {
+            "kcal": 1.06,
+            "protein": 0,
+            "fat": 0,
+            "carbs": 0.56
+          },
+          "violations": 0
+        },
+        {
+          "goal": {
+            "kcal": 3665,
+            "protein": 142,
+            "fat": 105,
+            "carbs": 538
+          },
+          "planned": {
+            "kcal": 3616,
+            "protein": 142,
+            "fat": 105,
+            "carbs": 541
+          },
+          "delta": {
+            "kcal": -49,
+            "protein": 0,
+            "fat": 0,
+            "carbs": 3
+          },
+          "relativePercent": {
+            "kcal": 1.34,
+            "protein": 0,
+            "fat": 0,
+            "carbs": 0.56
+          },
+          "violations": 0
+        },
+        {
+          "goal": {
+            "kcal": 3665,
+            "protein": 142,
+            "fat": 105,
+            "carbs": 538
+          },
+          "planned": {
+            "kcal": 3540,
+            "protein": 145,
+            "fat": 105,
+            "carbs": 540
+          },
+          "delta": {
+            "kcal": -125,
+            "protein": 3,
+            "fat": 0,
+            "carbs": 2
+          },
+          "relativePercent": {
+            "kcal": 3.41,
+            "protein": 2.11,
+            "fat": 0,
+            "carbs": 0.37
+          },
+          "violations": 0
+        },
+        {
+          "goal": {
+            "kcal": 3665,
+            "protein": 142,
+            "fat": 105,
+            "carbs": 538
+          },
+          "planned": {
+            "kcal": 3557,
+            "protein": 146,
+            "fat": 105,
+            "carbs": 533
+          },
+          "delta": {
+            "kcal": -108,
+            "protein": 4,
+            "fat": 0,
+            "carbs": -5
+          },
+          "relativePercent": {
+            "kcal": 2.95,
+            "protein": 2.82,
+            "fat": 0,
+            "carbs": 0.93
+          },
+          "violations": 0
+        }
+      ]
+    }
+  ],
+  "incompatible": {
+    "fixedUnchanged": true,
+    "goal": {
+      "dailyKcal": 300,
+      "protein": 20,
+      "fat": 8,
+      "carbs": 30
+    },
+    "actual": {
+      "kcal": 600,
+      "protein": 40,
+      "fat": 10,
+      "carbs": 60
+    }
+  }
+}

@@ -9,7 +9,7 @@
    ========================================================================= */
 
 import { renderIcon } from "./icons.js";
-import { escapeHtml, getTodayDayIndex, reconcileMealMacros } from "./math.js";
+import { escapeHtml, getTodayDayIndex } from "./math.js";
 import {
     appState,
     store,
@@ -17,6 +17,7 @@ import {
     haptic,
     hapticSelect,
     lookupOpenFoodFactsByBarcode,
+    scaleLabelNutrition,
     analyzeFoodPhotoWithAI
 } from "./storage.js";
 import { NIKO_POSES } from "./mascot.js";
@@ -191,7 +192,7 @@ export async function runBarcodeLookup(explicitCode = "") {
     const res = await lookupOpenFoodFactsByBarcode(code, _barcodeWeight);
     _isLoading = false;
     if (!res) {
-        _errorMsg = `Штрих-код ${code} не найден в базе. Нажми «Фото еды» и просто сфотографируй таблицу КБЖУ на этикетке.`;
+        _errorMsg = `Штрих-код ${code} не найден или данные КБЖУ неполные. Нажми «Фото еды» и просто сфотографируй таблицу КБЖУ на этикетке.`;
     } else {
         _barcodeResult = res;
         haptic("light");
@@ -202,13 +203,7 @@ export async function runBarcodeLookup(explicitCode = "") {
 export function setBarcodeWeight(g) {
     _barcodeWeight = Math.max(10, Math.min(2000, Number(g) || 100));
     if (_barcodeResult?.per100) {
-        const ratio = _barcodeWeight / 100;
-        const m = reconcileMealMacros(
-            Math.round(_barcodeResult.per100.kcal * ratio),
-            _barcodeResult.per100.protein * ratio,
-            _barcodeResult.per100.fat * ratio,
-            _barcodeResult.per100.carbs * ratio
-        );
+        const m = scaleLabelNutrition(_barcodeResult.per100, _barcodeWeight);
         _barcodeResult = { ..._barcodeResult, grams: _barcodeWeight, ...m };
     }
     hapticSelect();
@@ -296,7 +291,7 @@ export async function runPhotoFoodAnalysis() {
     _isLoading = false;
     if (res?.error) {
         if (res.code === "pro_required" && typeof window.openProModal === "function") {
-            closeScannerModal();
+            closeFoodScanner();
             window.openProModal(res.error);
             return;
         }
@@ -330,17 +325,16 @@ export function commitScannedMealToDiary() {
         grams = Math.round(_barcodeResult.grams || _barcodeWeight);
     } else if (_mode === "photo" && _photoResult) {
         title = (document.getElementById("nx-ph-title")?.value || _photoResult.title || "Блюдо по фото").trim();
-        kcal = Math.max(10, Math.round(Number(document.getElementById("nx-ph-kcal")?.value) || _photoResult.kcal));
-        protein = Math.max(0, Math.round(Number(document.getElementById("nx-ph-p")?.value) || _photoResult.protein));
-        fat = Math.max(0, Math.round(Number(document.getElementById("nx-ph-f")?.value) || _photoResult.fat));
-        carbs = Math.max(0, Math.round(Number(document.getElementById("nx-ph-c")?.value) || _photoResult.carbs));
-        grams = Math.max(20, Math.round(Number(document.getElementById("nx-ph-g")?.value) || _photoResult.grams || 250));
+        const values = ["nx-ph-g", "nx-ph-kcal", "nx-ph-p", "nx-ph-f", "nx-ph-c"].map(id => document.getElementById(id)?.value.trim() || "");
+        if (values.some(v => !v || !Number.isFinite(Number(v)) || Number(v) < 0)) { _hooks.onShowToast("Укажите вес и все значения КБЖУ, включая нули"); return; }
+        [grams, kcal, protein, fat, carbs] = values.map(Number);
+        if (grams <= 0 || grams > 10000 || kcal > grams * 9 || protein + fat + carbs > grams * 1.05) { _hooks.onShowToast("Проверьте вес порции и значения КБЖУ"); return; }
     } else {
         return;
     }
 
     const dayIdx = Number.isInteger(store.selectedDayIndex) ? store.selectedDayIndex : getTodayDayIndex();
-    const dayObj = Array.isArray(appState.plan) ? (appState.plan[dayIdx] || appState.plan[0]) : null;
+    const dayObj = Array.isArray(appState.weekPlan) ? appState.weekPlan[dayIdx] : null;
     if (!dayObj) {
         _hooks.onShowToast("Сначала сформируй план питания");
         return;
@@ -361,7 +355,8 @@ export function commitScannedMealToDiary() {
         protein,
         fat,
         carbs,
-        fiber: 2,
+        fiber: null,
+        nutritionProvenance: _mode === "barcode" ? {kind: "openfoodfacts", barcode: _barcodeResult.barcode} : {kind: "ai_photo"},
         rawWeightG: grams,
         cookedWeightG: grams,
         eaten: true,
@@ -419,6 +414,7 @@ function renderScannerModal() {
             ${_barcodeResult ? `
                 <div class="nx-scan-card">
                     <div class="nx-scan-card-title">${escapeHtml(_barcodeResult.title)}</div>
+                    <div class="nx-scan-card-sub">Источник: <a href="https://world.openfoodfacts.org/product/${_barcodeResult.barcode}" target="_blank" rel="noopener noreferrer">Open Food Facts</a>, <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener noreferrer">ODbL</a>. Данные могут быть неполными или устаревшими — сверьте с упаковкой.</div>
                     ${_barcodeResult.brand ? `<div class="nx-scan-card-sub">${escapeHtml(_barcodeResult.brand)} · ${_barcodeResult.per100.kcal} ккал / 100 г</div>` : ""}
                     <div class="nx-scan-weights">
                         ${[50, 100, 150, 200, 250].map(w => `

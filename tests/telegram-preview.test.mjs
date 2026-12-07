@@ -152,6 +152,39 @@ test('isolated Telegram test mode keeps user identity, cloud and backend out of 
     });
     assert.equal((await page.locator('#home-kcal-rem').innerText()).replace(/\s/g,''),'3149');
     assert.match((await page.locator('#nut-kcal-left').innerText()).replace(/\s/g,''),/3149осталось/);
+    // Нули при ручном вводе не заменяются вымышленными БЖУ; отдельная еда не меняет план.
+    const beforeExtra = await page.evaluate(async () => {
+      const {appState,store} = await import('/src/storage.js');
+      return JSON.stringify(appState.weekPlan[store.selectedDayIndex].meals);
+    });
+    await page.evaluate(() => window.openAddMealModal());
+    await page.locator('#add-meal-title').fill('Вода тест');
+    await page.locator('#add-meal-weight').fill('100');
+    for (const id of ['add-kcal','add-p','add-f','add-c']) await page.locator('#'+id).fill('0');
+    await page.evaluate(() => window.submitAddMeal());
+    const extra = await page.evaluate(async () => {
+      const {appState,store}=await import('/src/storage.js');
+      const meals=appState.weekPlan[store.selectedDayIndex].meals;
+      return {previous:JSON.stringify(meals.slice(0,-1)),added:meals.at(-1),saved:appState.savedCustomMeals[0]};
+    });
+    assert.equal(extra.previous,beforeExtra);
+    assert.deepEqual([extra.added.kcal,extra.added.protein,extra.added.fat,extra.added.carbs],[0,0,0,0]);
+    assert.deepEqual([extra.saved.kcal,extra.saved.protein,extra.saved.fat,extra.saved.carbs],[0,0,0,0]);
+    // Имитация ответа OFF: сканер добавляет еду в правильный день и сохраняет источник локально.
+    const scanned = await page.evaluate(async () => {
+      const {appState,store}=await import('/src/storage.js');
+      const savedFetch=window.fetch;
+      window.fetch=async () => new Response(JSON.stringify({status:1,product:{code:'12345678',product_name:'Тест',nutriments:{'energy-kcal_100g':100,proteins_100g:0,fat_100g:2,carbohydrates_100g:5}}}),{status:200,headers:{'content-type':'application/json'}});
+      try {
+        window.openBarcodeScanner(); await window.runBarcodeLookup('12345678'); window.commitScannedMealToDiary();
+        return appState.weekPlan[store.selectedDayIndex].meals.at(-1);
+      } finally {window.fetch=savedFetch;}
+    });
+    assert.equal(scanned.nutritionProvenance.kind,'openfoodfacts');
+    assert.equal(scanned.protein,0);
+    assert.equal(scanned.kcal,100);
+    assert.equal(scanned.eaten,true);
+    assert.deepEqual(errors,[]);
     await context.close();
   } finally {
     if (browser) await browser.close();

@@ -92,6 +92,14 @@ export function extractMainProteinKey(recipe) {
     return "other";
 }
 
+export function hasUsableRecipeNutrition(recipe) {
+    const n = recipe?.nutrition;
+    return Boolean(n) && (!recipe.ingredients || (Array.isArray(recipe.ingredients) && recipe.ingredients.every(i => i?.amount_g != null && i.amount_g !== "" && Number.isFinite(Number(i.amount_g)) && Number(i.amount_g) > 0))) && ["serving_kcal", "serving_protein_g", "serving_fat_g", "serving_carbs_g"].every((key, i) => {
+        const v = n[key];
+        return v != null && v !== "" && typeof v !== "boolean" && Number.isFinite(Number(v)) && Number(v) >= 0 && (i !== 0 || Number(v) > 0);
+    });
+}
+
 export function filterMasterRecipesForUser(slotKey, user, excludeId = null) {
     const slotMap = {
         breakfast: ["Завтрак"],
@@ -105,13 +113,14 @@ export function filterMasterRecipesForUser(slotKey, user, excludeId = null) {
         : user;
 
     const filtered = store.MASTER_RECIPES_DB.filter(r => {
+        if (!hasUsableRecipeNutrition(r)) return false;
         if (excludeId && r.recipe_id === excludeId) return false;
         if (!allowedTypes.includes(r.meal_type)) return false;
         return recipeMatchesUserConstraints(r, effectiveUser);
     });
     if (filtered.length > 0) return filtered;
 
-    const anySafe = store.MASTER_RECIPES_DB.filter(r => r.recipe_id !== excludeId && recipeMatchesUserConstraints(r, effectiveUser));
+    const anySafe = store.MASTER_RECIPES_DB.filter(r => r.recipe_id !== excludeId && hasUsableRecipeNutrition(r) && recipeMatchesUserConstraints(r, effectiveUser));
     if (anySafe.length > 0) return anySafe;
 
     // Никогда не обходить ограничения, даже если подходящих рецептов нет.
@@ -250,25 +259,28 @@ export function scoreRecipeWithModeAndOverlap(
 }
 
 export function scaleMasterRecipeToMeal(master, slotName, slotKey, mealId, targetKcal) {
-    const n = master.nutrition || {};
-    const rawKcal = Number(n.serving_kcal);
-    const baseKcal = Number.isFinite(rawKcal) && rawKcal > 0 ? rawKcal : 400;
+    if (!hasUsableRecipeNutrition(master)) throw new Error("У рецепта отсутствуют данные КБЖУ; выберите другое блюдо.");
+    const n = master.nutrition;
+    const baseKcal = Number(n.serving_kcal);
     const scale = Math.max(0.45, Math.min(2.4, targetKcal / baseKcal));
     // Одна порция масштабируется целиком: нельзя подгонять БЖУ отдельно от состава.
-    const nutrient = (value, fallback) => Number.isFinite(Number(value)) && Number(value) >= 0 ? Number(value) : fallback;
+    const nutrient = value => Number(value);
     const exact = {
         kcal: Math.round(baseKcal * scale),
-        protein: Math.round(nutrient(n.serving_protein_g, 25) * scale),
-        fat: Math.round(nutrient(n.serving_fat_g, 12) * scale),
-        carbs: Math.round(nutrient(n.serving_carbs_g, 40) * scale)
+        protein: Math.round(nutrient(n.serving_protein_g) * scale),
+        fat: Math.round(nutrient(n.serving_fat_g) * scale),
+        carbs: Math.round(nutrient(n.serving_carbs_g) * scale)
     };
 
+    if ((master.ingredients || []).some(i => i.amount_g == null || i.amount_g === "" || !Number.isFinite(Number(i.amount_g)) || Number(i.amount_g) <= 0)) {
+        throw new Error("У рецепта не указана масса ингредиента; выберите другое блюдо.");
+    }
     const ingredients = (master.ingredients || []).map(i => ({
         name: i.name,
         state: i.state || "сырой",
         dept: i.dept || "Бакалея и крупы",
         yieldFactor: inferYieldFactor(i.name, i.state || "сырой", i.yieldFactor),
-        weight: Math.max(5, Math.round((Number(i.amount_g) || 50) * scale)),
+        weight: Math.max(1, Math.round(Number(i.amount_g) * scale)),
         alt: i.alt || ""
     }));
 
@@ -300,7 +312,7 @@ export function scaleMasterRecipeToMeal(master, slotName, slotKey, mealId, targe
         protein: exact.protein,
         fat: exact.fat,
         carbs: exact.carbs,
-        fiber: Math.max(1, Math.round((n.serving_fiber_g || 5) * scale)),
+        fiber: n.serving_fiber_g != null && n.serving_fiber_g !== "" && Number.isFinite(Number(n.serving_fiber_g)) && Number(n.serving_fiber_g) >= 0 ? Math.round(Number(n.serving_fiber_g) * scale) : null,
         eaten: false,
         isCustom: false,
         isOffPlan: false,
@@ -857,11 +869,11 @@ export function saveCustomMealToLibrary(entry) {
     appState.savedCustomMeals.unshift({
         id: `scm_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
         title: entry.title.trim(),
-        kcal: Number(entry.kcal) || 400,
-        protein: Number(entry.protein) || 20,
-        fat: Number(entry.fat) || 14,
-        carbs: Number(entry.carbs) || 42,
-        weight: Number(entry.weight) || 250
+        kcal: Number(entry.kcal),
+        protein: Number(entry.protein),
+        fat: Number(entry.fat),
+        carbs: Number(entry.carbs),
+        weight: Number(entry.weight)
     });
 
     if (appState.savedCustomMeals.length > MAX_SAVED_CUSTOM_MEALS) {

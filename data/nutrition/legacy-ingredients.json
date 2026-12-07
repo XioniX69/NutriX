@@ -1,0 +1,5518 @@
+{
+  "schemaVersion": 1,
+  "source": "nutrix_db_lite_5500 v4-lite",
+  "ingredients": [
+    {
+      "id": "legacy-3da7041d60a067a1e12d369c",
+      "name": "Куриная грудка",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-35e25b7e115cb26329fed416",
+      "name": "Филе бедра курицы (без кожи)",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-c1f0fe2e32c23602454a4645",
+      "name": "Филе грудки индейки",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-db4073748c90b3626ff69c24",
+      "name": "Постная говядина",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-2bd2d8e9efb75125d9bcae86",
+      "name": "Нежирная телятина",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-aefb97369a356e5fca7a39b3",
+      "name": "Филе форели",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-7b32336123dc3cfa4c6a7a87",
+      "name": "Филе трески",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-2cf48413eb15cf4f694ded45",
+      "name": "Филе тунца",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-b20da90936d728fec72b2fd1",
+      "name": "Филе сибаса",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-d7e481746101e9ab56b15ee3",
+      "name": "Креветки очищенные",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-1eb5b553339e86e6d305fab9",
+      "name": "Филе кальмара",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-ea4e5431d701b608fd30dc5f",
+      "name": "Морской гребешок",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-98834abc8797df72845152f8",
+      "name": "Яйца куриные",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-c863b28c7dc4f4fd841b391d",
+      "name": "Тофу классический",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-e58d59bd9b19e356b69b3ffb",
+      "name": "Овсяные хлопья (без глютена)",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-ea9daf0158bb8aebc2069eb8",
+      "name": "Овсяные хлопья (Геркулес)",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-1c59f9dccdfe2b9d6840f1fd",
+      "name": "Гречка",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-b5507be25b4c67651be86d09",
+      "name": "Киноа",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-bbed83fa94f397e910cab49c",
+      "name": "Булгур",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-75ebe5a3da197fc42b697c29",
+      "name": "Макароны цельнозерновые",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-5b46a99fc869dbbd967353c9",
+      "name": "Паста из красной чечевицы",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-b21a83fa2e5a2b4700b2dbff",
+      "name": "Нут",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-aad1594f685705e0e59fc3a4",
+      "name": "Брокколи",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-fbf690e54b11a26918588e87",
+      "name": "Цветная капуста",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-ef3ded4d51b6123cdb005e65",
+      "name": "Кабачок цукини",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-7b250d5c5b38cc6da7423f26",
+      "name": "Батат",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-6dbbc8ba4d825f6829453db2",
+      "name": "Молодой картофель",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-2bd3bb0aa4569f20ebd8938f",
+      "name": "Свёкла",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-d561bcfc04055b8c25cd4b81",
+      "name": "Тыква",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-dc04081151a7db9a7ed1e122",
+      "name": "Морковь",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-acae44e9a15098209a591a1f",
+      "name": "Свежий огурец",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-becb862303f9ed546a9f17bf",
+      "name": "Сладкий перец",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-6de57431c7d793f39acafd06",
+      "name": "Авокадо",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-4b833167321afbd20c608c80",
+      "name": "Зелёная спаржа",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-692189d7bcef18990f8f3166",
+      "name": "Белокочанная капуста",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-108e25398786a2b243377334",
+      "name": "Творог 2%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-f7b5ff340f78609fbd95c57f",
+      "name": "Творог 5%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-3cbbb339ba11ee2ee4d93058",
+      "name": "Творог безлактозный 1.8%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-1b5869fc81d6669a5727ae10",
+      "name": "Греческий йогурт 2%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-57cc3fe4dfea63d1ce75c679",
+      "name": "Сыр рикотта лёгкий",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-9c4915c843c872e412a4fd73",
+      "name": "Молоко 1.5%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-a456fd7f5af4b35f6af98298",
+      "name": "Банан",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-744fd6e06974029aa8c96950",
+      "name": "Голубика",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-5ff183bafb100f76f9391543",
+      "name": "Клубника",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-4354ce88bd1269cff9afa921",
+      "name": "Малина",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-069e0420482484e6c4eb30b0",
+      "name": "Зелёное яблоко",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-e504dc975c21df5d6cdd58d0",
+      "name": "Манго",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-6db39386b93a9a9c23f50027",
+      "name": "Миндаль",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-7b21a0f58a2a06b1ae18d036",
+      "name": "Грецкий орех",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-ae52acb80ee4c87b91af802e",
+      "name": "Кешью",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-36018310d995f7d9deec3305",
+      "name": "Арахисовая паста без сахара",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-94852fd3f6bc9d21d1641f09",
+      "name": "Семена чиа",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-6ee2739a75e0126612d469b0",
+      "name": "Семена льна",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-5546639709ea3890d2d9a107",
+      "name": "Тыквенные семечки",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-1510ddd75ee9013632892ded",
+      "name": "Оливковое масло",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-7e8d855202eed45ad832597a",
+      "name": "Овсяные отруби",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-0fbcbb551553fbd94401d9bb",
+      "name": "Какао-порошок без сахара",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-7609f2ac483b7146824e5e7e",
+      "name": "Протёртые томаты (пассата)",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-347e61d5ab7e1c01ef70cf0e",
+      "name": "Овощной бульон",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-95c4a26065997d5985a48687",
+      "name": "Филе минтая",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-29fb96a76b03a008191c1161",
+      "name": "Филе судака",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-27d218a8e6c8ad7604bc148d",
+      "name": "Филе хека",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-8859ccb675981e047d55afd3",
+      "name": "Филе кролика",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-55b46a9524a8d4864cd851f7",
+      "name": "Куриные сердечки",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-53320a1595da731789bf9b59",
+      "name": "Перловка",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-82afcd65afaca056a01f3ca2",
+      "name": "Пшено",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-b8e43f968789549c26cef37f",
+      "name": "Полба",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-6686092ba794fa92cc1df780",
+      "name": "Жёлтый колотый горох",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-b3f19eb762930532dcf78897",
+      "name": "Красная фасоль",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-14365d0cff6d6030fb8c3ac1",
+      "name": "Грибы вешенки",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-c29ba1c552db8e07d73a9174",
+      "name": "Квашеная капуста без сахара",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-b73c7598833831cddb9a9757",
+      "name": "Свежая зелень (укроп, петрушка)",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-5b36761e140b03fea1c0e847",
+      "name": "Кефир 1%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-1282803cadb8dd1a9fa35457",
+      "name": "Ряженка 2.5%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-9073821d5d39a4d97020937e",
+      "name": "Адыгейский сыр",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-deda56b58338ab554c049df3",
+      "name": "Сметана 10%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-6ccdcdc170cb3a00ae8059b1",
+      "name": "Вишня без косточки",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-0dd4e7f8e197b11d1d48e911",
+      "name": "Груша",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-d5447d8b05e510deeddb84b1",
+      "name": "Кедровый орех",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-61d1c3a3f5b53bcc09805fb4",
+      "name": "Семечки подсолнечника",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-c21b8bf9dc6ef458ebd4fd82",
+      "name": "Подсолнечное масло",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-dcda3e41c71f5fe2031e63d8",
+      "name": "Соевый соус (без глютена)",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-8dd095416596f0002e29e6f1",
+      "name": "Вяленые томаты без масла",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-a464a1a5963e6d646d87be61",
+      "name": "Тёртый пармезан",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-be0c575287e53bdecb91f01f",
+      "name": "Греческий йогурт безлактозный 2%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-8d83de3a041081a9c5f52717",
+      "name": "Семена конопли",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-6a54ad84b859ef9badc1e457",
+      "name": "Тёмный изюм",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-d48952ad2b72fe8789cb7e63",
+      "name": "Курага",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-f4e8bfa823df15ace215a086",
+      "name": "Лук репчатый и чеснок",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-6f49696a79d850eab763d4f8",
+      "name": "Куриный бульон",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-54b6ec78640d1fcf0c98b9eb",
+      "name": "Рыбный бульон",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-7db146c1d3ad18b3e95ea53b",
+      "name": "Кускус цельнозерновой",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-ccb488f022a08093d76f7dd6",
+      "name": "Филе дорадо",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-e78cafc8756614c6456616c1",
+      "name": "Филе палтуса",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-4707f62d486b201976d3374d",
+      "name": "Осьминог",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-6a53c40642ea2aee76978e7f",
+      "name": "Филе утиной грудки (без кожи)",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-ebeb667e786df38b4c9a4f27",
+      "name": "Овсяная мука",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-d859c02f614d74ca2a6e46b4",
+      "name": "Ячневая крупа",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-33e03b1de0b74cb4ba57a61a",
+      "name": "Капуста кейл",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-658857f2629bc5515767e84d",
+      "name": "Брюссельская капуста",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-3d87656c9d4e76fd80105336",
+      "name": "Артишоки",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-d166032de6ddb82c3ab53fff",
+      "name": "Киви",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-a0c43fd50afd9c96b4a45e29",
+      "name": "Апельсин",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-9848cb4f9afcc719662302d0",
+      "name": "Ананас",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-0b9a83bf118514cdf4fbe236",
+      "name": "Ежевика",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-a4d84db4be5bc7bde270459f",
+      "name": "Фисташки несолёные",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-cba1ef8f13ed42b3acfae237",
+      "name": "Орех пекан",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-e4d91e848779bc2fbcdbe89d",
+      "name": "Масло авокадо",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-a3fc091b51bca56463240fd4",
+      "name": "Творожный сыр лёгкий 12%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-cef9a856c87fd29ab5b59b25",
+      "name": "Сыр халуми для гриля",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-76ce2182f13bd673b7bbdfc8",
+      "name": "Скир 0.5% без сахара",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-aeecb5fc8a4d7eb1f20e2faf",
+      "name": "Чай матча",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-e36eab49e5147a6740f2c969",
+      "name": "Какао-крупка",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-e208614cbac8928477e4c60a",
+      "name": "Соус песто",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-b5c5672ac122c0ac42889db0",
+      "name": "Горький шоколад 85% без сахара",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-a115ed6333d6de0f88a05ead",
+      "name": "Тунец в собственном соку",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-b87161f81ad4613e8ed22495",
+      "name": "Горбуша в собственном соку",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-8366136d962eb5a3f37c8884",
+      "name": "Замороженные ягоды (микс)",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-d727c31f4a53b51481584da8",
+      "name": "Овсяные хлопья быстрые",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-af5a5634294fb2d91c9603de",
+      "name": "Мягкий творог 1%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-fa3b287c9efab3bd6d78a1f3",
+      "name": "Хлеб цельнозерновой",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-1ec9dea06401778bb46094dc",
+      "name": "Томаты резаные в собств. соку",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-bad056af7efb29ef467a86b6",
+      "name": "Запечённое филе индейки (слайсы)",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-7a3757d6ac46d2da89455fe0",
+      "name": "Куриная печень",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-2508d82e4d4e98674ba81c13",
+      "name": "Куриные желудки",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-67ec940bede19a60432a79ff",
+      "name": "Скумбрия в собственном соку",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-140a0ee7fde1e842417fb66a",
+      "name": "Сайра в собственном соку",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-546e660ff84739b8a927f2d1",
+      "name": "Простокваша 2.5%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-961362598e3749c5e84b6423",
+      "name": "Ржаные хлебцы",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-787427c65658dff19ef12a7a",
+      "name": "Пшеничная крупа",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-afda06cc30a079ef09abb1cd",
+      "name": "Зелёная редька",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-a7e68aa42f736f6b0cbc42be",
+      "name": "Зелёный горошек без сахара",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-759703dbdd3892a98820b73b",
+      "name": "Макароны из твёрдых сортов",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-ca125564ace7ae1ce0d212a6",
+      "name": "Филе бедра индейки (без кожи)",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-6dd760f5c12c19fb6b627d25",
+      "name": "Зернёный творог 4%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-2c3580b104849ca49c6171a6",
+      "name": "Лёгкий сыр 15%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-03ed031d95ef70de9d7c0aad",
+      "name": "Натуральный йогурт 2.5%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-9d5981a0b3d369287db89504",
+      "name": "Салат айсберг",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-f9cb0515c0f9c897415ac151",
+      "name": "Фунчоза",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-000f757986a4c61b54adedf5",
+      "name": "Кукуруза без сахара",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-6f8f6b37b6fc99bce33e3796",
+      "name": "Пшеничная тортилья",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-e0554d9f40ac20f274dca893",
+      "name": "Шпинат замороженный",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-7bda3cdc8118ae9d106dcbd1",
+      "name": "Хурма",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-2344d8b7ca6f7b404c889801",
+      "name": "Филе кижуча",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-029913d738100ad67c32bcd0",
+      "name": "Стейк форели",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-ed15e20ed184f7dfef32f143",
+      "name": "Сыр страчателла",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-c426986872c4ac7c5c904a07",
+      "name": "Мягкий козий сыр",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-dacdf9c29a6b803cc9fe5d16",
+      "name": "Паста из зелёного горошка",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-975bb895c849a3a48e0c46be",
+      "name": "Микрозелень",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-1875f719a667e7bfda7777cf",
+      "name": "Тыквенный урбеч",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-a644ca095c9a1ace1e60df38",
+      "name": "Протеиновый пудинг без сахара",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-cf3cce8df6d393feb036d5de",
+      "name": "Бобы эдамаме",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-99c78f4c80b9ff9112694282",
+      "name": "Фарш из куриной грудки",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-e79f4b7b29b617ef70b0fc5e",
+      "name": "Филе камбалы",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-f4ee476d917c750721c137c0",
+      "name": "Топлёное молоко 1.5%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-45001973531b40e1571b3876",
+      "name": "Творог 0.5%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-0fe61c06db2c86d2599526f0",
+      "name": "Ржаные отруби",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-695b02327d0c33131f27047e",
+      "name": "Жёлтая чечевица",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-ec2f81dcbeb61522ef5e2313",
+      "name": "Белая фасоль в томате без сахара",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-a6a51910d80a6680057ceeaf",
+      "name": "Ржаные макароны",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-a55a21dc18cc59acf86828e2",
+      "name": "Чёрная редька",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-5b2eb4ed3cb9182ee84cbd49",
+      "name": "Говяжье сердце",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-5521ca85d84b8a16fce5efe9",
+      "name": "Говяжий язык",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-07f441995b4bc4ae634c219d",
+      "name": "Высокобелковый напиток (Exponenta)",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-6ca2195c1743778600904188",
+      "name": "Стручковая фасоль",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-ca36b38e73871e1692e9df2c",
+      "name": "Баклажаны-гриль",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-9831a9820c4eb0e89cec12bf",
+      "name": "Нектарин",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-4831c44fb727329c8ce933f2",
+      "name": "Слива",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-01d1bb186be69a865294388d",
+      "name": "Слабосолёная форель",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-da3ee11dc9559931e8cbdc65",
+      "name": "Мясо краба",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-25ca1e8d227df4f7722530e2",
+      "name": "Мини-моцарелла",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-5e94a3a6031f91a2b6b6ed57",
+      "name": "Овечья рикотта",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-190c9e5786107f3c2f3006ac",
+      "name": "Белая спаржа",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-93b62cef598d8fa2351322a5",
+      "name": "Миндальный урбеч",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-1b0c34a7dea530b8e55eb120",
+      "name": "Филе муксуна",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-067058f4854d7ab292bb528b",
+      "name": "Малиновое пюре без сахара",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-4a108a73b437c9a4682a645c",
+      "name": "Тофу шелковый мягкий",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-878ebc5d3e99e858c3e392f0",
+      "name": "Тофу копченый твердый",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-01ffbeddacf82f29ee1b7553",
+      "name": "Тофу с зеленью и чесноком",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-e7f09329404447bf48e041e9",
+      "name": "Темпе соевый ферментированный",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-f05136c71ccec77d389e48bd",
+      "name": "Сейтан пшеничный белок",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-ba8748b2979c4401d70c774d",
+      "name": "Соевый текстурат сухой (соевое мясо)",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-164a3bd66c8887466592511e",
+      "name": "Соевый фарш сухой",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-495cd417eb597bce3a32f40a",
+      "name": "Натто ферментированные соевые бобы",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-4a0df6d7b522c5fcdad31937",
+      "name": "Сывороточный протеин концентрат WPC",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-c3a6c554f65f4a6f12aa7c17",
+      "name": "Изолят сывороточного протеина WPI",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-21e1c26dc657077d1c85ad9a",
+      "name": "Гидролизат сывороточного протеина WPH",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-8c2d75615d67a56e2f665f65",
+      "name": "Мицеллярный казеин",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-7672dcb5463a03e14401ccdc",
+      "name": "Яичный протеин альбумин сухой",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-10cdffc1d53d9aa843445839",
+      "name": "Говяжий протеин изолят",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-101b07c54e1c9e56d1a9200a",
+      "name": "Гороховый протеин изолят",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-a6cdf7ba046237c9031de15d",
+      "name": "Соевый протеин изолят",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-95ae2965c5dd47685a9c1cee",
+      "name": "Конопляный протеин",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-62ecb465b67232fe7b0cddd8",
+      "name": "Тыквенный протеин",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-e689ac48ca4b1fedf2e7b160",
+      "name": "Рисовый протеин бурого риса",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-40fd726edefea1e12f5202d2",
+      "name": "Подсолнечный протеин",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-5bd2c9c44cff87e176749c04",
+      "name": "Коллаген гидролизованный говяжий",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-b89cdcdc2f7fb327618a6352",
+      "name": "Коллаген морской пептидный",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-451532bd1972da646ebb09d4",
+      "name": "Овсяное молоко 1.5% без сахара",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-a7500f943997a20606be84fd",
+      "name": "Овсяное молоко 3.2% бариста",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-bced29be5f5483c875a05300",
+      "name": "Миндальное молоко без сахара",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-f0e74ebac68d5dc7b51aa647",
+      "name": "Соевое молоко без сахара",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-fb3ffea3cd1bd099bc8f52bf",
+      "name": "Кокосовое молоко питьевое легкое",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-c37025ae837a666232d51a47",
+      "name": "Кокосовое молоко кулинарное 17%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-e33cc31da17ca6db75bd5f00",
+      "name": "Кокосовые сливки 22%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-a1a4cfec2a8632f00cba03b4",
+      "name": "Рисовое молоко без сахара",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-ca7684f9ade6f927b5949633",
+      "name": "Фундучное молоко без сахара",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-cc1624199d4533f0f8dd4cd5",
+      "name": "Гречневое молоко без сахара",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-c39dec0446fa484d9f979f4e",
+      "name": "Кокосовый йогурт без сахара",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-6c599945f38257fc771f56a5",
+      "name": "Соевый йогурт натуральный без сахара",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-eacedefdc8ba9c32e6ccedd2",
+      "name": "Веганский сыр на кокосовом масле",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-a0c55b420340e2ced6a961f4",
+      "name": "Хумус классический из нута",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-25f2b2d693bc53f9e0d88fcc",
+      "name": "Хумус свекольный",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-229e7a71b6bc1c159ab4ca6f",
+      "name": "Хумус с вялеными томатами",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-87494baf807b30ae4ee6d02e",
+      "name": "Бабагануш из печеных баклажанов",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-c152739be0683aef5f1460d6",
+      "name": "Гуакамоле классический",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-be9e2964321b8520d24bbf91",
+      "name": "Пищевые неактивные дрожжи",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-39a5c195d124cd795222c104",
+      "name": "Спирулина порошок",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-041b04cc396b5d2d6855f5b9",
+      "name": "Хлорелла порошок",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-0ce66920815192e7eab7b7fc",
+      "name": "Псиллиум шелуха подорожника",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-969b67c63a8083ccb1e0980d",
+      "name": "Агар-агар порошок",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-e4bdf59edfcd13da69ec5b4a",
+      "name": "Пектин яблочный порошок",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-2191db3bc8f1f7bf6947ce4e",
+      "name": "Ксантановая камедь",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-291c4bc4f983ccce66c65a0d",
+      "name": "Инулин порошок из цикория",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-df830faaa099faf004d86782",
+      "name": "Эритрит подсластитель 0 ккал",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-c2caf1141d897d9a0f1dfd01",
+      "name": "Аллюлоза подсластитель",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-ec45540fd0f60f4a61e2fd69",
+      "name": "Стевия экстракт с эритритом",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-89ce9f6ff71cb1ced9857938",
+      "name": "Сироп топинамбура натуральный",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-e94014f995ebcdacd7d4c032",
+      "name": "Сироп агавы органический",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-d8ce5007aed96b97cc6fd505",
+      "name": "Сироп цикория пребиотический",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-e25816573922e6a2c3e27054",
+      "name": "Кэроб необжаренный порошок",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-7e366e0fc90565dae49dc2dd",
+      "name": "Кэроб обжаренный порошок",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-efec5ddd91cd3d933965b9b0",
+      "name": "Мука миндальная бланшированная",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-8bca5c322b421904e94ed3f6",
+      "name": "Мука кокосовая обезжиренная",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-7af856e779782f86221a6ee1",
+      "name": "Мука льняная частично обезжиренная",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-b19300c5ec9ca30c5d9beb29",
+      "name": "Мука конопляная",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-bf818a3e6039bb8914ece76d",
+      "name": "Мука тыквенная обезжиренная",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-682aee87c5e12d8968ae026a",
+      "name": "Мука гречневая зеленая",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-28ce7451efaa5a2e41e02d6c",
+      "name": "Мука черемуховая",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-3f6b06d3bf65c66994794f85",
+      "name": "Мука амарантовая",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-49ace870606d021a9011b70c",
+      "name": "Аквафаба (отвар нута)",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-fb4d29a9102ec25fbf6d4b27",
+      "name": "Мисо-паста светлая широ",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-a1cdcd2ad71ec0f024f41b73",
+      "name": "Мисо-паста темная ака",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-ec1b232b8459490bd4ce83f7",
+      "name": "Кокосовая стружка без сахара",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-32e67f50265c431e9665f97f",
+      "name": "Кокосовые чипсы натуральные",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-f82a8dea1f5eccba5862a338",
+      "name": "Мака перуанская порошок",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-cf869ba6073b812a8ed084c9",
+      "name": "Лукума порошок",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-26d20a560c246b83f000ffe9",
+      "name": "Ягоды годжи сушеные",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-f29f8eb5c8ba6e99633922ae",
+      "name": "Ягоды асаи сублимированные порошок",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-7c64078f62c22cfad9fed25b",
+      "name": "Протеиновая паста шоколадно-ореховая без сахара",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-729429490d7e167451b982c4",
+      "name": "Арахисовая паста порошковая обезжиренная PB2",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-036f07f75f9bc03e3d03f4de",
+      "name": "Обезжиренный творожный крем с протеином",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-e4b575f1afa89c0eaff88547",
+      "name": "Протеиновое молоко безлактозное",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-633a3a230f748013544a934d",
+      "name": "Соевые бобы сухие",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-8315dcb5977c409541f8acdf",
+      "name": "Гороховые хлопья быстрого приготовления",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-8c5ca04e80d750ff59361c39",
+      "name": "Гречневые хлопья без глютена",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-0091a8ba3735b80cd0b5102a",
+      "name": "Киноа хлопья для завтрака",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-8dccf38102c08c92b35bf7f7",
+      "name": "Воздушная гречка без сахара",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-b12b4bee8349c6b044b4408d",
+      "name": "Воздушная киноа без сахара",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-778db514cb2ae67d903629bf",
+      "name": "Воздушный амарант без сахара",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-c0ebfc7b44a069bb22caf026",
+      "name": "Смесь электролитов без сахара (порошок)",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-24e617eafe13df6b397c5eb5",
+      "name": "Говяжья вырезка",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-5b3be0a03e667e037de58e78",
+      "name": "Говядина лопатка без кости",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-356599093814df4fbff34c1f",
+      "name": "Говядина грудинка",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-7ffa46f5f4329debb03bd0a3",
+      "name": "Говядина шея для тушения",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-67b6e99ebc9d6ce21c9b5720",
+      "name": "Говяжий фарш постный 5%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-12972cf2b34b4c5ef94370a9",
+      "name": "Говяжий фарш 12%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-a776717300f2c8866998e3d6",
+      "name": "Говядина рибай мраморная",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-44c15cbac0e6f2ebe71f4296",
+      "name": "Говядина стриплойн (тонкий край)",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-dbbc24716fbfbb38962e635c",
+      "name": "Говяжьи ребра для тушения",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-d012e507a725b11423b027a5",
+      "name": "Говяжья печень",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-8aabc1b5c2f2d6fb21f6243c",
+      "name": "Говяжьи почки",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-51b1a825a5712e4e28751e17",
+      "name": "Телячья вырезка",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-bd22bd34ec0c9459d182dc54",
+      "name": "Телятина лопатка",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-a828a3ee36b686ecb1c166bd",
+      "name": "Свиная вырезка постная",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-4d4991ae77f3a24f2fe86eb4",
+      "name": "Свиной карбонад без кости",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-0e35b5db892cc8350027318d",
+      "name": "Свиная лопатка",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-e6e1bfd22b0dce54a22201c4",
+      "name": "Свиная шея",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-6b26c8bd09ad520aa878f137",
+      "name": "Свиной фарш нежирный",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-7cd3ba475f93b49ff9e12f45",
+      "name": "Свино-говяжий фарш домашний",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-afde138d9d0b2880cd5c10b0",
+      "name": "Свиные ребра",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-be791d720b4bb99664a6ab1d",
+      "name": "Свиная печень",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-34c84abc4d79e5f39da102d7",
+      "name": "Свиной язык",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-a0f2780054847f4b2b7c5338",
+      "name": "Баранина корейка",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-ebe8b66c0394cc6b7a33923c",
+      "name": "Баранина лопатка без кости",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-601b156389db0ebcea5fb47c",
+      "name": "Баранина задняя нога постная",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-88ffabfa771789758b9dca63",
+      "name": "Фарш из баранины",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-195f112ac6dc32a8f0391655",
+      "name": "Куриная голень с кожей",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-4c15e85e8fec6c1b114db3b0",
+      "name": "Куриные крылья",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-3c3180d2a318f8999ed35959",
+      "name": "Куриный окорочок без кожи",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-42439554171a6c7b336a6362",
+      "name": "Малое филе куриной грудки",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-e085969532bb3719045646fd",
+      "name": "Фарш из филе бедра курицы",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-449030acc2d5b24b5b3ec189",
+      "name": "Голень индейки без кожи",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-c83644f5313edf1b2aa847f2",
+      "name": "Крыло индейки",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-e357e3c2d08dea3d1c0de7cb",
+      "name": "Фарш из грудки индейки",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-54a6a798f52d977d68942e8f",
+      "name": "Фарш из бедра индейки",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-e8e939d08e91fe10a1340e5e",
+      "name": "Печень индейки",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-ace7b9d7677ef549c599b2bf",
+      "name": "Сердечки индейки",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-70949a667ab368e8e9108df4",
+      "name": "Желудки индейки",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-8c6c1b6b3c53704a3b3ddb64",
+      "name": "Утиная ножка",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-62ac9c42adc50fc7df4c41ed",
+      "name": "Гусь филе без кожи",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-5cf27e23bad7f088cfd88e17",
+      "name": "Перепелка тушка",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-57954e426c07e7e205873e70",
+      "name": "Цесарка филе грудки",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-3080772e41edd75fde4c5f0c",
+      "name": "Кролик тушка на кости",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-4545a67f81aa27bd0f56d47f",
+      "name": "Печень кролика",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-fc22530b79ecadad03604473",
+      "name": "Оленина мякоть",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-e9f1ea433929bae7547966bd",
+      "name": "Конина мякоть",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-90037c2666c94faa4ba031ec",
+      "name": "Костный бульон говяжий",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-50398069cee7964a748194ba",
+      "name": "Пастрома из куриной грудки",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-c30749cabecb6c948170c583",
+      "name": "Пастрома из филе индейки",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-28c3dc71530b322cffde390d",
+      "name": "Ростбиф из говядины готовый",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-a7363d27ec0cd3c3d181d309",
+      "name": "Брезаола сыровяленая говядина",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-43dd90abcedafa6c1a361258",
+      "name": "Бастурма из говядины",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-8fb73efe6eda4466554c35a3",
+      "name": "Прошутто крудо (пармская ветчина)",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-b90206f543f07e976cbb3d15",
+      "name": "Ветчина из куриной грудки нежирная",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-e69086e71f049e0ab99426e0",
+      "name": "Ветчина из индейки 3% жира",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-5064df135ce5e2f443b7e2e9",
+      "name": "Бекон сырокопченый",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-80bf1d3cb49738905dd72e17",
+      "name": "Куриные сосиски из филе ПП",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-a9b501267ffb3353765da0a5",
+      "name": "Сосиски из индейки натуральные",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-a58568cfa8013f1c57c8a7c4",
+      "name": "Паштет из куриной печени домашний",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-267d6109e64a27314b159d2b",
+      "name": "Сало свиное соленое",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-46dae872d47979915518b1d1",
+      "name": "Филе семги (лосося атлантического)",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-004a7658f115a706ab009757",
+      "name": "Стейк семги свежий",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-fb76b1fae10e8330c6fdbab9",
+      "name": "Филе кеты",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-77251623f6555734564cd647",
+      "name": "Филе горбуши свежемороженое",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-868aa0d50673f4b82dedcf23",
+      "name": "Филе нерки дикой",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-b4e37cdb0d8483491b17ec6e",
+      "name": "Филе чавычи",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-874027df6b9627486f0a4ac4",
+      "name": "Стейк кижуча",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-c0313e00b6fbd56e2a0f7eaa",
+      "name": "Филе гольца",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-754ea3f8886514480f7773d0",
+      "name": "Омуль байкальский филе",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-d92451867f36fc458da4d4df",
+      "name": "Сиг филе",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-1c4227ec88e38a5276b0dbe7",
+      "name": "Чир (щекур) филе",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-a0849e8b002150c751faa757",
+      "name": "Нельма филе",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-8c8bd7f6ac09ba61ba232a2e",
+      "name": "Осетр стейк",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-3a2f143f44da05f32b3c87e0",
+      "name": "Стерлядь филе",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-1f8ce9fe0458b7b828558064",
+      "name": "Скумбрия атлантическая свежая",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-99d4d5c7193babe99096243b",
+      "name": "Сельдь атлантическая свежая",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-3906fe51b827d9b1865a3038",
+      "name": "Сельдь слабосоленая филе",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-e0172aec4f0ebe5ce31f195a",
+      "name": "Сардина иваси свежая",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-91a660c064a3c628e7a3d733",
+      "name": "Салака свежая",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-53a4f02b3672e514e0fc9274",
+      "name": "Мойва свежемороженая",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-d61e5b702881bbc6b592e307",
+      "name": "Корюшка свежая",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-9d1b105ecbadc82513e7b000",
+      "name": "Навага свежемороженая",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-dfcf82f95867cc248bd6d003",
+      "name": "Пикша филе",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-61cd501c0b1fcb093a3152dd",
+      "name": "Сайда филе",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-9b92f1eccb804bcb21b2f547",
+      "name": "Путассу тушка",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-4689a7d87416fdeb05d83aff",
+      "name": "Зубатка пестрая стейк",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-a1aa773dedfdb5c716a2f587",
+      "name": "Тилапия филе",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-f041cc0ed7895968d5a833ab",
+      "name": "Окунь морской филе",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-79227458de0dacce256bae98",
+      "name": "Окунь речной филе",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-b97379d7e7f1bda151fd2c85",
+      "name": "Карп зеркальный филе",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-0d57db63a5aed42a32e73144",
+      "name": "Сазан филе",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-d1678d4240e8d6057600fa14",
+      "name": "Карась филе",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-792bbdd5bcef070fff87b294",
+      "name": "Щука филе",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-a47ffa9c6733c0145f289471",
+      "name": "Сом филе",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-d01b8d3d4d8ee3657ed7476a",
+      "name": "Лещ филе",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-ea69e31d9c0251448c26718c",
+      "name": "Толстолобик филе",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-0e88fa1624ba4a4797ff32ec",
+      "name": "Барабулька свежая",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-0e3613c5f492841794797dca",
+      "name": "Ставрида свежая",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-7427bdebf03e5ae88b616619",
+      "name": "Кефаль филе",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-6ef408a773c92e43f6ea3998",
+      "name": "Пеленгас филе",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-a934616e34506860e43e77a0",
+      "name": "Стейк тунца желтоперого свежий",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-d01abfbf55d637a36b4d053f",
+      "name": "Семга слабосоленая",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-310731c5e4af79f5f6a24cfc",
+      "name": "Скумбрия холодного копчения",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-452d7f25f3c9d32676e3b64c",
+      "name": "Скумбрия горячего копчения",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-e680dc67c697da755ced4e83",
+      "name": "Форель горячего копчения",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-00a7ffad8ca887d0b6ff4771",
+      "name": "Угорь копченый унаги",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-45e722148757b149a5c894bc",
+      "name": "Шпроты в масле",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-1d2573fa52906f53b74ad87a",
+      "name": "Анчоусы в оливковом масле",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-321eba1d838293224897d586",
+      "name": "Печень трески консервированная",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-b36fcc8b32334b397f334671",
+      "name": "Мидии очищенные варено-мороженые",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-f7857925de452f767bbd91d7",
+      "name": "Мидии в створках",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-31b6ea1ab7b650951cf8047b",
+      "name": "Вонголе (моллюски в раковинах)",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-5aee01229a8dfb257ee1d9f4",
+      "name": "Устрицы свежие",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-c6cef7b200b4e57ef223661e",
+      "name": "Рапаны мясо очищенное",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-6a0d72ef799dd7ef57779b3c",
+      "name": "Креветки северные варено-мороженые",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-e7d13eb864317298d5c329ef",
+      "name": "Лангустины свежие",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-293745211c74be315225285a",
+      "name": "Раки вареные мясо",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-61a1977faad22858a74af10f",
+      "name": "Каракатица филе",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-afd985ac45f6052edfdf7283",
+      "name": "Икра красная лососевая (горбуша/кета)",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-a278dba69ae53ce2955c8a3e",
+      "name": "Икра щучья соленая",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-f90ca6007b81fc565b7195ca",
+      "name": "Икра мойвы натуральная",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-0699e2327d16d36afa436ce1",
+      "name": "Морская капуста (ламинария) натуральная",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-4931345bee42be4ac32f7951",
+      "name": "Водоросли нори сушеные листы",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-7ce2e9a3cb87d13a767679a6",
+      "name": "Водоросли вакаме сушеные",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-e993e06e546b553310b74a1b",
+      "name": "Салат чука из водорослей",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-05732d4a48058313057cd3d7",
+      "name": "Молоко 0.5% обезжиренное",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-f313f8fa75963662d48883fb",
+      "name": "Молоко 2.5%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-fa9fbf562f07d9cd81c08a41",
+      "name": "Молоко 3.2%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-29a8b1e412cc6b4d074b542b",
+      "name": "Молоко безлактозное 1.5%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-a9badc2c8f183411410fffd3",
+      "name": "Молоко козье 3.5%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-3e9159ac50205fd0479b0d05",
+      "name": "Молоко овечье 6%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-b8ca8a67e662faa6844d7323",
+      "name": "Кефир 0% обезжиренный",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-5bf59e85a11ce91fc5e46dc8",
+      "name": "Кефир 2.5%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-65e9757c3cc6b2c9bbb0f845",
+      "name": "Кефир 3.2%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-bbb26830327d8d6b0efa80c4",
+      "name": "Бифидок 2.5%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-e36a45ce0360e0e0969b83bc",
+      "name": "Ацидофилин 3.2% без сахара",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-d64ad0f2d8745aadc4a8e3c8",
+      "name": "Ряженка 4%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-ca2e69af4f65c93cb258801f",
+      "name": "Варенец 3.2%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-590138e6cdd973a197f831d9",
+      "name": "Мацони 3.5%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-4008e5a1bee58a93bc5cf8ce",
+      "name": "Айран 1.5%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-e44418d18ddaa9d87c8b69bc",
+      "name": "Тан 1.5% газированный",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-64a4cea1eb7ddccba3f9f8a3",
+      "name": "Кумыс натуральный 1.5%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-4d8b37abb3e1bf287c0b8aa1",
+      "name": "Сметана 15%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-2f4326ae4da1e0954ceb57cf",
+      "name": "Сметана 20%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-b75bfcab06560994f7516999",
+      "name": "Сметана 25%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-02914f424e35f50d5ad885e0",
+      "name": "Сливки 10%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-b716dffd18563a3f42e0dec5",
+      "name": "Сливки 20%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-b69e5447ac5dc2a57551bbb2",
+      "name": "Сливки для взбивания 33%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-cff46875621090183ab39ac1",
+      "name": "Творог 0% обезжиренный",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-0b585e3b37dab78b9c96a8cd",
+      "name": "Творог 9%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-8ca86d2d8616e6affecd1d1e",
+      "name": "Творог мягкий 5%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-41efb67578787e7d9c8f8455",
+      "name": "Творог зерненый 5% в сливках",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-085d196094e0ed56136bf71b",
+      "name": "Творог козий 5%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-282157986e684d39ef8aa2e5",
+      "name": "Греческий йогурт 0%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-a130761e31078f3ea92ff653",
+      "name": "Греческий йогурт 5%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-8a3e8bd888d2ea827d4d0422",
+      "name": "Греческий йогурт 10%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-c8f511cee14ccd81d117e726",
+      "name": "Натуральный йогурт 1.5%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-cd67224bf40b458c546fb927",
+      "name": "Йогурт питьевой натуральный без сахара 1.5%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-9cf385af5b3a4187c7acb12d",
+      "name": "Сыр моцарелла для пиццы 45%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-226162d4caa589c3810a0d96",
+      "name": "Сыр буррата 50%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-3e6e4d0d07815f75db7cbfc0",
+      "name": "Сыр маскарпоне 80%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-a1354cfbebbe74446f5d29e6",
+      "name": "Сыр сливочный творожный 65% (Филадельфия)",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-b49f1a64a0c54e08f4a8e525",
+      "name": "Сыр фета 45%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-e77fbbe2464e66099e5f06b7",
+      "name": "Сыр брынза рассольная 45%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-fdf5bcc350815feaebd79f6a",
+      "name": "Сыр сулугуни 45%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-031bc104a8e7c5859049a6e5",
+      "name": "Сыр чечил косичка 40%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-49a1a4486a91bffb3cd900ce",
+      "name": "Сыр имеретинский 45%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-b057b4910b969688f48542bf",
+      "name": "Сыр чеддер выдержанный 50%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-591093bb7a47a21dd916e30f",
+      "name": "Сыр гауда 48%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-71d3e7257abd88068ba3623a",
+      "name": "Сыр эдам 40%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-c5a3a9f229d45bfbb8e334fb",
+      "name": "Сыр тильзитер 45%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-4adef34a59ce6af113e24a84",
+      "name": "Сыр маасдам 45%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-6607524c40198bca5353b575",
+      "name": "Сыр эмменталь 45%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-4b427cdb0eadc838942769da",
+      "name": "Сыр грюйер выдержанный",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-7890912a8426fe52d138748b",
+      "name": "Сыр камамбер 45%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-6d6c46c2837f1c936220c05f",
+      "name": "Сыр бри 50%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-784757720d90e5fe38401a61",
+      "name": "Сыр дорблю с голубой плесенью 50%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-006e1ac23149374bdf39ea40",
+      "name": "Сыр горгонзола 48%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-609a6f074c0697cde46d1a5c",
+      "name": "Сыр пекорино овечий твердый",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-36f23983c6b9d3d4e6c5710e",
+      "name": "Сыр грана падано",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-1ab52289035d93f885a3adc9",
+      "name": "Сыр плавленый легкий 25%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-6a4af6342767c3ba564caead",
+      "name": "Масло сливочное 82.5%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-bd998b4dee0da9e56f39dd49",
+      "name": "Масло сливочное 72.5%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-753e1ca97aa932ab2f40f3db",
+      "name": "Масло топленое гхи 99%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-127864b4f49bb9cf2c69a2e3",
+      "name": "Сыворотка молочная натуральная",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-e5ac3903963fc5e4c319828a",
+      "name": "Сухое обезжиренное молоко",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-f38de8b2996ce498e2cd4a65",
+      "name": "Молоко сгущенное без сахара (концентрированное)",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-ea042a427780b6e1ba80f131",
+      "name": "Яйца перепелиные",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-8fc3e131919d3be07cb51f40",
+      "name": "Яичный белок жидкий",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-a694280fffcfc587db32ab5d",
+      "name": "Яичный желток свежий",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-4c8f71fde13d464ff16c42ef",
+      "name": "Рис басмати белый",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-abccfa2d6aa3fbca30bbf162",
+      "name": "Рис жасмин ароматный",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-f657c2373a023b8f3d4b8e38",
+      "name": "Рис бурый нешлифованный",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-c6b482d665112332013b71b6",
+      "name": "Рис дикий черный",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-c5287ef88a6163e1c76590b9",
+      "name": "Рис красный рубин",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-713b6431a73fb7f4abc7f337",
+      "name": "Рис арборио для ризотто",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-b78c0883081366b5cc1caf9d",
+      "name": "Рис круглозерный",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-aeafc7ab4d4aefd84ef2b49a",
+      "name": "Рис пропаренный длиннозерный",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-cf3c0cdec7a0881cbdc04deb",
+      "name": "Гречка зеленая нежареная",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-5bc705aecb4499781258572f",
+      "name": "Овсяная крупа цельнозерновая",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-25ced4b75aa2eb39903ae1cd",
+      "name": "Овсянка резаная стил-кат",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-8e401d1b56e23730f9bbf32b",
+      "name": "Манная крупа из твердых сортов",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-868950f50e11ee4a45fcc85b",
+      "name": "Кукурузная крупа полента",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-f19cbfc10619c437548b1dba",
+      "name": "Кускус классический",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-18606612db38b693fc11fd4b",
+      "name": "Амарант зерно",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-39ea03e03410cffa26c97de6",
+      "name": "Теф зерно",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-c7ae6132f5a04702c4cc7e9c",
+      "name": "Сорго крупа",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-0ea9e8a047b9694b6e81956c",
+      "name": "Чечевица красная колотая",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-b849a9f0dfcbc213aefab298",
+      "name": "Чечевица зеленая",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-89db9330eea426c906882476",
+      "name": "Чечевица черная белуга",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-3251f7505115f2266b07bd92",
+      "name": "Маш (бобы мунг)",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-37f919d1e7032cb835cd287f",
+      "name": "Фасоль белая сухая",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-0206e5daf2573ff20f9af062",
+      "name": "Фасоль черная сухая",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-ff8c75a35c7f779607d68aa2",
+      "name": "Фасоль пинто сухая",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-2743105e5d9dd2d914146689",
+      "name": "Фасоль лима сухая",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-bc10f9b70ce44b4186754eed",
+      "name": "Горох зеленый колотый сухой",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-db08c0b10b5a35abebcfd73d",
+      "name": "Нут консервированный без сахара",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-21b1bd0115dae6f2cb5b44bf",
+      "name": "Фасоль красная консервированная без сахара",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-3c284babcd6bd5f2a5fa23c6",
+      "name": "Чечевица консервированная натуральная",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-98ea35d1de9cb08640e6e6c4",
+      "name": "Лапша гречневая соба",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-2873a235a491252d7e5841ba",
+      "name": "Лапша пшеничная удон",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-2874b56f68cb8f43016ae49a",
+      "name": "Лапша рисовая",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-c8a1e969b6d7e219eb77627c",
+      "name": "Лапша ширатаки из конжака",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-9fa8ee6b7e64682862c2dd83",
+      "name": "Паста орзо из твердых сортов",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-93cd77b030a592cd859122bb",
+      "name": "Паста из нута без глютена",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-6b69591e12a1e424bc1bdf9c",
+      "name": "Паста из зеленой гречки без глютена",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-5a41dc4f9616c7f9d0c2611b",
+      "name": "Паста кукурузно-рисовая без глютена",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-bd8ecb6717f276615d823560",
+      "name": "Листы для лазаньи из твердых сортов",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-11678920b40ab688c7fdd620",
+      "name": "Рисовая бумага для спринг-роллов",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-da5c735414aeaba1b618e2f2",
+      "name": "Хлеб ржаной бородинский",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-08df8adeba2cef23a5f34f67",
+      "name": "Хлеб дарницкий ржано-пшеничный",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-ac0759591cecdf940097446f",
+      "name": "Хлеб безглютеновый гречневый",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-e1017666fed8837dd6a596d8",
+      "name": "Хлеб белковый низкоуглеводный",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-a0d74e36bd6797de57a48fc6",
+      "name": "Лаваш тонкий армянский",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-12a890032b0ad3c49b802b58",
+      "name": "Лаваш цельнозерновой тонкий",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-149c21ffb4597df5b646174f",
+      "name": "Пита цельнозерновая",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-bc60c4643693ed03ecfa3f1e",
+      "name": "Чиабатта пшеничная",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-a009b7193b108a55dd6ed617",
+      "name": "Багет французский",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-419425ffb54eeeba9e5b6128",
+      "name": "Булочка цельнозерновая для бургера",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-1affa51318b7eb27639a122c",
+      "name": "Тортилья кукурузная без глютена",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-ff5db0c691f76e30c8fc1166",
+      "name": "Хлебцы гречневые цельнозерновые",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-f947685e38dc2b9d08a8cf20",
+      "name": "Хлебцы рисовые из бурого риса",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-a9045929ae21055140a7ed03",
+      "name": "Хлебцы кукурузные без глютена",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-cfcaa50a7c0b412e6a3c5c74",
+      "name": "Отруби пшеничные",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-dda8d0200888c1844fc9ac42",
+      "name": "Мука пшеничная цельнозерновая",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-0aa0cd6f4fab81fe3e8abbba",
+      "name": "Мука пшеничная высшего сорта",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-c797933c9938076816fd18b6",
+      "name": "Мука ржаная обдирная",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-9a01631c7dfb352abdaf66bb",
+      "name": "Мука рисовая цельнозерновая",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-82b5512ee4afa575bea48db4",
+      "name": "Мука кукурузная",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-1fc3b2c0221d0a4078c55690",
+      "name": "Мука полбяная (спельтовая)",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-7c329d750465dad425340910",
+      "name": "Мука нутовая",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-3329f8a261421c10e4cc6a13",
+      "name": "Крахмал кукурузный",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-06085edc380a47ce4cbcadcb",
+      "name": "Крахмал тапиоковый",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-c56f5788c621587c6c97d6a2",
+      "name": "Панировочные сухари панко",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-a1535add3c5ffa9776b34f5f",
+      "name": "Желатин пищевой",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-b56b269cd0d5d3356b79129e",
+      "name": "Дрожжи сухие быстродействующие",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-11f608ed8e36c581d43ddd12",
+      "name": "Разрыхлитель теста",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-737365c9455aedecc7009548",
+      "name": "Мед цветочный натуральный",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-275cce55d4b8046a8f3cd2f1",
+      "name": "Мед гречишный натуральный",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-5d4b39c27c5d3b97e37e8a14",
+      "name": "Кленовый сироп натуральный",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-fd176b905a68671e9640b3d8",
+      "name": "Финиковый сироп натуральный",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-0606cfb20a33b23aa1c71a18",
+      "name": "Горький шоколад 70%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-abb9480cd54f9f8f91729468",
+      "name": "Какао тертое натуральное",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-c9a74ac40c8a0223be644138",
+      "name": "Какао-масло нерафинированное",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-b56531ee96ae377d79146a02",
+      "name": "Гранола запеченная без сахара",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-ed8080832cfc88d67eca7545",
+      "name": "Картофель белый",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-f89375b39ab68ba808701970",
+      "name": "Картофель красный",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-ba27f5c293b5c6c5693d0ede",
+      "name": "Томаты свежие",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-31e87d3f49a2e8e95e96156b",
+      "name": "Томаты черри",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-0dfaf69e1ebad3fd98f839bd",
+      "name": "Томаты розовые",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-96b627a3896248d451c94424",
+      "name": "Огурец маринованный без сахара",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-6436dee9111358497abd1e8f",
+      "name": "Огурец соленый бочковой",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-dcc03b450d6aa763d9def777",
+      "name": "Капуста пекинская",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-50d558dcbaac1c2c1186d821",
+      "name": "Капуста краснокочанная",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-817895d97a4a230e587e8f18",
+      "name": "Капуста савойская",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-0d232c7e60ceb94ed5f85f08",
+      "name": "Капуста кольраби",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-25467d28e06a5cfaaf35410f",
+      "name": "Брокколини",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-e5002444f3601bc326771257",
+      "name": "Редис свежий",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-a0859364896d453f05b30ee1",
+      "name": "Дайкон свежий",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-89d690dbdf8ba4474dd7a8f2",
+      "name": "Репа свежая",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-f86209517a72a7d57c5cc121",
+      "name": "Пастернак корень",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-312fc575ac8c392cc9255a6c",
+      "name": "Корень сельдерея",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-6b16eaecd61ca93bf341472b",
+      "name": "Стебель сельдерея",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-8d86d3d96dae17506c33e3a8",
+      "name": "Фенхель свежий",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-da8744425b6df5c4e494a2aa",
+      "name": "Лук красный сладкий",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-5c92ab1833c0feeb051661df",
+      "name": "Лук-шалот",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-a12d16bed68e78ccb7f3b931",
+      "name": "Лук-порей",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-91c9ad2961144c7adff847ea",
+      "name": "Лук зеленый перо",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-fb3d021732f16a0e65405528",
+      "name": "Чеснок свежий",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-ea83d4812a1703b18ddbe393",
+      "name": "Имбирь свежий корень",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-d89442e3faa910b10a899718",
+      "name": "Перец чили свежий",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-97cb191c3089067632071fd0",
+      "name": "Перец халапеньо свежий",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-465d841f704bf33fcc5eefb2",
+      "name": "Патиссон свежий",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-774ce7ef298fd5605806ed3b",
+      "name": "Баклажан свежий",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-a00b21d417b3a11647133d33",
+      "name": "Кукуруза свежая в зернах",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-9e40d7286bd349b2ce54b0b9",
+      "name": "Шпинат свежий",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-b7fcc630f13ec0d03a1dbecd",
+      "name": "Руккола свежая",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-e8cfb32145eba5c04c16d6d3",
+      "name": "Салат романо",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-534f5a3b83145bad4ab39330",
+      "name": "Салат листовой латук",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-9da1283d63e3b4ff4b42a1d1",
+      "name": "Салат корн",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-49d66e5d46730dd17aa6ee48",
+      "name": "Мангольд листья",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-2ec0463ad1fbcf61b4591a65",
+      "name": "Щавель свежий",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-9efac953e2509bfc7c68af0c",
+      "name": "Кинза свежая",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-5adf32e8aa1f652d347c5045",
+      "name": "Базилик свежий",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-0b649b170cad0477d6fb7001",
+      "name": "Мята свежая",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-60afe895e28a939687779844",
+      "name": "Розмарин свежий",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-b4c60b9dd05ffe011e643760",
+      "name": "Тимьян свежий",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-c9254c8e0e62478fab12f4d4",
+      "name": "Эстрагон (тархун) свежий",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-f624431f48bde33fd3b1baef",
+      "name": "Черемша свежая",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-6f1a98974916ef7a7053ab54",
+      "name": "Шампиньоны свежие",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-bce64a6e6ffb281c78623ea9",
+      "name": "Белые грибы свежие",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-204f1feb0da86ed76b1ea0e5",
+      "name": "Лисички свежие",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-d4d3f35d3e2ba1baa38b1656",
+      "name": "Опята свежие",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-73d74df37d43a6984704a320",
+      "name": "Грибы шиитаке свежие",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-305948c0a1821f680e988ea5",
+      "name": "Грибы эринги (королевские вешенки)",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-6ba716b25281bdf2c42b7ca6",
+      "name": "Красное яблоко",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-8a1e21e0ae1c7737499559c4",
+      "name": "Айва свежая",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-a8bb31f7550a5adce16af698",
+      "name": "Персик свежий",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-0dbd410b4b406bfe9df8e30f",
+      "name": "Абрикос свежий",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-20032bc3320a48c9ab0b20a4",
+      "name": "Черешня свежая",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-fe7b2aa7ec783a025ad3022e",
+      "name": "Виноград зеленый кишмиш",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-596d829ba90fb3251f8d2d86",
+      "name": "Виноград красный",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-5435e307f3cfdb78b28c4897",
+      "name": "Гранат зерна",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-ef1a67dfd4d4f1a472a3ee07",
+      "name": "Грейпфрут розовый",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-718859a5943a75d5ae0add06",
+      "name": "Помело свежее",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-3e2b09034016f75767a7fa14",
+      "name": "Мандарин свежий",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-3fa2f079ecff70a86073e92a",
+      "name": "Лимон свежий",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-3b2c6a3e0cecbaf6afe9f471",
+      "name": "Лайм свежий",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-fb40f576d1093309f3f7e33c",
+      "name": "Кумкват свежий",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-7afaf3808a6291f1cdfabda8",
+      "name": "Арбуз мякоть",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-0d9b03892989849fb23bc323",
+      "name": "Дыня мякоть",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-548207acb1924a63773f63cd",
+      "name": "Папайя свежая",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-2b765bf8cb68bba1edcc667f",
+      "name": "Маракуйя мякоть",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-49d95b27dbf737591dae706f",
+      "name": "Питахайя (драконий фрукт)",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-4509093bd7300d0f51a7a6ad",
+      "name": "Инжир свежий",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-0119f5fe478da98ad5d13ce6",
+      "name": "Инжир сушеный",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-eb7a2c26c4e502d80efc02f8",
+      "name": "Финики сушеные без косточки",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-6d9708d544cab5f5964dccbb",
+      "name": "Чернослив без косточки",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-9868095f7201ad253fe3a32c",
+      "name": "Клюква свежая",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-142f25c8b5f40de3ad1d8542",
+      "name": "Брусника свежая",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-65d6e1efae110043cad3f4f4",
+      "name": "Облепиха свежая",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-2df95755d4da0832b11fa94e",
+      "name": "Черная смородина",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-96103b3a7aec8bf6459e2254",
+      "name": "Красная смородина",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-9344c141286d5c8d8681fd47",
+      "name": "Крыжовник свежий",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-c41c27dc54502f8b84be3cca",
+      "name": "Черника лесная",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-7c5499a15abd3ec2fc407a1a",
+      "name": "Жимолость свежая",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-51936c8a08888822b5c281d0",
+      "name": "Морошка северная",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-84d1ab7e81738286af3529e0",
+      "name": "Шелковица свежая",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-b5cb8cfa79cbbb5ba428e95f",
+      "name": "Рябина черноплодная (арония)",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-bb61166cf28c9b4a29a93e20",
+      "name": "Земляника садовая",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-abec61b38d82a7b33072e01c",
+      "name": "Калина красная",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-3c767dd548cab89185785f44",
+      "name": "Шиповник сушеный",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-56341daa1cd5b6f044946523",
+      "name": "Оливки зеленые без косточки",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-00101d7b60072bf7e38159a9",
+      "name": "Маслины черные без косточки",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-47b50a3d156065c1f2ee7cd8",
+      "name": "Каперсы маринованные",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-7f3ac317ac9367fc0587995b",
+      "name": "Корнишоны маринованные",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-a54e29a9a517b7c3fe323200",
+      "name": "Ростки сои свежие",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-a0dbf1d67d2d664a9b26e191",
+      "name": "Ростки маша свежие",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-9e3431087fc635327f9982f0",
+      "name": "Батат фиолетовый",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-6ed804eab3a6af2e7a65c5ee",
+      "name": "Топинамбур свежий",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-470e5c217139735597b9d058",
+      "name": "Ревень черешковый",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-1ad054f2b1bcd27a192eaf45",
+      "name": "Тыква баттернат",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-4317a94f152fcc937fb7e2b5",
+      "name": "Корень петрушки",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-5f395f135636fb59b0b14ba5",
+      "name": "Клюква сушеная без сахара",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-f1f6b9ff5f2d2a8a62141c1a",
+      "name": "Вишня сушеная без сахара",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-7c36f33df651e7dee350b42b",
+      "name": "Фундук сырой",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-e9d3852c377e71e79c530d78",
+      "name": "Бразильский орех",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-0692d52ba057233ffc971c55",
+      "name": "Орех макадамия",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-58b3df3cadb5a162147eed02",
+      "name": "Арахис сырой",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-54178bba3d3a3a0482057332",
+      "name": "Каштан съедобный запеченный",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-8ccc848e0fb92f0240037526",
+      "name": "Кунжут белый семена",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-cd9ed882fccd9a88006c798d",
+      "name": "Кунжут черный неочищенный",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-1d7bcffda646106837bdbeb1",
+      "name": "Мак пищевой семена",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-589136b70a44885f0fb98914",
+      "name": "Паста из кешью без сахара",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-3f6d8ea04445dc087ff3bc6a",
+      "name": "Паста из фундука без сахара",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-063dc6e9cca44049d860c405",
+      "name": "Тахини (кунжутная паста)",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-2e1b2329573f668e60652597",
+      "name": "Урбеч из темного льна",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-8563b83511da0f7976ac92f4",
+      "name": "Урбеч из семян конопли",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-dcbfeced9997fcef45ddbbc8",
+      "name": "Урбеч из мякоти кокоса",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-e4ff047e3f4ff5d10cede1ab",
+      "name": "Урбеч из семян мака",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-b220d4d4104f8fd6463a8245",
+      "name": "Масло льняное нерафинированное",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-7b8e4c003b886cd64f5de599",
+      "name": "Масло тыквенное холодного отжима",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-335ca82490ee7523ae536a8f",
+      "name": "Масло кунжутное нерафинированное",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-33e38fa9710d89496049cd73",
+      "name": "Масло грецкого ореха",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-01f13f5526415a8a1effb24d",
+      "name": "Масло кокосовое нерафинированное",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-94a857d5625a1f8ce97aed3e",
+      "name": "Масло виноградной косточки",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-ed31c8b63d4a074280eca5ac",
+      "name": "Масло горчичное нерафинированное",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-477be7b87735359b6977207a",
+      "name": "Масло рапсовое рафинированное",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-30b2c40f2a53cffb644b11b0",
+      "name": "Масло рыжиковое нерафинированное",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-896de7a4acf48be756bad944",
+      "name": "Масло конопляное холодного отжима",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-9466cde736c5c292ee55d123",
+      "name": "Масло облепиховое",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-8c6522727019f76b02b8ac8c",
+      "name": "Масло черного тмина",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-14f931d8e7299c43aa5b3e1b",
+      "name": "Томатная паста без сахара 25%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-52e56de418b8d462f100845a",
+      "name": "Кетчуп без добавленного сахара",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-dc55a48658ddbf4056d2661f",
+      "name": "Соус терияки без сахара",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-23e99f6bfb5531bed2853761",
+      "name": "Соус шрирача острый",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-0abcc19241d704614c33ca78",
+      "name": "Соус табаско красный",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-f4e3daa8fb79c10929f153ab",
+      "name": "Соус вустерский (Вустершир)",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-34eea3ddc935a35ed31115e8",
+      "name": "Соус рыбный азиатский",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-acde325c7b8a5a024ef9fcbd",
+      "name": "Соус устричный",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-1606938ecbca9d5478fd8040",
+      "name": "Соус ткемали из алычи",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-5b3dd1233fa19ee6ea7c4a24",
+      "name": "Соус наршараб гранатовый",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-d9d5fec16daeda64acbf44e7",
+      "name": "Соус сацебели томатный",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-1efa59ed5a03152daf548464",
+      "name": "Аджика грузинская острая",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-0bbec16892c13674607f2415",
+      "name": "Горчица дижонская без сахара",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-0d9271c72f985c9c4c85be80",
+      "name": "Горчица французская зернистая",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-4e7dfe35eb8cd9d95327c46b",
+      "name": "Горчица русская столовая",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-46f8f9dac1984f05ffbd0144",
+      "name": "Хрен столовый тертый",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-fbb107a12c13286812b13c39",
+      "name": "Васаби паста",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-99bc1994f95764514970d6c7",
+      "name": "Уксус яблочный натуральный 6%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-82b82d97ecec477f24fd5f89",
+      "name": "Уксус бальзамический",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-b3787021393aad4e9c9576ff",
+      "name": "Уксус рисовый",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-da2b81164411a5c1c289643d",
+      "name": "Уксус винный красный",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-770e6d158806c9a5d1356923",
+      "name": "Майонез легкий 30%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-9a0dc44534b984c8affa9cfc",
+      "name": "Соус песто из вяленых томатов (Россо)",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-2c10e967127e044fd081b822",
+      "name": "Зеленое яблоко",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-fb5365d864735eb94ff48c76",
+      "name": "Творожный сыр легкий 12%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-ba7ddc4a05bbfc22d7130434",
+      "name": "Слабосоленая форель",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-b49cb761d51825d0e8da08c8",
+      "name": "Запеченное филе индейки (слайсы)",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-c0f8845225c8833dbbbf04ba",
+      "name": "Сыр рикотта легкий",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-f7d8c81ec6cddb813d6fd26d",
+      "name": "Свекла",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-3771a35ac28a5d4237f35ef3",
+      "name": "Зеленый горошек без сахара",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-990b4a6069ddf4d436392af5",
+      "name": "Легкий сыр 15%",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-9a3058305a2a7433c33f89f4",
+      "name": "Фисташки несоленые",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-a2dc5cd60a4c9918d6881511",
+      "name": "Протертые томаты (пассата)",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-a06e856fef8a110506ff8aae",
+      "name": "Тертый пармезан",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-61e10f651b9f117984290426",
+      "name": "Темный изюм",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    },
+    {
+      "id": "legacy-a57380791f917b5038a09bb6",
+      "name": "Зеленая спаржа",
+      "aliases": [],
+      "provenance": null,
+      "verification": "unverified",
+      "composition": null
+    }
+  ]
+}

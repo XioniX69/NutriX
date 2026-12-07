@@ -94,7 +94,7 @@ export function updateProfileProCard() {
     if (st.isPro) {
         if (chipEl) chipEl.textContent = "активна";
         if (titleEl) titleEl.textContent = "NutriX PRO";
-        if (subEl) subEl.textContent = `Осталось ${st.daysLeft} дн. · Все AI и PRO-функции открыты`;
+        if (subEl) subEl.textContent = st.adminGranted ? "Доступ предоставлен администратором" : `Осталось ${st.daysLeft} дн. · PRO-функции открыты`;
         if (priceEl) priceEl.textContent = "PRO";
     } else if (st.discount?.active) {
         if (chipEl) chipEl.textContent = `скидка −${st.discount.pct}%`;
@@ -302,7 +302,7 @@ function renderProModalContent(el, reason = "") {
         : `<div class="nx-pro-pay-stack">
                <div class="nx-pay-legal-info">
                    <div><strong>Тариф:</strong> ${periodWords}</div>
-                   <div>Разовая оплата за выбранный период, без автопродления. Приём новых платежей временно недоступен.</div>
+                   <div>Разовая оплата за выбранный период, без автопродления. Оплата будет доступна позже.</div>
                </div>
                ${showRf ? `<label class="nx-pay-email-wrap">
                    <span>Email для электронного чека самозанятого (НПД) в соответствии с ФЗ № 422-ФЗ:</span>
@@ -461,8 +461,9 @@ export function syncPaywallConsentState() {
     const ok = Boolean(document.getElementById("nx-pay-consent-chk")?.checked);
     const b1 = document.getElementById("nx-pay-platega-btn");
     const b2 = document.getElementById("nx-pay-stars-btn");
-    if (b1) b1.disabled = !ok;
-    if (b2) b2.disabled = !ok;
+    // Оплата отключена независимо от состояния чекбокса.
+    if (b1) b1.disabled = true;
+    if (b2) b2.disabled = true;
 }
 
 export async function cancelAutoRenewNow() {
@@ -505,7 +506,8 @@ export function openSubscriptionManageModal() {
             </div>
             <div class="nx-pay-legal-info" style="margin-bottom:14px;">
                 <div><strong>Текущий статус:</strong> ${st.isPro ? "NutriX PRO активен" : "Бесплатный тариф"}</div>
-                ${st.isPro ? `<div><strong>Оплаченный период до:</strong> ${untilStr}</div>` : ""}
+                ${st.isPro && !st.adminGranted ? `<div><strong>Оплаченный период до:</strong> ${untilStr}</div>` : ""}
+                ${st.adminGranted ? `<div>Доступ предоставлен администратором</div>` : ""}
                 ${st.isPro ? `<div><strong>Автопродление:</strong> ${st.autoRenew ? "Включено" : "Отключено (списаний не будет)"}</div>` : ""}
             </div>
             ${st.isPro && st.autoRenew ? `

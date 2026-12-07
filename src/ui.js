@@ -11,6 +11,7 @@ import { fetchWithTimeout } from "./network.js";
 import { renderIcon } from "./icons.js";
 import { startNikoOnboardingTour, maybeShowNikoHint, showNikoMoment } from "./mascot.js";
 import { renderHomeStreakTreeCard } from "./smartTools.js";
+import { fetchProStatus } from "./pro.js";
 
 import {
     WEEK_DAYS,
@@ -3681,7 +3682,45 @@ export function openAdminModal() {
     updateDbStatusBadge();
     document.getElementById("admin-modal").classList.remove("hidden");
     refreshAdminStats();
+    refreshAdminProAccess();
     haptic("medium");
+}
+
+async function refreshAdminProAccess() {
+    const status = document.getElementById("adm-pro-status");
+    try {
+        const res = await fetchWithTimeout(`${getWorkerUrl().replace(/\/$/, "")}/admin/pro-access`, { headers: getWorkerHeaders(false) });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const data = await res.json();
+        if (status) status.textContent = data.globalEnabled ? "PRO для всех включён" : "PRO для всех выключен";
+    } catch (e) {
+        if (status) status.textContent = "Управление недоступно: нужен обновлённый сервер и база (" + e.message + ")";
+    }
+}
+
+async function updateAdminProAccess(body) {
+    const status = document.getElementById("adm-pro-status");
+    try {
+        const res = await fetchWithTimeout(`${getWorkerUrl().replace(/\/$/, "")}/admin/pro-access`, {
+            method: "POST", headers: getWorkerHeaders(true), body: JSON.stringify(body)
+        });
+        const result = await res.json();
+        if (!res.ok) throw new Error(result.error || `HTTP ${res.status}`);
+        await refreshAdminProAccess();
+        showToast(body.scope === "global" ? "Общий доступ обновлён" : "Индивидуальный доступ обновлён");
+        // Сервер — источник истины; статус текущего пользователя обновится при следующем запросе.
+        await fetchProStatus();
+    } catch (e) { if (status) status.textContent = `Не удалось изменить доступ: ${e.message}`; }
+}
+export function setAdminGlobalPro(enabled) { return updateAdminProAccess({ scope: "global", enabled }); }
+export function setAdminUserPro(enabled) {
+    const value = document.getElementById("adm-pro-user")?.value.trim() || "";
+    if (!/^[1-9]\d{0,15}$/.test(value) || !Number.isSafeInteger(Number(value))) {
+        const status = document.getElementById("adm-pro-status");
+        if (status) status.textContent = "Укажите корректный числовой Telegram ID.";
+        return;
+    }
+    return updateAdminProAccess({ scope: "user", enabled, targetTgId: Number(value) });
 }
 
 export function openDbModal() {

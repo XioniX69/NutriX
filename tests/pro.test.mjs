@@ -32,7 +32,8 @@ function makeStatefulMockDb(seed = {}) {
         ai_photo_usage: seed.ai_photo_usage || [],
         user_consents: [],
         user_privacy_settings: new Map(),
-        subscription_renew_settings: new Map()
+        subscription_renew_settings: new Map(),
+        pro_access_overrides: new Map()
     };
 
     const db = {
@@ -59,6 +60,7 @@ function makeStatefulMockDb(seed = {}) {
                                 const [tgId, since] = args;
                                 return { c: state.ai_photo_usage.filter(x => Number(x.tg_id) === Number(tgId) && x.created_at >= since).length };
                             }
+                            if (s.includes("FROM pro_access_overrides WHERE tg_id")) return state.pro_access_overrides.get(Number(args[0])) || null;
                             if (s.includes("FROM user_subscriptions WHERE tg_id")) {
                                 return state.user_subscriptions.get(Number(args[0])) || null;
                             }
@@ -105,7 +107,10 @@ function makeStatefulMockDb(seed = {}) {
                             return { results: [] };
                         },
                         async run() {
-                            if (s.startsWith("UPDATE payment_transactions SET status = 'confirmed'")) {
+                            if (s.startsWith("INSERT INTO pro_access_overrides")) {
+                                const [tgId, enabled, updated_at, updated_by] = args;
+                                state.pro_access_overrides.set(Number(tgId), { enabled, updated_at, updated_by });
+                            } else if (s.startsWith("UPDATE payment_transactions SET status = 'confirmed'")) {
                                 const [extId, confirmedAt, txId] = args;
                                 const tx = state.payment_transactions.get(String(txId));
                                 if (tx) {
@@ -760,4 +765,24 @@ test("21. Account deletion fails closed until complete deletion exists", async (
     assert.ok(data.error);
     assert.equal(db._state.user_privacy_settings.has(77703), true);
     assert.equal(db._state.family_members.some(m => m.tg_id === 77703), true);
+});
+
+test('Admin PRO access: authenticated global and individual grants do not overwrite paid subscriptions', async () => {
+    const paidUntil = Date.now() + 86400000;
+    const db = makeStatefulMockDb({user_subscriptions: {333: {pro_until: paidUntil, source: 'paid'}}});
+    const env = makeEnv(db, { ADMIN_TG_IDS: '1696224717' });
+    const headers = id => ({ Origin: 'https://xionix69.github.io', 'X-Telegram-Init-Data': makeSignedInitData({id}), 'Content-Type':'application/json' });
+    const set = (id, body) => worker.fetch(new Request('https://nutrix.workers.dev/admin/pro-access', {method:'POST', headers: headers(id), body:JSON.stringify(body)}), env);
+    const status = async id => (await worker.fetch(new Request('https://nutrix.workers.dev/pro/status', {headers:headers(id)}), env)).json();
+    assert.equal((await set(222, {scope:'global',enabled:true})).status, 404);
+    assert.equal((await set(1696224717, {scope:'user',targetTgId:-1,enabled:true})).status, 400);
+    assert.equal((await set(1696224717, {scope:'global',enabled:true})).status, 200);
+    assert.equal((await status(222)).adminGranted, true);
+    assert.equal((await set(1696224717, {scope:'user',targetTgId:222,enabled:true})).status, 200);
+    assert.equal((await set(1696224717, {scope:'global',enabled:false})).status, 200);
+    assert.equal((await status(222)).isPro, true);
+    assert.equal((await status(444)).isPro, false);
+    assert.equal((await set(1696224717, {scope:'user',targetTgId:222,enabled:false})).status, 200);
+    assert.equal((await status(222)).isPro, false);
+    assert.equal((await status(333)).proUntil, paidUntil);
 });

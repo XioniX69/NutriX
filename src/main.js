@@ -6,7 +6,7 @@
    ========================================================================= */
 
 import "./styles.css";
-import { getTodayDayIndex } from "./math.js";
+import { getTodayDayIndex, calculateTargets } from "./math.js";
 import {
     tg,
     appState,
@@ -278,6 +278,8 @@ import {
     updateDbStatusBadge,
     initOwnerAdminVisibility,
     openAdminModal,
+    setAdminGlobalPro,
+    setAdminUserPro,
     openDbModal,
     openWorkerModal,
     saveWorkerUrl,
@@ -524,6 +526,8 @@ Object.assign(window, {
     openZeroGuiltModal,
     submitZeroGuilt,
     openAdminModal,
+    setAdminGlobalPro,
+    setAdminUserPro,
     openDbModal,
     openWorkerModal,
     saveWorkerUrl,
@@ -617,7 +621,49 @@ function registerOfflineServiceWorker() {
     }, { once: true });
 }
 
+async function bootstrapDemo() {
+    // Только локальный Vite preview, без Telegram, согласий и удалённого backend.
+    if (tg?.initData) { document.body.textContent = "Демо доступно только вне Telegram."; return; }
+    let old = null;
+    try { old = JSON.parse(localStorage.getItem("nutrix_v8_state") || "null"); } catch (_) {}
+    if (old?.user && !old.demoOnly) {
+        document.body.textContent = "Демо не заменяет существующий профиль. Откройте предпросмотр в приватном окне.";
+        return;
+    }
+    const originalFetch = window.fetch.bind(window);
+    window.fetch = (input, init) => {
+        const url = new URL(typeof input === "string" ? input : input.url, location.href);
+        if (url.origin !== location.origin) return Promise.reject(new Error("Демо: удалённые сервисы отключены"));
+        return originalFetch(input, init);
+    };
+    NutriXPerf.init();
+    initStoreModeSystem();
+    if (old?.demoOnly) loadState();
+    else {
+        const demoUser = { name: "Демо", gender: "female", age: 30, height: 170, weight: 65, goal: "maintain", activityScore: 4, mealsCount: 4, sportTypes: ["fitness"], isVegan: false, preferencesText: "", dietType: "standard" };
+        appState.user = demoUser;
+        appState.demoOnly = true;
+        appState.targets = calculateTargets(demoUser);
+        appState.activeTargets = appState.targets;
+        appState.idealTargets = appState.targets;
+    }
+    await initMasterDatabase();
+    if (!appState.weekPlan?.length) generateWeeklyPlanOptimized();
+    document.getElementById("main-view").classList.remove("hidden");
+    document.getElementById("bottom-nav").classList.remove("hidden");
+    const banner = document.createElement("div");
+    banner.className = "nx-demo-banner";
+    banner.textContent = "ДЕМО · вымышленные данные · сервер отключён";
+    document.body.appendChild(banner);
+    renderApp();
+    switchTab("home");
+}
+
 function bootstrapNutriX() {
+    if (import.meta.env.DEV && new URLSearchParams(location.search).has("demo")) {
+        bootstrapDemo().catch(err => { document.body.textContent = "Не удалось запустить демо: " + err.message; });
+        return;
+    }
     registerOfflineServiceWorker();
     try {
         NutriXPerf.init();
@@ -629,7 +675,11 @@ function bootstrapNutriX() {
         try { savedTheme = localStorage.getItem("nutrix_theme") || "auto"; } catch (e) {}
         applyTheme(savedTheme, false);
 
-        const hasLocal = loadState();
+        let demoStored = false;
+        if (import.meta.env.DEV) {
+            try { demoStored = JSON.parse(localStorage.getItem("nutrix_v8_state") || "null")?.demoOnly === true; } catch (_) {}
+        }
+        const hasLocal = demoStored ? false : loadState();
         let seenWelcome = false;
         try { seenWelcome = Boolean(localStorage.getItem("nutrix_seen_welcome")); } catch (e) {}
 
@@ -643,6 +693,13 @@ function bootstrapNutriX() {
             checkNikoReturnGreeting();
         } else if (!seenWelcome) {
             showWelcomeScreen();
+            if (import.meta.env.DEV && !tg?.initData) {
+                const demoButton = document.createElement("button");
+                demoButton.className = "nx-btn-ghost nx-mt-8";
+                demoButton.textContent = "Посмотреть демо без регистрации";
+                demoButton.onclick = () => { location.search = "?demo=1"; };
+                document.querySelector(".welcome-footnote")?.before(demoButton);
+            }
         } else {
             showOnboarding(false);
         }

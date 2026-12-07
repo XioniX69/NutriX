@@ -1131,6 +1131,10 @@
             <svg class="nx-icon" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="icon-duotone" d="M12 4.5a7.5 7.5 0 1 0 0 15 7.5 7.5 0 0 0 0-15Z"/> <circle cx="12" cy="12" r="7.75"/><circle cx="12" cy="12" r="4"/><path d="M12 4.25V6"/><path d="M19.75 12H18"/></svg>
             <span>Питание</span>
         </button>
+        <button id="nav-meal-settings" class="nav-item" onclick="openMenuSettingsModal()" aria-label="Моё питание">
+            <svg class="nx-icon" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle class="icon-duotone" cx="9" cy="7" r="2.25"/><circle class="icon-duotone" cx="15" cy="17" r="2.25"/><path d="M3.5 7h3.25M11.25 7h9.25M3.5 17h9.25M17.25 17h3.25"/><circle cx="9" cy="7" r="2.25"/><circle cx="15" cy="17" r="2.25"/></svg>
+            <span>Моё питание</span>
+        </button>
         <button id="nav-progress" class="nav-item" onclick="switchTab('progress')">
             <svg class="nx-icon" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect class="icon-duotone" x="10" y="5" width="4" height="15" rx="1.5"/> <rect class="icon-duotone" x="16.5" y="10" width="4" height="10" rx="1.5"/> <path d="M4.5 20v-6.5a1 1 0 0 1 1-1h1.5a1 1 0 0 1 1 1V20"/><path d="M10.25 20V5.5a1 1 0 0 1 1-1h1.5a1 1 0 0 1 1 1V20"/><path d="M16 20v-9.5a1 1 0 0 1 1-1h1.5a1 1 0 0 1 1 1V20"/><path d="M3 20h18"/></svg>
             <span>Прогресс</span>
@@ -1505,6 +1509,19 @@
                 <div class="admin-kpi-box"><div class="bio-label">База в памяти</div><div class="bio-val" id="adm-db-count">—</div></div>
             </div>
 
+            <div class="form-label">Доступ к NutriX PRO</div>
+            <div class="meal-pref-hint">Общий доступ не отменяет оплаченные периоды и индивидуальные выдачи. Выключение общего доступа не отзывает их.</div>
+            <div id="adm-pro-status" class="meal-pref-hint" role="status">Статус загружается…</div>
+            <div class="admin-actions-grid nx-mb-12">
+                <button class="btn-small" onclick="setAdminGlobalPro(true)">Включить всем</button>
+                <button class="btn-small" onclick="setAdminGlobalPro(false)">Выключить всем</button>
+            </div>
+            <label class="form-label" for="adm-pro-user">Telegram ID пользователя</label>
+            <input id="adm-pro-user" class="meal-pref-input" inputmode="numeric" maxlength="16" placeholder="Числовой Telegram ID" autocomplete="off">
+            <div class="admin-actions-grid nx-mb-12">
+                <button class="btn-small" onclick="setAdminUserPro(true)">Выдать PRO</button>
+                <button class="btn-small" onclick="setAdminUserPro(false)">Отозвать выдачу</button>
+            </div>
             <div class="form-label">Телеметрия и диагностика</div>
             <div id="adm-log-box" class="admin-log-box">Готово к опросу…</div>
 

@@ -3922,7 +3922,7 @@ body {
     -webkit-backdrop-filter: blur(18px);
     border-top: 1px solid var(--nx-border);
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     padding: 6px 8px calc(14px + env(safe-area-inset-bottom, 0px)) 8px;
     z-index: 60;
 }
@@ -8610,3 +8610,7 @@ html.nx-low-power .nav-item::before {
 .meal-pref-grid select { margin-top:6px; }
 .meal-pref-vegan { display:flex; align-items:center; gap:9px; margin:10px 0; color:var(--nx-text); }
 .meal-pref-error { color:#d84b4b; font-size:13px; }
+
+@media (max-width: 360px) { .bottom-nav .nav-item { font-size: 9px; } }
+
+.nx-demo-banner { position: fixed; z-index: 70; top: 0; left: 0; right: 0; text-align: center; padding: 4px; font-size: 10px; color: var(--nx-text); background: var(--nx-surface-2); border-bottom: 1px solid var(--nx-border); pointer-events: none; }

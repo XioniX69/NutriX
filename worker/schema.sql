@@ -304,3 +304,9 @@ CREATE TABLE IF NOT EXISTS subscription_renew_settings (
     payment_method_id TEXT DEFAULT '',
     updated_at INTEGER NOT NULL
 );
+
+-- Административный доступ PRO, отдельно от оплаченных периодов.
+CREATE TABLE IF NOT EXISTS pro_access_overrides (
+    tg_id INTEGER PRIMARY KEY, enabled INTEGER NOT NULL CHECK(enabled IN (0,1)),
+    updated_at INTEGER NOT NULL, updated_by INTEGER NOT NULL
+);

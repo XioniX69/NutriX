@@ -20,6 +20,27 @@ test('mocked Telegram: onboarding, core interactions and responsive layouts', { 
   }
   browser = await playwright.launch({ executablePath: bin, args: chromium.args, headless: true,
     env: { ...process.env, LD_LIBRARY_PATH: `/tmp/al2023/lib:${process.env.LD_LIBRARY_PATH || ''}` } });
+    {
+      const ctx = await browser.newContext({viewport:{width:320,height:700}, serviceWorkers:'block'});
+      const page = await ctx.newPage();
+      const errors = [];
+      page.on('pageerror', e => errors.push(e.message));
+      await page.route('**/*', route => route.request().url().startsWith(base) ? route.continue() : route.abort());
+      await page.goto(`${base}/?demo=1`, {waitUntil:'domcontentloaded'});
+      await page.locator('#nav-meal-settings').waitFor({state:'visible',timeout:30000});
+      await page.locator('#nav-meal-settings').click();
+      assert.equal(await page.locator('#menu-settings-modal .modal-title').textContent(), 'Моё питание');
+      assert.ok(await page.locator('#pref-favorites').isVisible());
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+      await page.evaluate(() => closeModal('menu-settings-modal'));
+      await page.evaluate(() => openProModal());
+      assert.match(await page.locator('#nx-pro-modal').innerText(), /доступна позже/);
+      const checkbox = page.locator('#nx-pay-consent-chk');
+      await checkbox.check();
+      assert.equal(await page.locator('#nx-pay-stars-btn').isDisabled(), true);
+      assert.deepEqual(errors, []);
+      await ctx.close();
+    }
     for (const vegan of [false, true]) {
       const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
       const page = await ctx.newPage();

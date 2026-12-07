@@ -670,6 +670,8 @@ async function getUserProState(db, tgId, env) {
     let photoUsedWeek = 0;
     let renewRow = null;
     let privRow = null;
+    let globalPro = false;
+    let individualPro = false;
 
     if (db && tgId) {
         const [sub, disc, pCount, ren, prv] = await Promise.all([
@@ -685,10 +687,19 @@ async function getUserProState(db, tgId, env) {
         photoUsedWeek = pCount;
         renewRow = ren;
         privRow = prv;
+        // Старые базы продолжают работать до применения отдельной миграции.
+        const [globalRow, userRow] = await Promise.all([
+            db.prepare(`SELECT enabled FROM pro_access_overrides WHERE tg_id = ?`).bind(0).first().catch(() => null),
+            db.prepare(`SELECT enabled FROM pro_access_overrides WHERE tg_id = ?`).bind(tgId).first().catch(() => null)
+        ]);
+        globalPro = Number(globalRow?.enabled) === 1;
+        individualPro = Number(userRow?.enabled) === 1;
     }
 
-    const isPro = proUntil > now;
-    const daysLeft = isPro ? Math.max(1, Math.ceil((proUntil - now) / (24 * 3600 * 1000))) : 0;
+    const paidPro = proUntil > now;
+    const isPro = paidPro || globalPro || individualPro;
+    if (!paidPro && isPro) source = individualPro ? "admin_grant" : "admin_global";
+    const daysLeft = paidPro ? Math.max(1, Math.ceil((proUntil - now) / (24 * 3600 * 1000))) : 0;
 
     const hasActiveDiscount = Boolean(
         !isPro &&
@@ -707,7 +718,8 @@ async function getUserProState(db, tgId, env) {
 
     return {
         isPro,
-        proUntil: isPro ? proUntil : 0,
+        proUntil: paidPro ? proUntil : 0,
+        adminGranted: !paidPro && isPro,
         daysLeft,
         source,
         basePriceRub: PRO_BASE_PRICE_RUB,
@@ -732,7 +744,7 @@ async function getUserProState(db, tgId, env) {
         plategaReady: Boolean(env?.PLATEGA_MERCHANT_ID && env?.PLATEGA_SECRET),
         starsReady: Boolean(env?.TELEGRAM_BOT_TOKEN || env?.BOT_TOKEN),
         paymentProvider: String(env?.PAYMENT_PROVIDER || "both"),
-        autoRenew: Boolean(renewRow ? renewRow.auto_renew : (isPro ? 1 : 0)),
+        autoRenew: paidPro && Boolean(renewRow ? renewRow.auto_renew : 1),
         marketingConsent: Boolean(privRow?.marketing_consent),
         receiptEmail: String(privRow?.receipt_email || ""),
         isAdmin: isAdminTgUser(tgId, env)
@@ -1725,26 +1737,35 @@ ${text}
         }
 
         // 4. Админ-статистика (скрыта под 404 для посторонних + HMAC initData + rate limit)
+        if (path === "/admin/pro-access" && ["GET", "POST"].includes(request.method)) {
+            const actor = await verifyTelegramInitData(request.headers.get("X-Telegram-Init-Data"), (env.TELEGRAM_BOT_TOKEN || env.BOT_TOKEN));
+            if (!actor || !isAdminTgUser(actor.id, env)) return jsonRes({ error: "Not Found" }, 404);
+            if (!env.DB) return jsonRes({ error: "DB not configured" }, 503);
+            try {
+                if (request.method === "POST") {
+                    const body = await request.json().catch(() => null);
+                    if (!body || typeof body.enabled !== "boolean" || !["global", "user"].includes(body.scope)) return jsonRes({ error: "Некорректные параметры" }, 400);
+                    const id = body.scope === "global" ? 0 : Number(body.targetTgId);
+                    if (body.scope === "user" && (!Number.isSafeInteger(id) || id <= 0)) return jsonRes({ error: "Некорректный Telegram ID" }, 400);
+                    await env.DB.prepare(`INSERT INTO pro_access_overrides (tg_id, enabled, updated_at, updated_by) VALUES (?, ?, ?, ?) ON CONFLICT(tg_id) DO UPDATE SET enabled = excluded.enabled, updated_at = excluded.updated_at, updated_by = excluded.updated_by`)
+                        .bind(id, body.enabled ? 1 : 0, Date.now(), actor.id).run();
+                }
+                const row = await env.DB.prepare(`SELECT enabled FROM pro_access_overrides WHERE tg_id = ?`).bind(0).first();
+                return jsonRes({ globalEnabled: Number(row?.enabled) === 1 });
+            } catch (e) { return jsonRes({ error: "Хранилище PRO недоступно; примените миграцию на сервере" }, 503); }
+        }
+
         if (path === "/admin/pro-toggle" && request.method === "POST") {
             if (!env.DB) return jsonRes({ error: "DB not configured" }, 503);
             const tgUser = await verifyTelegramInitData(request.headers.get("X-Telegram-Init-Data"), (env.TELEGRAM_BOT_TOKEN || env.BOT_TOKEN));
             if (!tgUser || !isAdminTgUser(tgUser.id, env)) {
                 return jsonRes({ error: "Not Found" }, 404);
             }
-            const now = Date.now();
-            const cur = await env.DB.prepare(`SELECT pro_until FROM user_subscriptions WHERE tg_id = ?`).bind(tgUser.id).first().catch(() => null);
-            const currentlyPro = Number(cur?.pro_until || 0) > now;
-            const nextUntil = currentlyPro ? 0 : (now + PRO_YEARLY_DURATION_MS);
-            const nextSource = currentlyPro ? "admin_off" : "admin_test";
-            await env.DB.prepare(`
-                INSERT INTO user_subscriptions (tg_id, plan, pro_until, source, last_tx_id, updated_at)
-                VALUES (?, 'pro', ?, ?, 'admin_toggle', ?)
-                ON CONFLICT(tg_id) DO UPDATE SET
-                    pro_until = excluded.pro_until,
-                    source = excluded.source,
-                    last_tx_id = excluded.last_tx_id,
-                    updated_at = excluded.updated_at
-            `).bind(tgUser.id, nextUntil, nextSource, now).run();
+            try {
+                const cur = await env.DB.prepare(`SELECT enabled FROM pro_access_overrides WHERE tg_id = ?`).bind(tgUser.id).first();
+                await env.DB.prepare(`INSERT INTO pro_access_overrides (tg_id, enabled, updated_at, updated_by) VALUES (?, ?, ?, ?) ON CONFLICT(tg_id) DO UPDATE SET enabled = excluded.enabled, updated_at = excluded.updated_at, updated_by = excluded.updated_by`)
+                    .bind(tgUser.id, Number(cur?.enabled) === 1 ? 0 : 1, Date.now(), tgUser.id).run();
+            } catch (_) { return jsonRes({ error: "Хранилище PRO недоступно; примените миграцию на сервере" }, 503); }
             const updatedState = await getUserProState(env.DB, tgUser.id, env);
             return jsonRes(updatedState);
         }

@@ -1,3 +1,4 @@
+import { fetchWithTimeout } from "./network.js";
 /* =========================================================================
    NUTRIX — src/family.js
    Модуль режима «Семья»:
@@ -357,7 +358,7 @@ async function familyApiRequest(endpoint, method = "GET", body = null) {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 9000);
     try {
-        const res = await fetch(`${base}${endpoint}`, {
+        const res = await fetchWithTimeout(`${base}${endpoint}`, {
             method,
             headers: getWorkerHeaders(method === "POST"),
             body: method === "POST" ? JSON.stringify(body || {}) : undefined,

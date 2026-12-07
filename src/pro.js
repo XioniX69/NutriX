@@ -1,3 +1,4 @@
+import { fetchWithTimeout } from "./network.js";
 /* =========================================================================
    NUTRIX v17.2 — src/pro.js
    Подписка NutriX PRO (Месяц 150 ₽ / Год 1 190 ₽ −34% · Telegram Stars):
@@ -64,7 +65,7 @@ export async function fetchProStatus() {
     const url = getWorkerUrl().replace(/\/$/, "");
     if (!url) return getProState();
     try {
-        const res = await fetch(`${url}/pro/status`, {
+        const res = await fetchWithTimeout(`${url}/pro/status`, {
             method: "GET",
             headers: getWorkerHeaders(false)
         });
@@ -93,7 +94,7 @@ export function updateProfileProCard() {
     if (st.isPro) {
         if (chipEl) chipEl.textContent = "активна";
         if (titleEl) titleEl.textContent = "NutriX PRO";
-        if (subEl) subEl.textContent = `Осталось ${st.daysLeft} дн. · Все AI и PRO-функции открыты`;
+        if (subEl) subEl.textContent = st.adminGranted ? "Доступ предоставлен администратором" : `Осталось ${st.daysLeft} дн. · PRO-функции открыты`;
         if (priceEl) priceEl.textContent = "PRO";
     } else if (st.discount?.active) {
         if (chipEl) chipEl.textContent = `скидка −${st.discount.pct}%`;
@@ -301,15 +302,15 @@ function renderProModalContent(el, reason = "") {
         : `<div class="nx-pro-pay-stack">
                <div class="nx-pay-legal-info">
                    <div><strong>Тариф:</strong> ${periodWords}</div>
-                   <div>Подписка продлевается автоматически. Отменить можно в любой момент в разделе «Профиль → Правовая информация → Управление подпиской».</div>
+                   <div>Разовая оплата за выбранный период, без автопродления. Оплата будет доступна позже.</div>
                </div>
                ${showRf ? `<label class="nx-pay-email-wrap">
-                   <span>Email для электронного чека (54-ФЗ):</span>
-                   <input type="email" id="nx-pay-email" class="nx-pay-email-input" placeholder="name@example.ru" value="${escapeHtml(st.receiptEmail || "")}">
+                   <span>Email для электронного чека самозанятого (НПД) в соответствии с ФЗ № 422-ФЗ:</span>
+                   <input type="email" id="nx-pay-email" class="nx-pay-email-input" value="${escapeHtml(st.receiptEmail || "")}">
                </label>` : ""}
                <label class="nx-consent-row nx-consent-row--pay">
                    <input type="checkbox" id="nx-pay-consent-chk" onchange="syncPaywallConsentState()">
-                   <span>Согласен с условиями <a href="./legal.html#offer" target="_blank" rel="noopener">Публичной оферты</a>, регулярных списаний и <a href="./legal.html#privacy" target="_blank" rel="noopener">Политикой ПДн</a></span>
+                   <span>Согласен с условиями <a href="./legal.html#offer" target="_blank" rel="noopener">Публичной оферты</a> и <a href="./legal.html#privacy" target="_blank" rel="noopener">Политикой ПДн</a></span>
                </label>
                ${showRf ? `<button type="button" id="nx-pay-platega-btn" class="nx-pro-cta-primary" disabled onclick="startPlategaCheckout()">
                    <span class="nx-pro-cta-left">${PRO_ICONS.card}<span>Оплатить СБП / Картой</span></span>
@@ -368,7 +369,7 @@ export async function startPlategaCheckout() {
     if (btn) btn.disabled = true;
     try {
         const url = getWorkerUrl().replace(/\/$/, "");
-        const res = await fetch(`${url}/pro/checkout/platega`, {
+        const res = await fetchWithTimeout(`${url}/pro/checkout/platega`, {
             method: "POST",
             headers: getWorkerHeaders(true),
             body: JSON.stringify({ plan: _selectedBillingPlan, email: String(document.getElementById("nx-pay-email")?.value || "").trim() })
@@ -397,7 +398,7 @@ export async function startStarsCheckout() {
     if (btn) btn.disabled = true;
     try {
         const url = getWorkerUrl().replace(/\/$/, "");
-        const res = await fetch(`${url}/pro/checkout/stars`, {
+        const res = await fetchWithTimeout(`${url}/pro/checkout/stars`, {
             method: "POST",
             headers: getWorkerHeaders(true),
             body: JSON.stringify({ plan: _selectedBillingPlan })
@@ -433,7 +434,7 @@ export async function toggleAdminProMode() {
     haptic("medium");
     try {
         const url = getWorkerUrl().replace(/\/$/, "");
-        const res = await fetch(`${url}/admin/pro-toggle`, {
+        const res = await fetchWithTimeout(`${url}/admin/pro-toggle`, {
             method: "POST",
             headers: getWorkerHeaders(true),
             body: JSON.stringify({})
@@ -460,8 +461,9 @@ export function syncPaywallConsentState() {
     const ok = Boolean(document.getElementById("nx-pay-consent-chk")?.checked);
     const b1 = document.getElementById("nx-pay-platega-btn");
     const b2 = document.getElementById("nx-pay-stars-btn");
-    if (b1) b1.disabled = !ok;
-    if (b2) b2.disabled = !ok;
+    // Оплата отключена независимо от состояния чекбокса.
+    if (b1) b1.disabled = true;
+    if (b2) b2.disabled = true;
 }
 
 export async function cancelAutoRenewNow() {
@@ -469,7 +471,7 @@ export async function cancelAutoRenewNow() {
     const btn = document.getElementById("nx-sub-cancel-btn");
     if (btn) { btn.disabled = true; btn.innerText = "Отключаем автосписание…"; }
     try {
-        const res = await fetch(`${getWorkerUrl()}/pro/cancel-renew`, {
+        const res = await fetchWithTimeout(`${getWorkerUrl()}/pro/cancel-renew`, {
             method: "POST",
             headers: { "Content-Type": "application/json", "X-Telegram-Init-Data": tg?.initData || "" }
         });
@@ -478,7 +480,7 @@ export async function cancelAutoRenewNow() {
         store.proStatus = { ...(store.proStatus || {}), autoRenew: false };
         haptic("medium");
         const untilStr = data.proUntil ? new Date(data.proUntil).toLocaleDateString("ru-RU") : "конца оплаченного периода";
-        if (statusEl) statusEl.innerText = `Автосписание отключено, карта отвязана. Доступ к NutriX PRO сохранится до ${untilStr}.`;
+        if (statusEl) statusEl.innerText = `Запрос выполнен. Проверьте статус автопродления у платёжного провайдера. Доступ к NutriX PRO сохранится до ${untilStr}.`;
         if (btn) btn.classList.add("hidden");
     } catch (e) {
         if (statusEl) statusEl.innerText = e.message || "Ошибка сети";
@@ -504,7 +506,8 @@ export function openSubscriptionManageModal() {
             </div>
             <div class="nx-pay-legal-info" style="margin-bottom:14px;">
                 <div><strong>Текущий статус:</strong> ${st.isPro ? "NutriX PRO активен" : "Бесплатный тариф"}</div>
-                ${st.isPro ? `<div><strong>Оплаченный период до:</strong> ${untilStr}</div>` : ""}
+                ${st.isPro && !st.adminGranted ? `<div><strong>Оплаченный период до:</strong> ${untilStr}</div>` : ""}
+                ${st.adminGranted ? `<div>Доступ предоставлен администратором</div>` : ""}
                 ${st.isPro ? `<div><strong>Автопродление:</strong> ${st.autoRenew ? "Включено" : "Отключено (списаний не будет)"}</div>` : ""}
             </div>
             ${st.isPro && st.autoRenew ? `
@@ -513,7 +516,7 @@ export function openSubscriptionManageModal() {
                 </button>
             ` : (!st.isPro ? `<button type="button" class="nx-pro-cta-primary" onclick="openProModal()"><span>Подключить NutriX PRO</span></button>` : "")}
             <div id="nx-sub-mgmt-status" class="nx-pro-trust-note" style="margin-top:10px;text-align:left;">
-                Возврат средств при техническом сбое оформляется через «Поддержка NutriX» или на [EMAIL_ПОДДЕРЖКИ] в течение 7 рабочих дней.
+                По вопросам отказа и возврата: [BOT_SUPPORT] или [EMAIL_ПОДДЕРЖКИ]. Права потребителя определяются применимым законом.
             </div>
         </div>
     `;

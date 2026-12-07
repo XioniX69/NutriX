@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 if (!globalThis.crypto) globalThis.crypto = crypto.webcrypto;
-import worker from "../worker/worker.js";
+import worker, { handleAiPhoto, handleAiMenuPick } from "../worker/worker.js";
 
 const BOT_TOKEN = "123456:TEST_BOT_TOKEN_FOR_PRO_SUITE";
 const PLATEGA_MERCHANT_ID = "merchant-test-001";
@@ -32,7 +32,8 @@ function makeStatefulMockDb(seed = {}) {
         ai_photo_usage: seed.ai_photo_usage || [],
         user_consents: [],
         user_privacy_settings: new Map(),
-        subscription_renew_settings: new Map()
+        subscription_renew_settings: new Map(),
+        pro_access_overrides: new Map()
     };
 
     const db = {
@@ -59,6 +60,7 @@ function makeStatefulMockDb(seed = {}) {
                                 const [tgId, since] = args;
                                 return { c: state.ai_photo_usage.filter(x => Number(x.tg_id) === Number(tgId) && x.created_at >= since).length };
                             }
+                            if (s.includes("FROM pro_access_overrides WHERE tg_id")) return state.pro_access_overrides.get(Number(args[0])) || null;
                             if (s.includes("FROM user_subscriptions WHERE tg_id")) {
                                 return state.user_subscriptions.get(Number(args[0])) || null;
                             }
@@ -105,7 +107,10 @@ function makeStatefulMockDb(seed = {}) {
                             return { results: [] };
                         },
                         async run() {
-                            if (s.startsWith("UPDATE payment_transactions SET status = 'confirmed'")) {
+                            if (s.startsWith("INSERT INTO pro_access_overrides")) {
+                                const [tgId, enabled, updated_at, updated_by] = args;
+                                state.pro_access_overrides.set(Number(tgId), { enabled, updated_at, updated_by });
+                            } else if (s.startsWith("UPDATE payment_transactions SET status = 'confirmed'")) {
                                 const [extId, confirmedAt, txId] = args;
                                 const tx = state.payment_transactions.get(String(txId));
                                 if (tx) {
@@ -368,7 +373,7 @@ test("5. Free tier 3-photo/week limit returns 402 pro_required on 4th photo; PRO
         });
         const env = makeEnv(db);
 
-        const freeRes = await worker.fetch(new Request("https://nutrix.workers.dev/ai/photo", {
+        const freeRes = await handleAiPhoto(new Request("https://nutrix.workers.dev/ai/photo", {
             method: "POST",
             headers: {
                 "Origin": "https://xionix69.github.io",
@@ -381,7 +386,7 @@ test("5. Free tier 3-photo/week limit returns 402 pro_required on 4th photo; PRO
         const freeBody = await freeRes.json();
         assert.equal(freeBody.code, "pro_required");
 
-        const proRes = await worker.fetch(new Request("https://nutrix.workers.dev/ai/photo", {
+        const proRes = await handleAiPhoto(new Request("https://nutrix.workers.dev/ai/photo", {
             method: "POST",
             headers: {
                 "Origin": "https://xionix69.github.io",
@@ -542,7 +547,7 @@ test("11. Cafe menu photo picker (/ai/menu-pick): blocks Free with 402 and retur
         });
         const env = makeEnv(db);
 
-        const freeRes = await worker.fetch(new Request("https://nutrix.workers.dev/ai/menu-pick", {
+        const freeRes = await handleAiMenuPick(new Request("https://nutrix.workers.dev/ai/menu-pick", {
             method: "POST",
             headers: {
                 "Origin": "https://xionix69.github.io",
@@ -553,7 +558,7 @@ test("11. Cafe menu photo picker (/ai/menu-pick): blocks Free with 402 and retur
         }), env);
         assert.equal(freeRes.status, 402);
 
-        const proRes = await worker.fetch(new Request("https://nutrix.workers.dev/ai/menu-pick", {
+        const proRes = await handleAiMenuPick(new Request("https://nutrix.workers.dev/ai/menu-pick", {
             method: "POST",
             headers: {
                 "Origin": "https://xionix69.github.io",
@@ -717,7 +722,7 @@ test("19. RF Compliance: /legal/consent logs immutable consent records with SHA-
     assert.equal(db._state.user_consents.length, 2);
 });
 
-test("20. RF Compliance: /pro/cancel-renew disables autoRenew (ZoZPP) while preserving paid access", async () => {
+test("20. Cancel-renew fails closed until provider cancellation exists", async () => {
     const now = Date.now();
     const db = makeStatefulMockDb({
         user_subscriptions: {
@@ -734,14 +739,13 @@ test("20. RF Compliance: /pro/cancel-renew disables autoRenew (ZoZPP) while pres
             "X-Telegram-Init-Data": initData
         }
     }), env);
-    assert.equal(res.status, 200);
+    assert.equal(res.status, 503);
     const data = await res.json();
-    assert.equal(data.ok, true);
-    assert.equal(data.autoRenew, false);
+    assert.ok(data.error);
     assert.ok(db._state.user_subscriptions.get(77702).pro_until > now, "Paid access must remain active until pro_until");
 });
 
-test("21. RF Compliance: /account/delete removes user personal data (152-FZ)", async () => {
+test("21. Account deletion fails closed until complete deletion exists", async () => {
     const db = makeStatefulMockDb({
         family_members: [{ family_id: "fam-1", tg_id: 77703, first_name: "Petr", role: "member", joined_at: Date.now() - 1000 }]
     });
@@ -756,10 +760,62 @@ test("21. RF Compliance: /account/delete removes user personal data (152-FZ)", a
             "X-Telegram-Init-Data": initData
         }
     }), env);
-    assert.equal(res.status, 200);
+    assert.equal(res.status, 503);
     const data = await res.json();
-    assert.equal(data.ok, true);
-    assert.equal(data.deleted, true);
-    assert.equal(db._state.user_privacy_settings.has(77703), false);
-    assert.equal(db._state.family_members.some(m => m.tg_id === 77703), false);
+    assert.ok(data.error);
+    assert.equal(db._state.user_privacy_settings.has(77703), true);
+    assert.equal(db._state.family_members.some(m => m.tg_id === 77703), true);
+});
+
+test('Admin PRO access: authenticated global and individual grants do not overwrite paid subscriptions', async () => {
+    const paidUntil = Date.now() + 86400000;
+    const db = makeStatefulMockDb({user_subscriptions: {333: {pro_until: paidUntil, source: 'paid'}}});
+    const env = makeEnv(db, { ADMIN_TG_IDS: '1696224717' });
+    const headers = id => ({ Origin: 'https://xionix69.github.io', 'X-Telegram-Init-Data': makeSignedInitData({id}), 'Content-Type':'application/json' });
+    const set = (id, body) => worker.fetch(new Request('https://nutrix.workers.dev/admin/pro-access', {method:'POST', headers: headers(id), body:JSON.stringify(body)}), env);
+    const status = async id => (await worker.fetch(new Request('https://nutrix.workers.dev/pro/status', {headers:headers(id)}), env)).json();
+    assert.equal((await set(222, {scope:'global',enabled:true})).status, 404);
+    assert.equal((await set(1696224717, {scope:'user',targetTgId:-1,enabled:true})).status, 400);
+    assert.equal((await set(1696224717, {scope:'global',enabled:true})).status, 200);
+    assert.equal((await status(222)).adminGranted, true);
+    assert.equal((await set(1696224717, {scope:'user',targetTgId:222,enabled:true})).status, 200);
+    assert.equal((await set(1696224717, {scope:'global',enabled:false})).status, 200);
+    assert.equal((await status(222)).isPro, true);
+    assert.equal((await status(444)).isPro, false);
+    assert.equal((await set(1696224717, {scope:'user',targetTgId:222,enabled:false})).status, 200);
+    assert.equal((await status(222)).isPro, false);
+    assert.equal((await status(333)).proUntil, paidUntil);
+});
+
+test('public AI routes: auth, photo confirmation, safety checks and provider calls', async () => {
+    const db = makeStatefulMockDb({ user_subscriptions: { 888: {pro_until: Date.now()+86400000, source:'paid'} } });
+    const env = makeEnv(db);
+    const init = makeSignedInitData({id:888});
+    const headers = {Origin:'https://xionix69.github.io','X-Telegram-Init-Data':init,'Content-Type':'application/json'};
+    const jpeg = 'data:image/jpeg;base64,' + Buffer.concat([Buffer.from([0xff,0xd8,0xff,0xe0,0,16,0x4a,0x46,0x49,0x46,0,1]), Buffer.alloc(64), Buffer.from([0xff,0xd9])]).toString('base64');
+    const req = (path, body, h = headers) => new Request('https://nutrix.workers.dev'+path, {method:'POST',headers:h,body:JSON.stringify(body)});
+    const realFetch = globalThis.fetch;
+    const sent = [];
+    globalThis.fetch = async (_url, options) => {
+        const body = JSON.parse(options.body); sent.push(body);
+        const text = body.messages[1].content;
+        const result = Array.isArray(text) ? (text[0].text.includes('ТОП-3')
+            ? {picks:[{title:'Салат',reason:'Подходит',kcal:200,protein:10,fat:8,carbs:20,matchPct:80}]}
+            : {title:'Омлет',grams:200,kcal:300,protein:20,fat:10,carbs:5,items:[],confidence:'medium'})
+            : {kcal:120,protein:0,fat:0,carbs:30};
+        return new Response(JSON.stringify({choices:[{message:{content:JSON.stringify(result)}}]}),{status:200});
+    };
+    try {
+        assert.equal((await worker.fetch(req('/', {food_description:'яблоко'}, {'Content-Type':'application/json'}),env)).status,401);
+        assert.equal((await worker.fetch(req('/ai/photo', {image_base64:jpeg}),env)).status,400);
+        assert.equal((await worker.fetch(req('/', {food_description:'у меня болезнь, назначь диету'}),env)).status,400);
+        const text = await worker.fetch(req('/', {food_description:'яблоко 200 г'}),env);
+        assert.equal(text.status,200);
+        assert.equal((await text.json()).protein,0);
+        assert.equal((await worker.fetch(req('/ai/photo', {image_base64:jpeg,external_ai_confirmed:true}),env)).status,200);
+        assert.equal((await worker.fetch(req('/ai/menu-pick', {image_base64:jpeg,external_ai_confirmed:true}),env)).status,200);
+        assert.equal(sent.length,3);
+        assert.ok(sent.every(payload => JSON.stringify(payload).includes('323-ФЗ')));
+        assert.ok(sent.every(payload => !JSON.stringify(payload).includes(init)));
+    } finally { globalThis.fetch = realFetch; }
 });

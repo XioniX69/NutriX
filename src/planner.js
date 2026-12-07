@@ -1,3 +1,4 @@
+import { scoreTastePreferences } from "./taste.js";
 /* =========================================================================
    NUTRIX v10 — src/planner.js
    Мульти-режимы, разнообразие и ротация белков, оптимизация БЖУ,
@@ -114,8 +115,8 @@ export function filterMasterRecipesForUser(slotKey, user, excludeId = null) {
     const anySafe = store.MASTER_RECIPES_DB.filter(r => r.recipe_id !== excludeId && recipeMatchesUserConstraints(r, effectiveUser));
     if (anySafe.length > 0) return anySafe;
 
-    const byType = store.MASTER_RECIPES_DB.filter(r => allowedTypes.includes(r.meal_type) && r.recipe_id !== excludeId);
-    return byType.length ? byType : store.MASTER_RECIPES_DB;
+    // Никогда не обходить ограничения, даже если подходящих рецептов нет.
+    return [];
 }
 
 export function classifyRecipeComplexity(recipe) {
@@ -134,7 +135,7 @@ export function normalizeIngRoot(name) {
 }
 
 export function scoreRecipeForUser(recipe, user) {
-    let score = 10;
+    let score = 10 + scoreTastePreferences(recipe, user);
     const style = user?.cuisineStyle || "balanced";
     const appetite = Number(user?.appetiteLevel) || 3;
     const complexity = classifyRecipeComplexity(recipe);
@@ -316,6 +317,9 @@ export function isSlotPinned(slotName) {
 export function buildPinnedMealForSlot(pinSpec, slotName, slotKey, mealId, targetKcal) {
     if (!pinSpec) return null;
     if (pinSpec.isCustom) {
+        // Пользовательское закрепление тоже проходит текстовые ограничения.
+        // Одного названия недостаточно для проверки состава и аллергенов.
+        if (!recipeMatchesUserConstraints({ title_ru: pinSpec.dishTitle || "", ingredients: [{ name: pinSpec.dishTitle || "" }] }, appState.user)) return null;
         const w = Number(pinSpec.weight) || 250;
         return {
             id: mealId,
@@ -345,7 +349,7 @@ export function buildPinnedMealForSlot(pinSpec, slotName, slotKey, mealId, targe
         };
     }
     const master = store.MASTER_RECIPES_DB.find(r => r.recipe_id === pinSpec.recipeId);
-    if (!master) return null;
+    if (!master || !recipeMatchesUserConstraints(master, appState.user)) return null;
     const scaled = scaleMasterRecipeToMeal(master, slotName, slotKey, mealId, targetKcal);
     scaled.isPinned = true;
     return scaled;
@@ -465,8 +469,8 @@ export function optimizeDayMealsForMacros(
         // Выбираем первого кандидата, который не повторяется в этом дне и по возможности имеет другой белок
         let pick = cands.find(c => !chosenInDayIds.has(c.recipe_id) && !chosenInDayProteins.has(extractMainProteinKey(c)))
             || cands.find(c => !chosenInDayIds.has(c.recipe_id))
-            || cands[(dayIdx + mIdx + seed) % Math.max(1, cands.length)]
-            || store.MASTER_RECIPES_DB[0];
+            || cands[(dayIdx + mIdx + seed) % Math.max(1, cands.length)];
+        if (!pick) throw new Error("Нет блюд, подходящих под выбранные ограничения. Измените исключения и попробуйте снова.");
         chosenInDayIds.add(pick.recipe_id);
         chosenInDayProteins.add(extractMainProteinKey(pick));
         return scaleMasterRecipeToMeal(pick, slotObj.name, slotObj.slot, `day_${dayIdx}_meal_${mIdx + 1}`, slotKcals[mIdx]);
@@ -494,7 +498,7 @@ export function optimizeDayMealsForMacros(
                 const weekRepeatPen = (usedWeek && usedWeek.has(cand.recipe_id)) ? 0.55 : 0;
                 const sameProtKey = extractMainProteinKey(cand);
                 const protPen = (otherProteins.has(sameProtKey) && sameProtKey !== "dairy" && sameProtKey !== "other") ? 0.25 : 0;
-                const totalScore = macroPen + weekRepeatPen + protPen + cIdx * 0.01;
+                const totalScore = macroPen + weekRepeatPen + protPen + cIdx * 0.04;
                 if (totalScore < localBestScore) {
                     localBestScore = totalScore;
                     localBestMeal = trialMeal;
@@ -614,6 +618,12 @@ export function runProAutopilotRebalance() {
     return appState.proAutopilotLog || { updatedAt: Date.now(), notes: ["Рацион недели авто-сбалансирован по БЖУ и 6 микронутриентам"] };
 }
 
+export function rankRecipesOnce(recipes, scoreFn) {
+    return recipes.map((recipe, index) => ({ recipe, index, score: scoreFn(recipe) }))
+        .sort((a, b) => (b.score - a.score) || (a.index - b.index))
+        .map(item => item.recipe);
+}
+
 export function buildMealsForOneDay(dayIdx, seed = 0) {
     const user = appState.user;
     const dist = getMealDistribution(Number(user.mealsCount) || 4);
@@ -659,11 +669,10 @@ export function buildMealsForOneDay(dayIdx, seed = 0) {
                 return [];
             }
         }
-        const pool = filterMasterRecipesForUser(slotObj.slot, user)
-            .sort((a, b) =>
-                (scoreRecipeWithModeAndOverlap(b, user, anchor, usedWeek, prevDayIds, weekProteinCounts, todayProteins, seed * 17 + dayIdx + mIdx) + (isPro ? scoreRecipeMicronutrientBonus(b, weekMicroHits, Math.max(1, (appState.weekPlan || []).length)) : 0)) -
-                (scoreRecipeWithModeAndOverlap(a, user, anchor, usedWeek, prevDayIds, weekProteinCounts, todayProteins, seed * 17 + dayIdx + mIdx) + (isPro ? scoreRecipeMicronutrientBonus(a, weekMicroHits, Math.max(1, (appState.weekPlan || []).length)) : 0))
-            );
+        const pool = rankRecipesOnce(filterMasterRecipesForUser(slotObj.slot, user), recipe =>
+            scoreRecipeWithModeAndOverlap(recipe, user, anchor, usedWeek, prevDayIds, weekProteinCounts, todayProteins, seed * 17 + dayIdx + mIdx)
+            + (isPro ? scoreRecipeMicronutrientBonus(recipe, weekMicroHits, Math.max(1, (appState.weekPlan || []).length)) : 0)
+        );
         return pool.slice(0, Math.min(pool.length, 22));
     });
 
@@ -697,12 +706,14 @@ export function generateWeeklyPlanOptimized() {
         const prevDayIds = new Set(prevMeals.map(m => m.recipeId).filter(Boolean));
         const existingMeals = appState.weekPlan?.[dayIdx]?.meals || [];
         const extraToKeep = existingMeals.filter(m => m.isOffPlan || m.isExtra);
+        const preservedEaten = new Set();
         const todayProteins = new Set();
 
         const lockedMealsMap = {};
         const slotCandidates = dist.map((slotObj, mIdx) => {
-            const existing = existingMeals[mIdx];
-            if (existing && existing.eaten && !existing.isOffPlan && !existing.isExtra) {
+            const existing = existingMeals.find(m => m.eaten && !m.isOffPlan && !m.isExtra && m.slotKey === slotObj.slot && !preservedEaten.has(m));
+            if (existing) {
+                preservedEaten.add(existing);
                 lockedMealsMap[mIdx] = existing;
                 todayProteins.add(extractMainProteinKey(existing));
                 return [];
@@ -721,7 +732,7 @@ export function generateWeeklyPlanOptimized() {
 
             if (isMealPrep && dayIdx % 2 === 1 && prevMeals?.[mIdx] && !prevMeals[mIdx].isCustom && (slotObj.slot === "lunch" || slotObj.slot === "dinner")) {
                 const master = store.MASTER_RECIPES_DB.find(r => r.recipe_id === prevMeals[mIdx].recipeId);
-                if (master) {
+                if (master && recipeMatchesUserConstraints(master, user)) {
                     const mKcal = Math.max(150, Math.round(dayT.dailyKcal * slotObj.share));
                     lockedMealsMap[mIdx] = scaleMasterRecipeToMeal(master, slotObj.name, slotObj.slot, `day_${dayIdx}_meal_${mIdx + 1}`, mKcal);
                     todayProteins.add(extractMainProteinKey(lockedMealsMap[mIdx]));
@@ -730,11 +741,10 @@ export function generateWeeklyPlanOptimized() {
             }
 
             const seedHash = (store.variationSeed + 1) * 37 + dayIdx * 13 + mIdx * 7;
-            const pool = filterMasterRecipesForUser(slotObj.slot, user)
-                .sort((a, b) =>
-                    (scoreRecipeWithModeAndOverlap(b, user, windowAnchors[winIdx], usedWeek, prevDayIds, weekProteinCounts, todayProteins, seedHash) + (isPro ? scoreRecipeMicronutrientBonus(b, weekMicroHits, dayIdx + 1) : 0)) -
-                    (scoreRecipeWithModeAndOverlap(a, user, windowAnchors[winIdx], usedWeek, prevDayIds, weekProteinCounts, todayProteins, seedHash) + (isPro ? scoreRecipeMicronutrientBonus(a, weekMicroHits, dayIdx + 1) : 0))
-                );
+            const pool = rankRecipesOnce(filterMasterRecipesForUser(slotObj.slot, user), recipe =>
+                scoreRecipeWithModeAndOverlap(recipe, user, windowAnchors[winIdx], usedWeek, prevDayIds, weekProteinCounts, todayProteins, seedHash)
+                + (isPro ? scoreRecipeMicronutrientBonus(recipe, weekMicroHits, dayIdx + 1) : 0)
+            );
             return pool.slice(0, Math.max(1, Math.min(pool.length, 22)));
         });
 
@@ -747,12 +757,14 @@ export function generateWeeklyPlanOptimized() {
             (m.ingredients || []).forEach(i => windowAnchors[winIdx].add(normalizeIngRoot(i.name)));
         });
 
+        const unmatchedEaten = existingMeals.filter(m => m.eaten && !m.isOffPlan && !m.isExtra && !preservedEaten.has(m))
+            .map((m, idx) => ({ ...m, id: `day_${dayIdx}_preserved_${idx}` }));
         newWeek.push({
             dayIndex: dayIdx,
             short: WEEK_DAYS[dayIdx].short,
             full: WEEK_DAYS[dayIdx].full,
             dayType: dayT.dayType,
-            meals: meals.concat(extraToKeep)
+            meals: meals.concat(extraToKeep, unmatchedEaten)
         });
     }
 

@@ -85,6 +85,8 @@
                     NutriX — не очередной скучный дневник калорий. Приложение само собирает научное меню на неделю под твой ритм и превращает его в точную корзину покупок без лишних трат и остатков.
                 </p>
 
+                <p class="nx-legal-disclaimer">Приложение носит исключительно информационно-справочный характер и не является медицинской услугой, диагнозом или индивидуальной врачебной рекомендацией. Перед изменением рациона или приёмом спортивных добавок проконсультируйтесь с врачом. При наличии заболеваний и аллергий учитывайте ограничения самостоятельно.</p>
+
                 <div class="welcome-pillars">
                     <div class="welcome-pillar">
                         <div class="wp-icon"><svg class="nx-icon nx-icon--active" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="icon-duotone" d="M12 4 3.5 8.5 12 13l8.5-4.5L12 4Z"/> <path d="M12 4 3.5 8.5 12 13l8.5-4.5L12 4Z"/><path d="M3.5 12.5 12 17l8.5-4.5"/><path d="M3.5 16.5 12 21l8.5-4.5"/></svg></div>
@@ -385,6 +387,91 @@
                         </div>
                     </div>
                 </div>
+            </div>
+        </div>
+
+        <!-- Персональные настройки питания -->
+        <div id="tab-meal-settings" class="hidden" data-nx-screen="meal-settings">
+            <div class="nx-screen-head"><div><h1 class="nx-h1">Моё питание</h1></div></div>
+            <div class="meal-page-sub">Стиль и режимы применяются сразу; вкусы и ограничения — по кнопке сохранения.</div>
+            <div class="nx-card meal-preferences">
+                <div class="meal-card-heading"><div><span class="meal-card-kicker">ВАШ РАЦИОН</span><h2>Вкусы и предпочтения</h2></div><span class="meal-card-symbol" aria-hidden="true">✳</span></div>
+                <label class="form-label" for="pref-favorites">Любимые продукты</label>
+                <input id="pref-favorites" class="meal-pref-input" maxlength="300" placeholder="Например: курица, гречка" autocomplete="off">
+                <div class="meal-pref-hint">Чаще предлагать блюда с этими продуктами, если они есть в базе.</div>
+                <label class="form-label" for="pref-less">Предпочитаю реже</label>
+                <input id="pref-less" class="meal-pref-input" maxlength="300" placeholder="Например: грибы, рыба" autocomplete="off">
+                <div class="meal-pref-hint">Мягкое пожелание, а не исключение: такие блюда всё ещё могут появиться.</div>
+                <label class="form-label" for="pref-exclusions">Исключить продукты</label>
+                <textarea id="pref-exclusions" class="meal-pref-input" rows="2" maxlength="500" placeholder="Продукты через запятую"></textarea>
+                <div class="meal-pref-hint">Фильтр основан на тексте и может пропустить ингредиенты или следы аллергенов. Проверяйте состав самостоятельно. Не вводите медицинские или контактные данные.</div>
+                <div class="meal-pref-grid">
+                    <label class="form-label" for="pref-meal-count">Приёмов пищи
+                        <select id="pref-meal-count" class="meal-pref-input"><option value="3">3</option><option value="4">4</option><option value="5">5</option></select>
+                    </label>
+                    <label class="form-label" for="pref-cook-time">Время готовки
+                        <select id="pref-cook-time" class="meal-pref-input"><option value="0">Любое</option><option value="15">До 15 мин</option><option value="30">До 30 мин</option><option value="45">До 45 мин</option><option value="60">До 60 мин</option></select>
+                    </label>
+                </div>
+                <div class="meal-pref-hint">Время — предпочтение, не строгий предел. Вкусовые поля и время сохраняются только на этом устройстве.</div>
+                <label class="meal-pref-vegan"><input type="checkbox" id="pref-vegan"> Веганское меню</label>
+                <div class="meal-pref-hint">Изменения затронут незавершённые блюда. Съеденные и закреплённые блюда сохраняются; проверяйте их состав после изменения ограничений.</div>
+                <p id="meal-pref-error" role="alert" class="meal-pref-error"></p>
+                <button id="meal-pref-save" type="button" class="nx-cta-pill" onclick="saveMealPreferences()">Сохранить и обновить рацион</button>
+            </div>
+            <div class="nx-card meal-plan-settings">
+            <div class="meal-card-heading"><div><span class="meal-card-kicker">КАК ГОТОВИМ</span><h2>Настройки плана</h2></div></div>
+
+            <div class="form-label">Стиль блюд</div>
+            <div class="sheet-style-row" id="cuisine-style-pills">
+                <button class="sheet-style-btn" data-style="simple" onclick="setCuisineStyle('simple')">
+                    <svg class="nx-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="icon-duotone" d="M13 2.75 4.75 13.5H11l-1 7.75 9.25-10.75H13l0-7.75Z"/> <path d="M13 2.75 4.75 13.5H11l-1 7.75 9.25-10.75H13V2.75Z"/></svg>
+                    <span>Простые</span>
+                </button>
+                <button class="sheet-style-btn active" data-style="balanced" onclick="setCuisineStyle('balanced')">
+                    <svg class="nx-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="icon-duotone" d="M4 13.5a2.75 2.75 0 0 0 5.5 0H4Zm10.5 0a2.75 2.75 0 0 0 5.5 0h-5.5Z"/> <path d="M12 4v16"/><path d="M7.5 20h9"/><path d="M5 7.5h14"/><path d="m6.75 7.5-2.5 6h5l-2.5-6Z"/><path d="m17.25 7.5-2.5 6h5l-2.5-6Z"/></svg>
+                    <span>Баланс</span>
+                </button>
+                <button class="sheet-style-btn" data-style="exotic" onclick="setCuisineStyle('exotic')">
+                    <svg class="nx-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="icon-duotone" d="m12 3 1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7L12 3Z"/> <path d="m12 3 1.65 5.1L18.75 9.75l-5.1 1.65L12 16.5l-1.65-5.1-5.1-1.65 5.1-1.65L12 3Z"/><path d="M18.5 15.5v3"/><path d="M17 17h3"/><path d="M5.5 16v2.5"/><path d="M4.25 17.25h2.5"/></svg>
+                    <span>Необычные</span>
+                </button>
+            </div>
+
+            <div class="plan-mode-header">
+                <span class="form-label nx-mb-0">Режимы меню <span id="plan-modes-counter">(можно несколько)</span></span>
+                <button id="plan-mode-reset-btn" class="text-btn hidden" onclick="clearAllPlanModes()">Сбросить все</button>
+            </div>
+            <div class="plan-mode-grid" id="plan-mode-grid">
+                <div class="plan-mode-card" data-mode="quick" onclick="togglePlanMode('quick')">
+                    <div class="pm-title"><svg class="nx-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle class="icon-duotone" cx="12" cy="12" r="8.5"/> <circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 1.75"/></svg><span>Быстро (≤20 мин)</span></div>
+                    <div class="pm-sub">Минимум времени у плиты</div>
+                </div>
+                <div class="plan-mode-card" data-mode="budget" onclick="togglePlanMode('budget')">
+                    <div class="pm-title"><svg class="nx-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect class="icon-duotone" x="3.5" y="6.5" width="17" height="12" rx="2.5"/> <rect x="3.5" y="6.5" width="17" height="12" rx="2.5"/><path d="M16.5 12.5h4"/><path d="M6.5 6.5V5.25A1.75 1.75 0 0 1 8.25 3.5h8.5"/><circle cx="16.5" cy="12.5" r=".75" fill="currentColor" stroke="none"/></svg><span>Экономно</span></div>
+                    <div class="pm-sub">Доступные базовые продукты</div>
+                </div>
+                <div class="plan-mode-card" data-mode="mealprep" onclick="togglePlanMode('mealprep')">
+                    <div class="pm-title"><svg class="nx-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="icon-duotone" d="M12 4 3.5 8.5 12 13l8.5-4.5L12 4Z"/> <path d="M12 4 3.5 8.5 12 13l8.5-4.5L12 4Z"/><path d="M3.5 12.5 12 17l8.5-4.5"/><path d="M3.5 16.5 12 21l8.5-4.5"/></svg><span>На 2 дня</span></div>
+                    <div class="pm-sub">Одна готовка сразу на два дня</div>
+                </div>
+                <div class="plan-mode-card" data-mode="diverse" onclick="togglePlanMode('diverse')">
+                    <div class="pm-title"><svg class="nx-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="icon-duotone" d="m12 3 1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7L12 3Z"/> <path d="m12 3 1.65 5.1L18.75 9.75l-5.1 1.65L12 16.5l-1.65-5.1-5.1-1.65 5.1-1.65L12 3Z"/><path d="M18.5 15.5v3"/><path d="M17 17h3"/><path d="M5.5 16v2.5"/><path d="M4.25 17.25h2.5"/></svg><span>Разнообразие</span></div>
+                    <div class="pm-sub">Максимум новых вкусов</div>
+                </div>
+            </div>
+
+            <div class="overlap-toggle-row" onclick="toggleOverlapOptimization()">
+                <div class="nx-row nx-minw0">
+                    <svg class="nx-icon nx-text-accent" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle class="icon-duotone" cx="12" cy="12" r="7.5"/> <path d="M7.5 6.5A7.5 7.5 0 0 1 18.5 8"/><path d="M16 8h2.75V5.25"/><path d="M16.5 17.5A7.5 7.5 0 0 1 5.5 16"/><path d="M8 16H5.25v2.75"/></svg>
+                    <div class="nx-minw0">
+                        <div class="cloud-sync-title">Меньше остатков в холодильнике</div>
+                        <div class="cloud-sync-sub">Собирать разные блюда из общих базовых продуктов</div>
+                    </div>
+                </div>
+                <span id="overlap-toggle-badge" class="precision-pill">ВКЛ</span>
+            </div>
+
             </div>
         </div>
 
@@ -743,8 +830,8 @@
                 <div class="bio-item" onclick="openSingleStepEditor('goal')"><span class="bio-edit-hint"><svg class="nx-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg></span><div class="bio-label">Цель</div><div class="bio-val bio-val--sm" id="prof-goal-short">--</div></div>
                 <div class="bio-item" onclick="openSingleStepEditor('mealsCount')"><span class="bio-edit-hint"><svg class="nx-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg></span><div class="bio-label">Приёмов пищи</div><div class="bio-val" id="prof-meals-count">--</div></div>
                 <div class="bio-item" onclick="openSingleStepEditor('appetiteLevel')"><span class="bio-edit-hint"><svg class="nx-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg></span><div class="bio-label">Аппетит (1–5)</div><div class="bio-val bio-val--sm" id="prof-appetite">--</div></div>
-                <div class="bio-item" onclick="openSingleStepEditor('preferencesText')"><span class="bio-edit-hint"><svg class="nx-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg></span><div class="bio-label">Предпочтения</div><div class="bio-val bio-val--sm" id="prof-prefs-short">Стандарт</div></div>
-                <div class="bio-item" onclick="toggleVeganMode()"><span class="bio-edit-hint"><svg class="nx-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg></span><div class="bio-label">Веганское меню</div><div class="bio-val bio-val--sm" id="prof-vegan">Выкл</div></div>
+                <div class="bio-item" onclick="openMenuSettingsModal()"><span class="bio-edit-hint"><svg class="nx-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg></span><div class="bio-label">Предпочтения</div><div class="bio-val bio-val--sm" id="prof-prefs-short">Стандарт</div></div>
+                <div class="bio-item" onclick="openMenuSettingsModal()"><span class="bio-edit-hint"><svg class="nx-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg></span><div class="bio-label">Веганское меню</div><div class="bio-val bio-val--sm" id="prof-vegan">Выкл</div></div>
             </div>
 
             <div class="section-header" data-nx-stagger>
@@ -1129,6 +1216,10 @@
             <svg class="nx-icon" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="icon-duotone" d="M12 4.5a7.5 7.5 0 1 0 0 15 7.5 7.5 0 0 0 0-15Z"/> <circle cx="12" cy="12" r="7.75"/><circle cx="12" cy="12" r="4"/><path d="M12 4.25V6"/><path d="M19.75 12H18"/></svg>
             <span>Питание</span>
         </button>
+        <button id="nav-meal-settings" class="nav-item" onclick="switchTab('meal-settings')" aria-label="Моё питание">
+            <svg class="nx-icon" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle class="icon-duotone" cx="9" cy="7" r="2.25"/><circle class="icon-duotone" cx="15" cy="17" r="2.25"/><path d="M3.5 7h3.25M11.25 7h9.25M3.5 17h9.25M17.25 17h3.25"/><circle cx="9" cy="7" r="2.25"/><circle cx="15" cy="17" r="2.25"/></svg>
+            <span>Моё питание</span>
+        </button>
         <button id="nav-progress" class="nav-item" onclick="switchTab('progress')">
             <svg class="nx-icon" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect class="icon-duotone" x="10" y="5" width="4" height="15" rx="1.5"/> <rect class="icon-duotone" x="16.5" y="10" width="4" height="10" rx="1.5"/> <path d="M4.5 20v-6.5a1 1 0 0 1 1-1h1.5a1 1 0 0 1 1 1V20"/><path d="M10.25 20V5.5a1 1 0 0 1 1-1h1.5a1 1 0 0 1 1 1V20"/><path d="M16 20v-9.5a1 1 0 0 1 1-1h1.5a1 1 0 0 1 1 1V20"/><path d="M3 20h18"/></svg>
             <span>Прогресс</span>
@@ -1185,6 +1276,7 @@
             <div class="form-group">
                 <label class="form-label">Или введи свой продукт / блюдо</label>
                 <input type="text" id="add-meal-title" class="form-input" placeholder="Например: Протеиновый батончик, творог 5%">
+                <div class="meal-pref-hint">При расчёте название и порция могут отправляться внешнему AI-сервису. Не указывайте личные и медицинские данные; результат приблизительный.</div>
                 <div class="brand-weight-grid">
                     <input type="text" id="add-meal-brand" class="form-input" placeholder="Бренд (необязательно)">
                     <input type="number" id="add-meal-weight" class="form-input" placeholder="Вес (г)">
@@ -1236,6 +1328,7 @@
             <div class="form-group">
                 <label class="form-label">Что ты съел?</label>
                 <input type="text" id="zg-food-input" class="form-input" placeholder="Например: сырок творожный, шаурма, капучино">
+                <div class="meal-pref-hint">При расчёте название и порция могут отправляться внешнему AI-сервису. Не указывайте личные и медицинские данные; результат приблизительный.</div>
                 <div class="brand-weight-grid">
                     <input type="text" id="zg-brand-input" class="form-input" placeholder="Бренд / кафе (необязательно)">
                     <input type="number" id="zg-weight-input" class="form-input" placeholder="Вес (г)">
@@ -1281,6 +1374,7 @@
             <div class="form-group">
                 <label class="form-label">Или введи свой продукт / блюдо</label>
                 <input type="text" id="edit-meal-input" class="form-input" placeholder="Например: Творог 5%, батончик, сырники">
+                <div class="meal-pref-hint">При расчёте название и порция могут отправляться внешнему AI-сервису. Не указывайте личные и медицинские данные; результат приблизительный.</div>
                 <div class="brand-weight-grid">
                     <input type="text" id="edit-meal-brand" class="form-input" placeholder="Производитель (необязательно)">
                     <input type="number" id="edit-meal-weight" class="form-input" placeholder="Вес (г)">
@@ -1321,66 +1415,6 @@
             <div class="modal-sub">Какой приём пищи заменить или дополнить?</div>
             <div id="choose-meal-list" class="choice-stack"></div>
             <button class="btn-cancel nx-w-full" onclick="closeModal('choose-meal-modal')">Закрыть</button>
-        </div>
-    </div>
-
-    <div id="menu-settings-modal" class="modal-overlay hidden" onclick="if(event.target===this) closeModal('menu-settings-modal')">
-        <div class="modal-sheet">
-            <div class="sheet-handle"></div>
-            <div class="modal-title">Настроить меню</div>
-            <div class="modal-sub">Можно выбрать сразу несколько режимов — изменения применяются мгновенно.</div>
-
-            <div class="form-label">Стиль блюд</div>
-            <div class="sheet-style-row" id="cuisine-style-pills">
-                <button class="sheet-style-btn" data-style="simple" onclick="setCuisineStyle('simple')">
-                    <svg class="nx-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="icon-duotone" d="M13 2.75 4.75 13.5H11l-1 7.75 9.25-10.75H13l0-7.75Z"/> <path d="M13 2.75 4.75 13.5H11l-1 7.75 9.25-10.75H13V2.75Z"/></svg>
-                    <span>Простые</span>
-                </button>
-                <button class="sheet-style-btn active" data-style="balanced" onclick="setCuisineStyle('balanced')">
-                    <svg class="nx-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="icon-duotone" d="M4 13.5a2.75 2.75 0 0 0 5.5 0H4Zm10.5 0a2.75 2.75 0 0 0 5.5 0h-5.5Z"/> <path d="M12 4v16"/><path d="M7.5 20h9"/><path d="M5 7.5h14"/><path d="m6.75 7.5-2.5 6h5l-2.5-6Z"/><path d="m17.25 7.5-2.5 6h5l-2.5-6Z"/></svg>
-                    <span>Баланс</span>
-                </button>
-                <button class="sheet-style-btn" data-style="exotic" onclick="setCuisineStyle('exotic')">
-                    <svg class="nx-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="icon-duotone" d="m12 3 1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7L12 3Z"/> <path d="m12 3 1.65 5.1L18.75 9.75l-5.1 1.65L12 16.5l-1.65-5.1-5.1-1.65 5.1-1.65L12 3Z"/><path d="M18.5 15.5v3"/><path d="M17 17h3"/><path d="M5.5 16v2.5"/><path d="M4.25 17.25h2.5"/></svg>
-                    <span>Необычные</span>
-                </button>
-            </div>
-
-            <div class="plan-mode-header">
-                <span class="form-label nx-mb-0">Режимы меню <span id="plan-modes-counter">(можно несколько)</span></span>
-                <button id="plan-mode-reset-btn" class="text-btn hidden" onclick="clearAllPlanModes()">Сбросить все</button>
-            </div>
-            <div class="plan-mode-grid" id="plan-mode-grid">
-                <div class="plan-mode-card" data-mode="quick" onclick="togglePlanMode('quick')">
-                    <div class="pm-title"><svg class="nx-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle class="icon-duotone" cx="12" cy="12" r="8.5"/> <circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 1.75"/></svg><span>Быстро (≤20 мин)</span></div>
-                    <div class="pm-sub">Минимум времени у плиты</div>
-                </div>
-                <div class="plan-mode-card" data-mode="budget" onclick="togglePlanMode('budget')">
-                    <div class="pm-title"><svg class="nx-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect class="icon-duotone" x="3.5" y="6.5" width="17" height="12" rx="2.5"/> <rect x="3.5" y="6.5" width="17" height="12" rx="2.5"/><path d="M16.5 12.5h4"/><path d="M6.5 6.5V5.25A1.75 1.75 0 0 1 8.25 3.5h8.5"/><circle cx="16.5" cy="12.5" r=".75" fill="currentColor" stroke="none"/></svg><span>Экономно</span></div>
-                    <div class="pm-sub">Доступные базовые продукты</div>
-                </div>
-                <div class="plan-mode-card" data-mode="mealprep" onclick="togglePlanMode('mealprep')">
-                    <div class="pm-title"><svg class="nx-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="icon-duotone" d="M12 4 3.5 8.5 12 13l8.5-4.5L12 4Z"/> <path d="M12 4 3.5 8.5 12 13l8.5-4.5L12 4Z"/><path d="M3.5 12.5 12 17l8.5-4.5"/><path d="M3.5 16.5 12 21l8.5-4.5"/></svg><span>На 2 дня</span></div>
-                    <div class="pm-sub">Одна готовка сразу на два дня</div>
-                </div>
-                <div class="plan-mode-card" data-mode="diverse" onclick="togglePlanMode('diverse')">
-                    <div class="pm-title"><svg class="nx-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="icon-duotone" d="m12 3 1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7L12 3Z"/> <path d="m12 3 1.65 5.1L18.75 9.75l-5.1 1.65L12 16.5l-1.65-5.1-5.1-1.65 5.1-1.65L12 3Z"/><path d="M18.5 15.5v3"/><path d="M17 17h3"/><path d="M5.5 16v2.5"/><path d="M4.25 17.25h2.5"/></svg><span>Разнообразие</span></div>
-                    <div class="pm-sub">Максимум новых вкусов</div>
-                </div>
-            </div>
-
-            <div class="overlap-toggle-row" onclick="toggleOverlapOptimization()">
-                <div class="nx-row nx-minw0">
-                    <svg class="nx-icon nx-text-accent" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle class="icon-duotone" cx="12" cy="12" r="7.5"/> <path d="M7.5 6.5A7.5 7.5 0 0 1 18.5 8"/><path d="M16 8h2.75V5.25"/><path d="M16.5 17.5A7.5 7.5 0 0 1 5.5 16"/><path d="M8 16H5.25v2.75"/></svg>
-                    <div class="nx-minw0">
-                        <div class="cloud-sync-title">Меньше остатков в холодильнике</div>
-                        <div class="cloud-sync-sub">Собирать разные блюда из общих базовых продуктов</div>
-                    </div>
-                </div>
-                <span id="overlap-toggle-badge" class="precision-pill">ВКЛ</span>
-            </div>
-
-            <button class="nx-cta-pill" onclick="closeModal('menu-settings-modal')">Готово</button>
         </div>
     </div>
 
@@ -1478,6 +1512,19 @@
                 <div class="admin-kpi-box"><div class="bio-label">База в памяти</div><div class="bio-val" id="adm-db-count">—</div></div>
             </div>
 
+            <div class="form-label">Доступ к NutriX PRO</div>
+            <div class="meal-pref-hint">Общий доступ не отменяет оплаченные периоды и индивидуальные выдачи. Выключение общего доступа не отзывает их.</div>
+            <div id="adm-pro-status" class="meal-pref-hint" role="status">Статус загружается…</div>
+            <div class="admin-actions-grid nx-mb-12">
+                <button class="btn-small" onclick="setAdminGlobalPro(true)">Включить всем</button>
+                <button class="btn-small" onclick="setAdminGlobalPro(false)">Выключить всем</button>
+            </div>
+            <label class="form-label" for="adm-pro-user">Telegram ID пользователя</label>
+            <input id="adm-pro-user" class="meal-pref-input" inputmode="numeric" maxlength="16" placeholder="Числовой Telegram ID" autocomplete="off">
+            <div class="admin-actions-grid nx-mb-12">
+                <button class="btn-small" onclick="setAdminUserPro(true)">Выдать PRO</button>
+                <button class="btn-small" onclick="setAdminUserPro(false)">Отозвать выдачу</button>
+            </div>
             <div class="form-label">Телеметрия и диагностика</div>
             <div id="adm-log-box" class="admin-log-box">Готово к опросу…</div>
 

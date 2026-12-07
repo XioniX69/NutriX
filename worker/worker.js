@@ -489,34 +489,30 @@ async function checkAndIncrementAiQuota(db, userKey, env, cost = 1) {
     return { allowed: true, used: used + cost, limit };
 }
 
+// Техническая фильтрация помогает сократить риск, но не гарантирует обезличивание.
+function unsafeAiText(text) {
+    return /(?:@|https?:\/\/|\b[\w.+-]+@[\w.-]+\.[a-z]{2,}\b|(?:\+?\d[\s()-]*){10,}|диагноз|заболеван|болезн|беремен|лактац|лекарств|препарат|анализ крови|симптом|боли|аллерги)/i.test(text);
+}
+
+async function fetchAiUpstream(url, options, timeoutMs = 12000) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try { return await fetch(url, { ...options, signal: controller.signal }); }
+    finally { clearTimeout(timer); }
+}
+
 async function handleAiNutrition(request, env) {
     const { key: userKey } = await resolveAiUserKey(request, env);
     if (!userKey) return jsonRes({ error: "Требуется запуск внутри Telegram Mini App" }, 401);
+    if (!env.DB) return jsonRes({ error: "AI временно недоступен: база не настроена" }, 503);
     const rl = checkRateLimit(`ai:${userKey}`, 8, 60 * 1000);
     if (!rl.allowed) return jsonRes({ error: "Слишком частые запросы. Подожди минуту." }, 429, _activeCorsHeaders, { "Retry-After": String(rl.retryAfter) });
 
     const body = await request.json().catch(() => ({}));
     const desc = String(body.food_description || "").trim().slice(0, 280);
     if (!desc) return jsonRes({ error: "food_description required" }, 400);
+    if (unsafeAiText(desc)) return jsonRes({ error: "Введите только название и порцию еды без личных и медицинских данных. При вопросах о здоровье обратитесь к врачу." }, 400);
     if (!env.OPENROUTER_API_KEY) return jsonRes({ error: "OPENROUTER_API_KEY missing" }, 503);
-
-    const norm = desc.toLowerCase().replace(/\s+/g, " ");
-    const qHash = await sha256Hex(norm);
-
-    // 1. Проверяем кэш в D1 (экономия токенов OpenRouter)
-    if (env.DB) {
-        const cached = await env.DB.prepare(
-            `SELECT result_json FROM ai_nutrition_cache WHERE query_hash = ?`
-        ).bind(qHash).first();
-        if (cached?.result_json) {
-            const parsed = safeJsonParse(cached.result_json, null);
-            if (parsed && parsed.kcal > 0) {
-                env.DB.prepare(`UPDATE ai_nutrition_cache SET hits = hits + 1, updated_at = ? WHERE query_hash = ?`)
-                    .bind(Date.now(), qHash).run().catch(() => {});
-                return jsonRes({ ...parsed, cached: true });
-            }
-        }
-    }
 
     // 2. Проверяем дневную квоту в D1
     const quota = await checkAndIncrementAiQuota(env.DB, userKey, env, 1);
@@ -524,7 +520,8 @@ async function handleAiNutrition(request, env) {
         return jsonRes({ error: `Дневной лимит AI-расчётов исчерпан (${quota.limit}/день). Попробуй завтра.`, quota }, 429);
     }
 
-    const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+    let res;
+    try { res = await fetchAiUpstream("https://openrouter.ai/api/v1/chat/completions", {
         method: "POST",
         headers: {
             "Authorization": `Bearer ${env.OPENROUTER_API_KEY}`,
@@ -537,32 +534,22 @@ async function handleAiNutrition(request, env) {
             messages: [
                 {
                     role: "system",
-                    content: "Ты нутрициолог. Верни строго JSON без пояснений: {\"kcal\": number, \"protein\": number, \"fat\": number, \"carbs\": number} для указанного блюда/продукта с учётом бренда и веса."
+                    content: RF_MEDICAL_GUARDRAIL + " Верни строго JSON без пояснений: {\"kcal\": number, \"protein\": number, \"fat\": number, \"carbs\": number} для указанного блюда/продукта с учётом бренда и веса."
                 },
                 { role: "user", content: desc }
             ]
         })
-    });
+    }); } catch (_) { return jsonRes({ error: "AI-сервис не ответил. Попробуйте позже." }, 502); }
 
     if (!res.ok) return jsonRes({ error: "AI upstream error" }, 502);
     const data = await res.json();
     const raw = data?.choices?.[0]?.message?.content || "{}";
     const parsed = safeJsonParse(raw, {});
-    const result = {
-        kcal: Math.max(1, Math.round(Number(parsed.kcal) || 320)),
-        protein: Math.max(0, Math.round(Number(parsed.protein) || 16)),
-        fat: Math.max(0, Math.round(Number(parsed.fat) || 12)),
-        carbs: Math.max(0, Math.round(Number(parsed.carbs) || 34))
-    };
-
-    if (env.DB) {
-        await env.DB.prepare(`
-            INSERT INTO ai_nutrition_cache (query_hash, query_text, result_json, hits, created_at, updated_at)
-            VALUES (?, ?, ?, 1, ?, ?)
-            ON CONFLICT(query_hash) DO UPDATE SET result_json = excluded.result_json, updated_at = excluded.updated_at
-        `).bind(qHash, norm, JSON.stringify(result), Date.now(), Date.now()).run().catch(() => {});
+    const fields = ["kcal", "protein", "fat", "carbs"];
+    if (fields.some(k => parsed[k] === null || parsed[k] === "" || !Number.isFinite(Number(parsed[k])) || Number(parsed[k]) < 0 || Number(parsed[k]) > 10000) || Number(parsed.kcal) <= 0) {
+        return jsonRes({ error: "Не удалось получить корректную оценку КБЖУ. Попробуйте ещё раз." }, 502);
     }
-
+    const result = Object.fromEntries(fields.map(k => [k, Math.round(Number(parsed[k]))]));
     return jsonRes({ ...result, cached: false, quota });
 }
 
@@ -670,6 +657,8 @@ async function getUserProState(db, tgId, env) {
     let photoUsedWeek = 0;
     let renewRow = null;
     let privRow = null;
+    let globalPro = false;
+    let individualPro = false;
 
     if (db && tgId) {
         const [sub, disc, pCount, ren, prv] = await Promise.all([
@@ -685,10 +674,19 @@ async function getUserProState(db, tgId, env) {
         photoUsedWeek = pCount;
         renewRow = ren;
         privRow = prv;
+        // Старые базы продолжают работать до применения отдельной миграции.
+        const [globalRow, userRow] = await Promise.all([
+            db.prepare(`SELECT enabled FROM pro_access_overrides WHERE tg_id = ?`).bind(0).first().catch(() => null),
+            db.prepare(`SELECT enabled FROM pro_access_overrides WHERE tg_id = ?`).bind(tgId).first().catch(() => null)
+        ]);
+        globalPro = Number(globalRow?.enabled) === 1;
+        individualPro = Number(userRow?.enabled) === 1;
     }
 
-    const isPro = proUntil > now;
-    const daysLeft = isPro ? Math.max(1, Math.ceil((proUntil - now) / (24 * 3600 * 1000))) : 0;
+    const paidPro = proUntil > now;
+    const isPro = paidPro || globalPro || individualPro;
+    if (!paidPro && isPro) source = individualPro ? "admin_grant" : "admin_global";
+    const daysLeft = paidPro ? Math.max(1, Math.ceil((proUntil - now) / (24 * 3600 * 1000))) : 0;
 
     const hasActiveDiscount = Boolean(
         !isPro &&
@@ -707,7 +705,8 @@ async function getUserProState(db, tgId, env) {
 
     return {
         isPro,
-        proUntil: isPro ? proUntil : 0,
+        proUntil: paidPro ? proUntil : 0,
+        adminGranted: !paidPro && isPro,
         daysLeft,
         source,
         basePriceRub: PRO_BASE_PRICE_RUB,
@@ -732,7 +731,7 @@ async function getUserProState(db, tgId, env) {
         plategaReady: Boolean(env?.PLATEGA_MERCHANT_ID && env?.PLATEGA_SECRET),
         starsReady: Boolean(env?.TELEGRAM_BOT_TOKEN || env?.BOT_TOKEN),
         paymentProvider: String(env?.PAYMENT_PROVIDER || "both"),
-        autoRenew: Boolean(renewRow ? renewRow.auto_renew : (isPro ? 1 : 0)),
+        autoRenew: paidPro && Boolean(renewRow ? renewRow.auto_renew : 1),
         marketingConsent: Boolean(privRow?.marketing_consent),
         receiptEmail: String(privRow?.receipt_email || ""),
         isAdmin: isAdminTgUser(tgId, env)
@@ -847,9 +846,10 @@ async function answerPreCheckoutQuery(env, preCheckoutQueryId, ok = true, errorM
     }).catch(() => {});
 }
 
-async function handleAiPhoto(request, env) {
+export async function handleAiPhoto(request, env) {
     const { key: userKey } = await resolveAiUserKey(request, env);
     if (!userKey) return jsonRes({ error: "Требуется запуск внутри Telegram Mini App" }, 401);
+    if (!env.DB) return jsonRes({ error: "AI временно недоступен: база не настроена" }, 503);
     const apiKey = env.OPENROUTER_API_KEY || env.OPENROUTER_KEY || "";
     if (!apiKey) return jsonRes({ error: "OPENROUTER_API_KEY missing" }, 503);
 
@@ -859,6 +859,7 @@ async function handleAiPhoto(request, env) {
     const body = await request.json().catch(() => ({}));
     const imgB64 = String(body.image_base64 || "").trim();
     const hint = String(body.hint || "").trim().slice(0, 160);
+    if (unsafeAiText(hint)) return jsonRes({ error: "Укажите только описание еды, без личных и медицинских данных." }, 400);
     const imgCheck = validateImageDataUrl(imgB64, 600 * 1024);
     if (!imgCheck.ok) {
         return jsonRes({ error: imgCheck.error }, imgCheck.error.includes("размер") ? 413 : 400);
@@ -903,7 +904,8 @@ async function handleAiPhoto(request, env) {
     let lastErrMsg = "unknown";
 
     for (const model of models) {
-        const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+        let res;
+        try { res = await fetchAiUpstream("https://openrouter.ai/api/v1/chat/completions", {
             method: "POST",
             headers: {
                 "Authorization": `Bearer ${apiKey}`,
@@ -918,17 +920,19 @@ async function handleAiPhoto(request, env) {
                 messages: [
                     {
                         role: "system",
-                        content: "Ты опытный спортивный нутрициолог. Точно оцениваешь порцию и КБЖУ по фото тарелки или этикетки. Отвечай строго валидным JSON на русском языке."
+                        content: RF_MEDICAL_GUARDRAIL + " Оцениваешь порцию и КБЖУ по фото тарелки или этикетки. Отвечай строго валидным JSON на русском языке."
                     },
                     { role: "user", content: userParts }
                 ]
             })
-        });
+        }, 6000); } catch (_) { lastStatus = 502; lastErrMsg = "timeout"; continue; }
 
         if (res.ok) {
             const data = await res.json().catch(() => ({}));
             const raw = data?.choices?.[0]?.message?.content || "{}";
             const parsed = extractJsonObject(raw);
+            const fields = ["grams", "kcal", "protein", "fat", "carbs"];
+            if (!parsed || fields.some(k => parsed[k] === null || parsed[k] === "" || !Number.isFinite(Number(parsed[k])) || Number(parsed[k]) < 0 || Number(parsed[k]) > 10000) || Number(parsed.kcal) <= 0 || Number(parsed.grams) <= 0) continue;
             if (env.DB && tgIdNum) {
                 await env.DB.prepare(`INSERT INTO ai_photo_usage (id, tg_id, created_at) VALUES (?, ?, ?)`)
                     .bind(crypto.randomUUID(), tgIdNum, Date.now()).run().catch(() => {});
@@ -937,9 +941,9 @@ async function handleAiPhoto(request, env) {
                 title: String(parsed.title || "Блюдо по фото").slice(0, 80),
                 grams: Math.max(20, Math.round(Number(parsed.grams) || 280)),
                 kcal: Math.max(10, Math.round(Number(parsed.kcal) || 360)),
-                protein: Math.max(0, Math.round(Number(parsed.protein) || 20)),
-                fat: Math.max(0, Math.round(Number(parsed.fat) || 14)),
-                carbs: Math.max(0, Math.round(Number(parsed.carbs) || 35)),
+                protein: Math.max(0, Math.round(Number(parsed.protein))),
+                fat: Math.max(0, Math.round(Number(parsed.fat))),
+                carbs: Math.max(0, Math.round(Number(parsed.carbs))),
                 items: Array.isArray(parsed.items) ? parsed.items.slice(0, 8).map(s => String(s).slice(0, 48)) : [],
                 confidence: ["high", "medium", "low"].includes(parsed.confidence) ? parsed.confidence : "medium",
                 model,
@@ -1041,9 +1045,10 @@ ${streakLine}`,
    ГЛАВНЫЙ ROUTER WORKER
    ========================================================================= */
 
-async function handleAiMenuPick(request, env) {
+export async function handleAiMenuPick(request, env) {
     const { key: userKey } = await resolveAiUserKey(request, env);
     if (!userKey) return jsonRes({ error: "Требуется запуск внутри Telegram Mini App" }, 401);
+    if (!env.DB) return jsonRes({ error: "AI временно недоступен: база не настроена" }, 503);
     const apiKey = env.OPENROUTER_API_KEY || env.OPENROUTER_KEY || "";
     if (!apiKey) return jsonRes({ error: "OPENROUTER_API_KEY missing" }, 503);
 
@@ -1092,7 +1097,7 @@ async function handleAiMenuPick(request, env) {
     const models = ["google/gemini-2.5-flash", "google/gemini-2.0-flash-001", "openai/gpt-4o-mini"];
     for (const model of models) {
         try {
-            const resp = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+            const resp = await fetchAiUpstream("https://openrouter.ai/api/v1/chat/completions", {
                 method: "POST",
                 headers: {
                     "Authorization": `Bearer ${apiKey}`,
@@ -1113,14 +1118,17 @@ async function handleAiMenuPick(request, env) {
             const m = raw.match(/\{[\s\S]*\}/);
             if (!m) continue;
             const parsed = JSON.parse(m[0]);
-            const picks = Array.isArray(parsed?.picks) ? parsed.picks.slice(0, 3).map(p => ({
-                title: String(p.title || "Блюдо из меню").slice(0, 80),
-                reason: String(p.reason || "Хорошо вписывается в остаток дня").slice(0, 140),
-                kcal: Math.max(50, Math.round(Number(p.kcal) || 400)),
-                protein: Math.max(0, Math.round(Number(p.protein) || 25)),
-                fat: Math.max(0, Math.round(Number(p.fat) || 14)),
-                carbs: Math.max(0, Math.round(Number(p.carbs) || 35)),
-                matchPct: Math.max(50, Math.min(99, Math.round(Number(p.matchPct) || 90)))
+            const validPick = p => p && typeof p.title === "string" && p.title.trim()
+                && ["kcal", "protein", "fat", "carbs"].every(k => p[k] !== null && p[k] !== "" && Number.isFinite(Number(p[k])) && Number(p[k]) >= 0 && Number(p[k]) <= 10000)
+                && Number(p.kcal) > 0;
+            const picks = Array.isArray(parsed?.picks) ? parsed.picks.filter(validPick).slice(0, 3).map(p => ({
+                title: String(p.title).slice(0, 80),
+                reason: String(p.reason || "Проверь состав и порцию").slice(0, 140),
+                kcal: Math.round(Number(p.kcal)),
+                protein: Math.round(Number(p.protein)),
+                fat: Math.round(Number(p.fat)),
+                carbs: Math.round(Number(p.carbs)),
+                matchPct: Math.max(0, Math.min(100, Math.round(Number(p.matchPct) || 0)))
             })) : [];
             if (picks.length) return jsonRes({ picks });
         } catch (e) {}
@@ -1148,6 +1156,11 @@ export default {
         const isServerWebhook = path === "/bot/webhook" || path === "/pro/webhook/platega";
         if (!isServerWebhook && !isOriginAllowed(request, env)) {
             return jsonRes({ error: "Origin not allowed" }, 403);
+        }
+
+        // Приём новых платежей нельзя включать до внедрения выдачи чеков НПД.
+        if (request.method === "POST" && ["/pro/checkout/platega", "/pro/checkout/stars"].includes(path)) {
+            return jsonRes({ error: "Оплата временно недоступна." }, 503);
         }
 
         const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
@@ -1249,14 +1262,8 @@ export default {
             }
 
             if (path === "/pro/cancel-renew" && request.method === "POST") {
-                const now = Date.now();
-                await env.DB.prepare(`
-                    INSERT INTO subscription_renew_settings (tg_id, auto_renew, payment_method_id, updated_at)
-                    VALUES (?, 0, '', ?)
-                    ON CONFLICT(tg_id) DO UPDATE SET auto_renew = 0, payment_method_id = '', updated_at = excluded.updated_at
-                `).bind(tgUser.id, now).run();
-                const st = await getUserProState(env.DB, tgUser.id, env);
-                return jsonRes({ ok: true, autoRenew: false, proUntil: st.proUntil });
+                // Локальная запись не отменяет подписку у провайдера и не отвязывает карту.
+                return jsonRes({ error: "Проверка и отключение автопродления у платёжного провайдера пока недоступны. Обратитесь в поддержку." }, 503);
             }
 
             if (path === "/pro/checkout/platega" && request.method === "POST") {
@@ -1352,11 +1359,13 @@ export default {
         if (path === "/" && request.method === "POST") {
             return handleAiNutrition(request, env);
         }
-        if (path === "/ai/photo" && request.method === "POST") {
-            return handleAiPhoto(request, env);
-        }
-        if (path === "/ai/menu-pick" && request.method === "POST") {
-            return handleAiMenuPick(request, env);
+        if (["/ai/photo", "/ai/menu-pick"].includes(path) && request.method === "POST") {
+            const { key } = await resolveAiUserKey(request, env);
+            if (!key) return jsonRes({ error: "Требуется запуск внутри Telegram Mini App" }, 401);
+            if (Number(request.headers.get("content-length") || 0) > 850000) return jsonRes({ error: "Фото превышает допустимый размер" }, 413);
+            const body = await request.clone().json().catch(() => null);
+            if (body?.external_ai_confirmed !== true) return jsonRes({ error: "Подтвердите отправку фото внешнему AI-сервису" }, 400);
+            return path === "/ai/photo" ? handleAiPhoto(request, env) : handleAiMenuPick(request, env);
         }
 
         // 2b. Настройки умных уведомлений Нико (/user/push-prefs)
@@ -1714,39 +1723,42 @@ ${text}
             if (!env.DB) return jsonRes({ error: "DB not configured" }, 503);
             const tgUser = await verifyTelegramInitData(request.headers.get("X-Telegram-Init-Data"), (env.TELEGRAM_BOT_TOKEN || env.BOT_TOKEN));
             if (!tgUser) return jsonRes({ error: "Unauthorized" }, 401);
-            const id = tgUser.id;
-            await env.DB.prepare(`DELETE FROM family_members WHERE tg_id = ?`).bind(id).run().catch(() => {});
-            await env.DB.prepare(`DELETE FROM user_push_prefs WHERE tg_id = ?`).bind(id).run().catch(() => {});
-            await env.DB.prepare(`DELETE FROM telemetry_users WHERE tg_id = ?`).bind(id).run().catch(() => {});
-            await env.DB.prepare(`DELETE FROM ai_photo_usage WHERE tg_id = ?`).bind(id).run().catch(() => {});
-            await env.DB.prepare(`DELETE FROM family_pro_discounts WHERE tg_id = ?`).bind(id).run().catch(() => {});
-            await env.DB.prepare(`DELETE FROM subscription_renew_settings WHERE tg_id = ?`).bind(id).run().catch(() => {});
-            await env.DB.prepare(`DELETE FROM user_privacy_settings WHERE tg_id = ?`).bind(id).run().catch(() => {});
-            await env.DB.prepare(`UPDATE support_tickets SET user_name = 'Удалённый пользователь', user_username = '', status = 'closed' WHERE user_tg_id = ?`).bind(id).run().catch(() => {});
-            return jsonRes({ ok: true, deleted: true });
+            // Существующие семейные данные, история платежей и сообщения тикетов
+            // содержат связанные идентификаторы. Частичное удаление не является
+            // удалением аккаунта; до реализации полной процедуры не подтверждаем его.
+            return jsonRes({ error: "Автоматическое удаление временно недоступно. Обратитесь в поддержку." }, 503);
         }
 
         // 4. Админ-статистика (скрыта под 404 для посторонних + HMAC initData + rate limit)
+        if (path === "/admin/pro-access" && ["GET", "POST"].includes(request.method)) {
+            const actor = await verifyTelegramInitData(request.headers.get("X-Telegram-Init-Data"), (env.TELEGRAM_BOT_TOKEN || env.BOT_TOKEN));
+            if (!actor || !isAdminTgUser(actor.id, env)) return jsonRes({ error: "Not Found" }, 404);
+            if (!env.DB) return jsonRes({ error: "DB not configured" }, 503);
+            try {
+                if (request.method === "POST") {
+                    const body = await request.json().catch(() => null);
+                    if (!body || typeof body.enabled !== "boolean" || !["global", "user"].includes(body.scope)) return jsonRes({ error: "Некорректные параметры" }, 400);
+                    const id = body.scope === "global" ? 0 : Number(body.targetTgId);
+                    if (body.scope === "user" && (!Number.isSafeInteger(id) || id <= 0)) return jsonRes({ error: "Некорректный Telegram ID" }, 400);
+                    await env.DB.prepare(`INSERT INTO pro_access_overrides (tg_id, enabled, updated_at, updated_by) VALUES (?, ?, ?, ?) ON CONFLICT(tg_id) DO UPDATE SET enabled = excluded.enabled, updated_at = excluded.updated_at, updated_by = excluded.updated_by`)
+                        .bind(id, body.enabled ? 1 : 0, Date.now(), actor.id).run();
+                }
+                const row = await env.DB.prepare(`SELECT enabled FROM pro_access_overrides WHERE tg_id = ?`).bind(0).first();
+                return jsonRes({ globalEnabled: Number(row?.enabled) === 1 });
+            } catch (e) { return jsonRes({ error: "Хранилище PRO недоступно; примените миграцию на сервере" }, 503); }
+        }
+
         if (path === "/admin/pro-toggle" && request.method === "POST") {
             if (!env.DB) return jsonRes({ error: "DB not configured" }, 503);
             const tgUser = await verifyTelegramInitData(request.headers.get("X-Telegram-Init-Data"), (env.TELEGRAM_BOT_TOKEN || env.BOT_TOKEN));
             if (!tgUser || !isAdminTgUser(tgUser.id, env)) {
                 return jsonRes({ error: "Not Found" }, 404);
             }
-            const now = Date.now();
-            const cur = await env.DB.prepare(`SELECT pro_until FROM user_subscriptions WHERE tg_id = ?`).bind(tgUser.id).first().catch(() => null);
-            const currentlyPro = Number(cur?.pro_until || 0) > now;
-            const nextUntil = currentlyPro ? 0 : (now + PRO_YEARLY_DURATION_MS);
-            const nextSource = currentlyPro ? "admin_off" : "admin_test";
-            await env.DB.prepare(`
-                INSERT INTO user_subscriptions (tg_id, plan, pro_until, source, last_tx_id, updated_at)
-                VALUES (?, 'pro', ?, ?, 'admin_toggle', ?)
-                ON CONFLICT(tg_id) DO UPDATE SET
-                    pro_until = excluded.pro_until,
-                    source = excluded.source,
-                    last_tx_id = excluded.last_tx_id,
-                    updated_at = excluded.updated_at
-            `).bind(tgUser.id, nextUntil, nextSource, now).run();
+            try {
+                const cur = await env.DB.prepare(`SELECT enabled FROM pro_access_overrides WHERE tg_id = ?`).bind(tgUser.id).first();
+                await env.DB.prepare(`INSERT INTO pro_access_overrides (tg_id, enabled, updated_at, updated_by) VALUES (?, ?, ?, ?) ON CONFLICT(tg_id) DO UPDATE SET enabled = excluded.enabled, updated_at = excluded.updated_at, updated_by = excluded.updated_by`)
+                    .bind(tgUser.id, Number(cur?.enabled) === 1 ? 0 : 1, Date.now(), tgUser.id).run();
+            } catch (_) { return jsonRes({ error: "Хранилище PRO недоступно; примените миграцию на сервере" }, 503); }
             const updatedState = await getUserProState(env.DB, tgUser.id, env);
             return jsonRes(updatedState);
         }

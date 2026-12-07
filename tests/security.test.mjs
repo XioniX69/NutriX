@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import fs from "node:fs";
 if (!globalThis.crypto) globalThis.crypto = crypto.webcrypto;
-import worker from "../worker/worker.js";
+import worker, { handleAiPhoto } from "../worker/worker.js";
 
 const BOT_TOKEN = "123456:TEST_BOT_TOKEN_FOR_SECURITY_SUITE";
 const WEBHOOK_SECRET = "super_secret_webhook_token_32bytes";
@@ -145,7 +145,7 @@ test("5. Rejects SVG, fake JPEG magic bytes, and oversized uploads on /ai/photo"
     const validInit = makeSignedInitData({ id: 2001, first_name: "Alice" });
 
     const svgPayload = "data:image/svg+xml;base64," + Buffer.from("<svg onload=alert(1)></svg>").toString("base64");
-    const resSvg = await worker.fetch(new Request("https://nutrix.workers.dev/ai/photo", {
+    const resSvg = await handleAiPhoto(new Request("https://nutrix.workers.dev/ai/photo", {
         method: "POST",
         headers: { "Origin": "https://xionix69.github.io", "X-Telegram-Init-Data": validInit, "Content-Type": "application/json" },
         body: JSON.stringify({ image_base64: svgPayload })
@@ -153,7 +153,7 @@ test("5. Rejects SVG, fake JPEG magic bytes, and oversized uploads on /ai/photo"
     assert.equal(resSvg.status, 400);
 
     const fakeJpg = "data:image/jpeg;base64," + Buffer.from("THIS_IS_NOT_A_JPEG_FILE_AT_ALL_1234567890").toString("base64");
-    const resFake = await worker.fetch(new Request("https://nutrix.workers.dev/ai/photo", {
+    const resFake = await handleAiPhoto(new Request("https://nutrix.workers.dev/ai/photo", {
         method: "POST",
         headers: { "Origin": "https://xionix69.github.io", "X-Telegram-Init-Data": validInit, "Content-Type": "application/json" },
         body: JSON.stringify({ image_base64: fakeJpg })
@@ -161,7 +161,7 @@ test("5. Rejects SVG, fake JPEG magic bytes, and oversized uploads on /ai/photo"
     assert.equal(resFake.status, 400);
 
     const bigJpg = "data:image/jpeg;base64," + Buffer.concat([Buffer.from([0xFF, 0xD8, 0xFF, 0xE0]), Buffer.alloc(650 * 1024)]).toString("base64");
-    const resBig = await worker.fetch(new Request("https://nutrix.workers.dev/ai/photo", {
+    const resBig = await handleAiPhoto(new Request("https://nutrix.workers.dev/ai/photo", {
         method: "POST",
         headers: { "Origin": "https://xionix69.github.io", "X-Telegram-Init-Data": validInit, "Content-Type": "application/json" },
         body: JSON.stringify({ image_base64: bigJpg })

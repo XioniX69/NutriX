@@ -1,0 +1,194 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from 'vite';
+import { chromium as playwright } from 'playwright-core';
+import chromium, { inflate } from '@sparticuz/chromium';
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+// No external service is contacted and no real Telegram/user data is used.
+test('mocked Telegram: onboarding, core interactions and responsive layouts', { timeout: 120000 }, async () => {
+  const server = await createServer({ configFile: false, server: { host: '127.0.0.1', port: 0 }, appType: 'spa' });
+  await server.listen();
+  const port = server.httpServer.address().port;
+  const base = `http://127.0.0.1:${port}`;
+  let browser;
+  try {
+  const bin = await chromium.executablePath();
+  if (!existsSync('/tmp/al2023/lib/libnss3.so')) {
+    await inflate(resolve('node_modules/@sparticuz/chromium/bin/al2023.tar.br'));
+  }
+  browser = await playwright.launch({ executablePath: bin, args: chromium.args, headless: true,
+    env: { ...process.env, LD_LIBRARY_PATH: `/tmp/al2023/lib:${process.env.LD_LIBRARY_PATH || ''}` } });
+    {
+      const ctx = await browser.newContext({viewport:{width:320,height:700}, serviceWorkers:'block'});
+      const page = await ctx.newPage();
+      const errors = [];
+      page.on('pageerror', e => errors.push(e.message));
+      await page.route('**/*', route => route.request().url().startsWith(base) ? route.continue() : route.abort());
+      await page.goto(`${base}/?demo=1`, {waitUntil:'domcontentloaded'});
+      await page.locator('#nav-meal-settings').waitFor({state:'visible',timeout:30000});
+      await page.locator('#nav-meal-settings').click();
+      assert.equal(await page.locator('#tab-meal-settings h1').textContent(), 'Моё питание');
+      assert.ok(await page.locator('#nav-meal-settings').evaluate(el => el.classList.contains('active')));
+      assert.ok(await page.locator('#pref-favorites').isVisible());
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+      await page.evaluate(() => switchTab('nutrition'));
+      await page.evaluate(() => openProModal());
+      assert.match(await page.locator('#nx-pro-modal').innerText(), /доступна позже/);
+      const checkbox = page.locator('#nx-pay-consent-chk');
+      await checkbox.check();
+      assert.equal(await page.locator('#nx-pay-stars-btn').isDisabled(), true);
+      assert.deepEqual(errors, []);
+      await ctx.close();
+    }
+    for (const vegan of [false, true]) {
+      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
+      const page = await ctx.newPage();
+      const errors = [];
+      page.on('pageerror', e => errors.push(`pageerror: ${e.stack || e.message}`));
+      page.on('response', r => { if (r.status() >= 400) errors.push(`HTTP ${r.status()}: ${r.url()}`); });
+      page.on('console', m => { if (m.type() === 'error') errors.push(`console: ${m.text()}`); });
+      page.on('requestfailed', r => { if (!r.failure()?.errorText?.includes('ERR_ABORTED')) errors.push(`network: ${r.url()} ${r.failure()?.errorText}`); });
+      await page.addInitScript(() => {
+        const noop = () => {};
+        window.Telegram = { WebApp: {
+          initData: 'mock-init-data', initDataUnsafe: { user: { id: 12345, first_name: 'Test' } },
+          platform: 'web', colorScheme: 'light', themeParams: {}, safeAreaInset: { top: 0, bottom: 0, left: 0, right: 0 },
+          ready: noop, expand: noop, openLink: noop, openTelegramLink: noop,
+          HapticFeedback: { impactOccurred: noop, selectionChanged: noop, notificationOccurred: noop },
+          MainButton: { show: noop, hide: noop, setText: noop, onClick: noop, offClick: noop },
+          BackButton: { show: noop, hide: noop, onClick: noop, offClick: noop },
+          CloudStorage: { getItems: (_keys, cb) => cb(null, {}), setItem: (_k, _v, cb) => cb(null, true) }
+        } };
+      });
+      await page.route('**/*', route => {
+        if (route.request().url().startsWith(base)) return route.continue();
+        if (route.request().url().startsWith('https://telegram.org/js/')) return route.fulfill({ status: 200, contentType: 'application/javascript', body: '' });
+        return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, isPro: false, family: null, logged: 2 }) });
+      });
+      await page.goto(base, { waitUntil: 'domcontentloaded' });
+      await page.locator('#welcome-view').waitFor({ state: 'visible' });
+      const missing = await page.evaluate(() => {
+        const result = new Set();
+        for (const el of document.querySelectorAll('[onclick],[onchange],[oninput]')) {
+          for (const attr of ['onclick','onchange','oninput']) {
+            const code = el.getAttribute(attr) || '';
+            for (const match of code.matchAll(/(?:^|[;{}]\s*)([A-Za-z_$][\w$]*)\s*\(/g)) {
+              const name = match[1];
+              if (!['if','while','for'].includes(name) && typeof window[name] !== 'function') result.add(name);
+            }
+          }
+        }
+        return [...result];
+      });
+      assert.deepEqual(missing, []);
+      const escaped = await page.evaluate(async () => {
+        const { escapeInlineJsString } = await import('/src/math.js');
+        const payload = `x'\\y\n;window.__xss=1;//`;
+        window.__captured = null;
+        window.captureTest = v => { window.__captured = v; };
+        const host = document.createElement('div');
+        host.innerHTML = `<button onclick="captureTest('${escapeInlineJsString(payload)}')">test</button>`;
+        host.firstChild.click();
+        return [window.__captured === payload, window.__xss];
+      });
+      assert.deepEqual(escaped, [true, undefined]);
+      await page.evaluate(() => openQuickQuiz());
+      await page.locator('#nx-quiz-primary-btn').click();
+      await page.locator('#nx-quiz-primary-btn').click();
+      if (vegan) await page.getByRole('button', { name: 'Веганское меню' }).click();
+      await page.locator('#nx-quiz-primary-btn').click();
+      await page.locator('#nx-c-offer').check();
+      await page.locator('#nx-c-pd').check();
+      await page.locator('#nx-quiz-primary-btn').click();
+      await page.locator('#main-view').waitFor({ state: 'visible', timeout: 30000 });
+      await page.evaluate(() => document.querySelector('#nx-niko-stage-close')?.click());
+      const state = await page.evaluate(() => JSON.parse(localStorage.getItem('nutrix_v8_state')));
+      assert.equal(state.user.isVegan, vegan);
+      assert.equal(state.weekPlan.length, 7);
+      assert.ok(state.weekPlan.every(day => day.meals.length > 0));
+      const mismatches = await page.evaluate(async () => {
+        const { store, appState } = await import('/src/storage.js');
+        const { recipeMatchesUserConstraints } = await import('/src/math.js');
+        return appState.weekPlan.flatMap(day => day.meals).filter(meal => {
+          const recipe = store.MASTER_RECIPES_DB.find(r => r.recipe_id === meal.recipeId);
+          return recipe && !recipeMatchesUserConstraints(recipe, appState.user);
+        }).map(meal => meal.recipeId);
+      });
+      assert.deepEqual(mismatches, []);
+      for (const [width,height] of [[320,568],[375,667],[390,844],[412,915],[768,1024],[1280,800]]) {
+        await page.setViewportSize({ width, height });
+        for (const theme of ['daylight','obsidian']) {
+          await page.evaluate(theme => window.applyTheme(theme, false), theme);
+          assert.ok(await page.locator('html').getAttribute('data-theme'));
+          for (const tab of ['home','nutrition','meal-settings','progress','profile']) {
+            await page.evaluate(tab => window.switchTab(tab), tab);
+            const dim = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, iw: innerWidth }));
+            assert.ok(dim.sw <= dim.iw, `${width}x${height} ${theme} ${tab}: ${dim.sw} > ${dim.iw}`);
+            const nav = await page.locator('#nav-' + tab).boundingBox();
+            assert.ok(nav && nav.x >= -1 && nav.x + nav.width <= width + 1, `navigation outside viewport: ${tab} ${width}`);
+          }
+        }
+      }
+      await page.evaluate(() => { switchTab('home'); quickAddWater250(); });
+      assert.ok(await page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('nutrix_v8_state')).waterLog).some(v => v >= .25)));
+      await page.evaluate(() => { switchTab('nutrition'); switchNutritionSubtab('diary'); selectDay(0); });
+      await page.evaluate(() => { document.querySelector('#nx-niko-stage-close')?.click(); document.querySelector('#nx-niko-coach-close')?.click(); });
+      await page.locator('#meals-container .nx-meal-card-lg [data-act="eat"]').first().click();
+      assert.ok(await page.evaluate(() => JSON.parse(localStorage.getItem('nutrix_v8_state')).weekPlan[0].meals.some(m => m.eaten)));
+      const eatenBefore = await page.evaluate(() => JSON.parse(localStorage.getItem('nutrix_v8_state')).weekPlan[0].meals.find(m => m.eaten).dishTitle);
+      await page.evaluate(() => openMenuSettingsModal());
+      await page.locator('#pref-favorites').fill('гречка, яблоко');
+      await page.locator('#pref-less').fill('грибы');
+      await page.locator('#pref-meal-count').selectOption('3');
+      await page.locator('#pref-cook-time').selectOption('30');
+      await page.locator('#meal-pref-save').click();
+      await page.waitForTimeout(1200);
+      assert.equal(await page.locator('#meal-pref-error').textContent(), '');
+      assert.ok(await page.locator('#tab-meal-settings').isVisible());
+      const saved = await page.evaluate(async () => {
+        const state = JSON.parse(localStorage.getItem('nutrix_v8_state'));
+        const { CloudSync } = await import('/src/storage.js');
+        return { state, cloud: CloudSync.packState() };
+      });
+      assert.deepEqual(saved.state.user.favoriteFoods, ['гречка','яблоко']);
+      assert.equal(saved.state.user.mealsCount, 3);
+      assert.equal(saved.state.user.preferredCookMinutes, 30);
+      assert.ok(saved.state.weekPlan[0].meals.some(m => m.eaten && m.dishTitle === eatenBefore));
+      assert.ok(!saved.cloud.nx_p.includes('favoriteFoods'));
+      await page.evaluate(() => openMenuSettingsModal());
+      assert.equal(await page.locator('#pref-favorites').inputValue(), 'гречка, яблоко');
+      await page.evaluate(() => switchTab('nutrition'));
+      await page.locator('#meals-container .nx-meal-card-lg [data-act="swap"]').first().click();
+      await page.evaluate(() => { switchNutritionSubtab('recipes'); debouncedCatalogSearch(''); });
+      for (const query of ['протеин', 'несуществующийпродукт', '']) {
+        await page.evaluate(q => debouncedCatalogSearch(q), query);
+        await page.waitForTimeout(300);
+      }
+      await page.evaluate(() => setCatalogFilter('sport'));
+      await page.waitForTimeout(300);
+      assert.ok(await page.locator('#recipes-catalog-list .nx-cat-row').count() > 0);
+      assert.ok(await page.locator('#recipes-catalog-list .nx-bad-badge').count() > 0);
+      await page.evaluate(() => { openProModal(); closeProModal(); openFamilyModal(); closeModal('family-modal'); openSupportModal(); closeSmartModal(); openWaterModal(); closeModal('water-modal'); });
+      assert.deepEqual(errors, []);
+      await ctx.close();
+    }
+    for (const invalid of ['{broken json', JSON.stringify({ user: 'bad-profile' })]) {
+      const ctx = await browser.newContext({ serviceWorkers: 'block' });
+      const page = await ctx.newPage();
+      const errors = [];
+      page.on('pageerror', error => errors.push(error.message));
+      await page.addInitScript(value => localStorage.setItem('nutrix_v8_state', value), invalid);
+      await page.route('**/*', route => {
+        if (route.request().url().startsWith(base)) return route.continue();
+        if (route.request().url().startsWith('https://telegram.org/js/')) return route.fulfill({ status: 200, contentType: 'application/javascript', body: '' });
+        return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
+      });
+      await page.goto(base, { waitUntil: 'domcontentloaded' });
+      await page.locator('#welcome-view').waitFor({ state: 'visible' });
+      assert.deepEqual(errors, []);
+      await ctx.close();
+    }
+  } finally { if (browser) await browser.close(); await server.close(); }
+});

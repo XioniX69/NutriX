@@ -282,6 +282,11 @@ export async function runPhotoFoodAnalysis() {
         renderScannerModal();
         return;
     }
+    if (!document.getElementById("nx-photo-ai-confirm")?.checked) {
+        _errorMsg = "Подтверди отправку фото для анализа.";
+        renderScannerModal();
+        return;
+    }
     const hint = document.getElementById("nx-photo-hint")?.value || "";
     _isLoading = true;
     _errorMsg = "";
@@ -442,6 +447,8 @@ function renderScannerModal() {
                 }
             </label>
             ${_photoDataUrl && !_photoResult ? `
+                <p class="nx-smart-copy">Фото и описание отправляются внешнему AI-сервису. Не отправляй лица, документы, контакты или сведения о здоровье. Оценка приблизительная.</p>
+                <label class="nx-consent-row"><input type="checkbox" id="nx-photo-ai-confirm"><span>Согласен отправить это фото для анализа</span></label>
                 <input id="nx-photo-hint" class="nx-scan-hint-input" type="text" placeholder="Уточнение (необязательно): например, без соуса, 250 г">
                 <button type="button" class="nx-scan-submit" onclick="runPhotoFoodAnalysis()" ${_isLoading ? "disabled" : ""}>
                     ${renderIcon("sparkles", 18)}<span>${_isLoading ? "Нико анализирует фото..." : "Распознать калории"}</span>

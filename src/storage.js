@@ -1,3 +1,4 @@
+import { fetchWithTimeout } from "./network.js";
 /* =========================================================================
    NUTRIX v10 — src/storage.js
    Состояние (appState), IndexedDB, парсеры JSON, загрузка кулинарной базы
@@ -23,16 +24,26 @@ import {
     computeMealWeightsFromIngredients
 } from "./math.js";
 
-export const tg = window.Telegram?.WebApp || null;
+// Отдельная тестовая сборка не получает идентификаторы и CloudStorage от Telegram.
+export const TELEGRAM_TEST_MODE = import.meta.env?.VITE_NUTRIX_TEST_MODE === "true";
+const realTelegram = window.Telegram?.WebApp || null;
+export const tg = TELEGRAM_TEST_MODE && realTelegram ? new Proxy(realTelegram, {
+    get(target, key) {
+        if (key === "initData") return "";
+        if (key === "initDataUnsafe") return {};
+        if (key === "CloudStorage") return null;
+        const value = Reflect.get(target, key, target);
+        return typeof value === "function" ? value.bind(target) : value;
+    }
+}) : realTelegram;
 if (tg) {
     try { tg.ready(); tg.expand(); } catch (e) {}
 }
-
 export const ADMIN_TG_IDS = [1696224717];
 export const DEFAULT_WORKER_URL = "https://nutrix.zaharshitov222.workers.dev";
-export const STORAGE_KEY = "nutrix_v8_state";
+export const STORAGE_KEY = TELEGRAM_TEST_MODE ? "nutrix_telegram_test_state" : "nutrix_v8_state";
 export const WORKER_STORAGE_KEY = "nutrix_worker_url";
-export const IDB_NAME = "NutriX_MasterDB_v5";
+export const IDB_NAME = TELEGRAM_TEST_MODE ? "NutriX_Test_MasterDB_v1" : "NutriX_MasterDB_v5";
 export const IDB_STORE = "recipes";
 
 export const store = {
@@ -141,24 +152,26 @@ export const NutriXPerf = {
 };
 
 export function getWorkerUrl() {
+    if (TELEGRAM_TEST_MODE) return "";
     try { return (localStorage.getItem(WORKER_STORAGE_KEY) || DEFAULT_WORKER_URL).trim(); }
     catch (e) { return DEFAULT_WORKER_URL; }
 }
 
 export function setWorkerUrl(val) {
+    if (TELEGRAM_TEST_MODE) return;
     if (val) {
         try { localStorage.setItem(WORKER_STORAGE_KEY, val.trim()); } catch (e) {}
     }
 }
 
 export function getWorkerHeaders(withJson = true) {
-    const headers = { "X-Telegram-Init-Data": tg?.initData || "" };
+    const headers = { "X-Telegram-Init-Data": TELEGRAM_TEST_MODE ? "" : (tg?.initData || "") };
     if (withJson) headers["Content-Type"] = "application/json";
     return headers;
 }
 
 export function getCurrentTgUserId() {
-    return tg?.initDataUnsafe?.user?.id || null;
+    return TELEGRAM_TEST_MODE ? null : (tg?.initDataUnsafe?.user?.id || null);
 }
 
 export function isOwnerAdmin() {
@@ -406,7 +419,7 @@ export function parseRelationalMasterJson(json) {
 export async function initCookingGuides() {
     if (store.COOKING_GUIDES) return true;
     try {
-        const res = await fetch("./nutrix_cooking_guides.json");
+        const res = await fetchWithTimeout("./nutrix_cooking_guides.json");
         if (res.ok) {
             const json = await res.json();
             if (json && (Array.isArray(json.grains) || Array.isArray(json.proteins))) {
@@ -422,7 +435,7 @@ export async function tryAutoFetchMasterDb(notifyUser = false) {
     const paths = ["./nutrix_db_lite_5500.json", "./nutrix_db_lite_2000.json"];
     for (const path of paths) {
         try {
-            const res = await fetch(path);
+            const res = await fetchWithTimeout(path);
             if (!res.ok) continue;
             const json = await res.json();
             const parsed = json?.v === "4-lite" ? parseLiteMasterJson(json) : parseRelationalMasterJson(json);
@@ -756,7 +769,7 @@ export const CloudSync = {
     MAX_VALUE_BYTES: 4000,
 
     isSupported() {
-        return Boolean(tg?.initData && tg?.CloudStorage && typeof tg.CloudStorage.getItems === "function");
+        return Boolean(!TELEGRAM_TEST_MODE && tg?.initData && tg?.CloudStorage && typeof tg.CloudStorage.getItems === "function");
     },
 
     hydrateCompactWeek(cw) {
@@ -825,7 +838,8 @@ export const CloudSync = {
         const profilePayload = {
             v: 10,
             ts: appState.updatedAt || Date.now(),
-            u: appState.user,
+            // Новые вкусовые поля остаются на устройстве, а не в Telegram CloudStorage.
+            u: (({ favoriteFoods, lessPreferredFoods, preferredCookMinutes, ...profile }) => profile)(appState.user || {}),
             t: appState.activeTargets || appState.targets,
             it: appState.idealTargets,
             ad: appState.adaptation,
@@ -840,14 +854,12 @@ export const CloudSync = {
             lu: appState.lastUpdated,
             vs: store.variationSeed,
             mc: appState.mascot || { seenTours: {}, muted: false },
-            ps: Object.fromEntries(
-                Object.entries(appState.pinnedSlots || {}).map(([slotName, pin]) => [
-                    slotName,
-                    pin.isCustom
-                        ? [1, (pin.dishTitle || "").slice(0, 42), pin.kcal, pin.protein, pin.fat, pin.carbs, pin.weight || 250]
-                        : [0, pin.recipeId]
-                ])
-            )
+            ps: Object.entries(appState.pinnedSlots || {}).reduce((result, [slotName, pin]) => {
+                result[slotName] = pin.isCustom
+                    ? [1, (pin.dishTitle || "").slice(0, 42), pin.kcal, pin.protein, pin.fat, pin.carbs, pin.weight || 250]
+                    : [0, pin.recipeId];
+                return result;
+            }, {})
         };
 
         const compactWeek = (appState.weekPlan || []).map(d =>
@@ -954,7 +966,11 @@ export const CloudSync = {
             const p = JSON.parse(data.nx_p);
 
             if (!appState.user || (p.ts && p.ts >= (appState.updatedAt || 0))) {
-                appState.user = migrateUserProfileFields(p.u);
+                const localTaste = appState.user ? {
+                    favoriteFoods: appState.user.favoriteFoods, lessPreferredFoods: appState.user.lessPreferredFoods,
+                    preferredCookMinutes: appState.user.preferredCookMinutes
+                } : {};
+                appState.user = migrateUserProfileFields({ ...p.u, ...localTaste });
                 appState.activeTargets = p.t || calculateTargets(appState.user);
                 appState.targets = appState.activeTargets;
                 appState.idealTargets = p.it || appState.activeTargets;
@@ -1054,11 +1070,12 @@ export function saveState() {
 }
 
 export function loadState() {
+    const originalState = JSON.parse(JSON.stringify(appState));
     try {
         const raw = localStorage.getItem(STORAGE_KEY);
         if (!raw) return false;
         const parsed = JSON.parse(raw);
-        if (!parsed?.user) return false;
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed) || !parsed.user || typeof parsed.user !== "object" || Array.isArray(parsed.user)) return false;
         Object.assign(appState, parsed);
         appState.user = migrateUserProfileFields(appState.user);
         appState.theme = normalizeThemeId(appState.theme || "auto");
@@ -1091,6 +1108,8 @@ export function loadState() {
         hooks.rebuildGroceryList?.();
         return true;
     } catch (e) {
+        for (const key of Object.keys(appState)) delete appState[key];
+        Object.assign(appState, originalState);
         return false;
     }
 }
@@ -1168,29 +1187,15 @@ export function fallbackEstimateFood(desc) {
 
 export async function calculateFoodWithAI(foodDescription) {
     const url = getWorkerUrl().replace(/\/$/, "");
+    let res;
     try {
-        const ctrl = new AbortController();
-        const timer = setTimeout(() => ctrl.abort(), 9000);
-        const res = await fetch(url, {
-            method: "POST",
-            headers: getWorkerHeaders(true),
-            body: JSON.stringify({ food_description: foodDescription }),
-            signal: ctrl.signal
-        });
-        clearTimeout(timer);
-        if (res.ok) {
-            const data = await res.json();
-            if (data && Number(data.kcal) > 0) {
-                return {
-                    kcal: Math.round(Number(data.kcal)),
-                    protein: Math.round(Number(data.protein) || 12),
-                    fat: Math.round(Number(data.fat) || 10),
-                    carbs: Math.round(Number(data.carbs) || 30)
-                };
-            }
-        }
-    } catch (e) {}
-    return fallbackEstimateFood(foodDescription);
+        res = await fetchWithTimeout(url, { method: "POST", headers: getWorkerHeaders(true),
+            body: JSON.stringify({ food_description: foodDescription }) }, 18000);
+    } catch (_) { throw new Error("AI недоступен. Проверьте сеть или введите КБЖУ вручную."); }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || "Не удалось получить оценку AI. Введите КБЖУ вручную.");
+    if (!(Number(data.kcal) > 0) || ["protein", "fat", "carbs"].some(k => !Number.isFinite(Number(data[k])) || Number(data[k]) < 0)) throw new Error("AI вернул некорректный результат.");
+    return { kcal: Math.round(Number(data.kcal)), protein: Math.round(Number(data.protein)), fat: Math.round(Number(data.fat)), carbs: Math.round(Number(data.carbs)) };
 }
 
 export async function searchOpenFoodFactsByBrand(productName, brand, weightG) {
@@ -1200,7 +1205,7 @@ export async function searchOpenFoodFactsByBrand(productName, brand, weightG) {
         const url = `https://world.openfoodfacts.org/cgi/search.pl?search_terms=${query}&search_simple=1&action=process&json=1&page_size=5&fields=product_name,brands,nutriments`;
         const ctrl = new AbortController();
         const timer = setTimeout(() => ctrl.abort(), 4500);
-        const res = await fetch(url, { signal: ctrl.signal });
+        const res = await fetchWithTimeout(url, { signal: ctrl.signal });
         clearTimeout(timer);
         if (!res.ok) return null;
 
@@ -1238,14 +1243,14 @@ export async function calculateAccurateProductNutrition(productName, brand = "",
     }
     const desc = [productName, brand ? `(производитель: ${brand})` : "", weightG ? `${weightG} г` : ""].filter(Boolean).join(" ");
     const ai = await calculateFoodWithAI(desc);
-    return Object.assign({ source: "ai", matchedLabel: brand ? `AI учёл бренд «${brand}»` : "AI-расчёт" }, ai);
+    return Object.assign({ source: "ai", matchedLabel: "Оценка AI — проверь КБЖУ" }, ai);
 }
 
 export function sendTelemetryHeartbeat() {
     const uid = getCurrentTgUserId();
     const url = getWorkerUrl().replace(/\/$/, "");
     if (!uid || !url) return;
-    fetch(`${url}/ping`, {
+    fetchWithTimeout(`${url}/ping`, {
         method: "POST",
         headers: getWorkerHeaders(true),
         body: JSON.stringify({
@@ -1268,7 +1273,7 @@ export async function lookupOpenFoodFactsByBarcode(barcode, weightG = 100) {
     try {
         const ctrl = new AbortController();
         const timer = setTimeout(() => ctrl.abort(), 5500);
-        const res = await fetch(
+        const res = await fetchWithTimeout(
             `https://world.openfoodfacts.org/api/v2/product/${clean}.json?fields=product_name,product_name_ru,brands,quantity,serving_size,nutriments`,
             { signal: ctrl.signal }
         );
@@ -1312,15 +1317,11 @@ export async function analyzeFoodPhotoWithAI(imageBase64, hint = "") {
     const url = getWorkerUrl().replace(/\/$/, "");
     if (!url) return { error: "AI Worker URL не настроен" };
     try {
-        const ctrl = new AbortController();
-        const timer = setTimeout(() => ctrl.abort(), 18000);
-        const res = await fetch(`${url}/ai/photo`, {
+        const res = await fetchWithTimeout(`${url}/ai/photo`, {
             method: "POST",
             headers: getWorkerHeaders(true),
-            body: JSON.stringify({ image_base64: imageBase64, hint: String(hint || "").slice(0, 160) }),
-            signal: ctrl.signal
-        });
-        clearTimeout(timer);
+            body: JSON.stringify({ image_base64: imageBase64, hint: String(hint || "").slice(0, 160), external_ai_confirmed: true })
+        }, 20000);
         const data = await res.json().catch(() => ({}));
         if (!res.ok) return { error: data.error || `Ошибка AI (${res.status})`, code: data.code || "" };
         return data;
@@ -1334,7 +1335,7 @@ export async function syncPushPrefsToWorker(prefs = {}) {
     if (!url || !tg?.initData) return { ok: false, offline: true };
     try {
         const tzOffsetMin = -new Date().getTimezoneOffset();
-        const res = await fetch(`${url}/user/push-prefs`, {
+        const res = await fetchWithTimeout(`${url}/user/push-prefs`, {
             method: "POST",
             headers: getWorkerHeaders(true),
             body: JSON.stringify({
@@ -1358,21 +1359,18 @@ export async function analyzeCafeMenuPhotoWithAI(imageBase64, remaining = {}) {
     const url = getWorkerUrl().replace(/\/$/, "");
     if (!url) return { ok: false, error: "Сервер AI не настроен" };
     try {
-        const ctrl = new AbortController();
-        const timer = setTimeout(() => ctrl.abort(), 24000);
-        const res = await fetch(`${url}/ai/menu-pick`, {
+        const res = await fetchWithTimeout(`${url}/ai/menu-pick`, {
             method: "POST",
             headers: getWorkerHeaders(true),
             body: JSON.stringify({
                 image_base64: imageBase64,
-                remKcal: remaining.kcal || 650,
-                remProtein: remaining.protein || 45,
-                remFat: remaining.fat || 22,
-                remCarbs: remaining.carbs || 65
-            }),
-            signal: ctrl.signal
-        });
-        clearTimeout(timer);
+                external_ai_confirmed: true,
+                remKcal: remaining.kcal ?? 650,
+                remProtein: remaining.protein ?? 45,
+                remFat: remaining.fat ?? 22,
+                remCarbs: remaining.carbs ?? 65
+            })
+        }, 28000);
         const data = await res.json().catch(() => ({}));
         if (!res.ok) return { ok: false, error: data.error || "Ошибка анализа меню", code: data.code || "" };
         return { ok: true, picks: Array.isArray(data.picks) ? data.picks : [] };
@@ -1387,7 +1385,7 @@ export async function loadProductCatalog() {
     if (_catalogLoadingPromise) return _catalogLoadingPromise;
     _catalogLoadingPromise = (async () => {
         try {
-            const res = await fetch("./nutrix_catalog_6500.json");
+            const res = await fetchWithTimeout("./nutrix_catalog_6500.json");
             if (!res.ok) return [];
             const data = await res.json();
             const depts = data.depts || [];
@@ -1432,7 +1430,7 @@ export function showGlobalLoader(text = "Подбираем рацион…") {
     if (txt && text) txt.innerText = text;
     if (el) {
         el.classList.remove("hidden");
-        requestAnimationFrame(() => el.classList.add("is-visible"));
+        requestAnimationFrame(() => { if (_loaderDepth > 0) el.classList.add("is-visible"); });
     }
 }
 
@@ -1449,17 +1447,22 @@ export function hideGlobalLoader() {
 
 export async function runWithLoader(text, taskFn) {
     showGlobalLoader(text);
-    // Даём браузеру 2 кадра, чтобы отрисовать и запустить CSS-анимацию до синхронной нагрузки
-    await new Promise(r => {
-        if (typeof requestAnimationFrame === "function") {
-            requestAnimationFrame(() => setTimeout(r, 32));
-        } else {
-            setTimeout(r, 0);
-        }
-    });
+    let closed = false;
+    const close = () => {
+        if (!closed) { closed = true; hideGlobalLoader(); }
+    };
+    // Не удерживаем экран заблокированным, если задача или кадр браузера зависли.
+    const safetyTimer = setTimeout(close, 30000);
     try {
+        await new Promise(resolve => {
+            const fallback = setTimeout(resolve, 100);
+            if (typeof requestAnimationFrame === "function") {
+                requestAnimationFrame(() => { clearTimeout(fallback); setTimeout(resolve, 32); });
+            }
+        });
         return await taskFn();
     } finally {
-        hideGlobalLoader();
+        clearTimeout(safetyTimer);
+        close();
     }
 }

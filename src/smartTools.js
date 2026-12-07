@@ -1,3 +1,4 @@
+import { fetchWithTimeout } from "./network.js";
 /* =========================================================================
    NUTRIX v15.1 — src/smartTools.js
    Умные инструменты на понятном русском языке:
@@ -15,6 +16,7 @@
 import { renderIcon } from "./icons.js";
 import {
     escapeHtml,
+    escapeInlineJsString,
     getTodayDayIndex,
     getTodayStr,
     computeAdaptiveTdeeAdjustment,
@@ -170,7 +172,7 @@ export function openExclusionsModal() {
 
     const chipsHtml = COMMON_EXCL_CHIPS.map(label => {
         const active = low.includes(label.toLowerCase());
-        return `<button type="button" class="nx-quiz-chip ${active ? "is-selected" : ""}" onclick="toggleExclChip('${escapeHtml(label)}')">${escapeHtml(label)}</button>`;
+        return `<button type="button" class="nx-quiz-chip ${active ? "is-selected" : ""}" onclick="toggleExclChip('${escapeInlineJsString(label)}')">${escapeHtml(label)}</button>`;
     }).join("");
 
     showSmartSheet("Исключить продукты", "sliders", `
@@ -274,12 +276,12 @@ export function openFridgeMatchModal() {
     const myChipsHtml = fridgeList.length ? `
         <div class="nx-smart-sub" style="margin-bottom:6px;">Уже есть дома (${fridgeList.length}) — нажми, чтобы убрать:</div>
         <div class="nx-quiz-chips" style="margin-bottom:14px;">
-            ${fridgeList.map(n => `<button type="button" class="nx-quiz-chip is-selected" onclick="removePantryItemFromFridge('${encodeURIComponent(n)}')">${escapeHtml(n)} ×</button>`).join("")}
+            ${fridgeList.map(n => `<button type="button" class="nx-quiz-chip is-selected" onclick="removePantryItemFromFridge('${encodeURIComponent(n).replace(/'/g, '%27')}')">${escapeHtml(n)} ×</button>`).join("")}
         </div>
     ` : `
         <div class="nx-smart-sub" style="margin-bottom:6px;">Быстро отметить базовые продукты (или нажми «Есть дома» прямо в Списке покупок):</div>
         <div class="nx-quiz-chips" style="margin-bottom:14px;">
-            ${QUICK_PANTRY_SUGGESTIONS.map(n => `<button type="button" class="nx-quiz-chip" onclick="addCustomPantryItem('${escapeHtml(n)}')">+ ${escapeHtml(n)}</button>`).join("")}
+            ${QUICK_PANTRY_SUGGESTIONS.map(n => `<button type="button" class="nx-quiz-chip" onclick="addCustomPantryItem('${escapeInlineJsString(n)}')">+ ${escapeHtml(n)}</button>`).join("")}
         </div>
     `;
 
@@ -1496,6 +1498,7 @@ export function openVoiceFoodModal() {
             <textarea id="nx-voice-textarea" class="nx-excl-textarea" rows="3" placeholder="Например: два яйца всмятку, кусок бородинского с сыром и латте без сахара"></textarea>
         </label>
 
+        <p class="nx-smart-copy">Текст отправляется внешнему AI-сервису. Укажите только еду и порцию, без имён, контактов и сведений о здоровье. Результат приблизительный.</p>
         <button type="button" id="nx-voice-analyze-btn" class="nx-scan-submit" style="margin-top:8px;" onclick="analyzeVoiceFoodInput()">
             ${renderIcon("sparkles", 17)}<span>Разобрать КБЖУ за 3 секунды</span>
         </button>
@@ -1580,9 +1583,9 @@ export async function analyzeVoiceFoodInput() {
         _voiceParsedResult = {
             title: text.length > 52 ? text.slice(0, 50) + "…" : text,
             kcal: Math.max(10, Math.round(Number(res.kcal) || 320)),
-            protein: Math.max(0, Math.round(Number(res.protein) || 15)),
-            fat: Math.max(0, Math.round(Number(res.fat) || 12)),
-            carbs: Math.max(0, Math.round(Number(res.carbs) || 32))
+            protein: Math.max(0, Math.round(Number(res.protein) || 0)),
+            fat: Math.max(0, Math.round(Number(res.fat) || 0)),
+            carbs: Math.max(0, Math.round(Number(res.carbs) || 0))
         };
 
         if (box) {
@@ -1602,7 +1605,7 @@ export async function analyzeVoiceFoodInput() {
             `;
         }
     } catch (e) {
-        if (box) box.innerHTML = `<div class="nx-smart-copy">Ошибка расчёта. Попробуй ещё раз.</div>`;
+        if (box) box.innerHTML = `<div class="nx-smart-copy">${escapeHtml(e.message || "Ошибка расчёта. Попробуй ещё раз.")}</div>`;
     } finally {
         if (btn) btn.disabled = false;
     }
@@ -2107,6 +2110,8 @@ export function openCafeMenuModal() {
             <span id="nx-cafe-upload-label">${renderIcon("camera", 18)}<span>Сфотографировать или выбрать меню</span></span>
         </label>
 
+        <p class="nx-smart-copy">Фото и остаток КБЖУ отправляются внешнему AI-сервису. Не загружайте личные документы, лица или сведения о здоровье. Результат приблизительный.</p>
+        <label class="nx-consent-row"><input type="checkbox" id="nx-cafe-ai-confirm"><span>Согласен отправить это фото для анализа</span></label>
         <img id="nx-cafe-preview" class="nx-cafe-preview hidden" alt="Превью меню">
 
         <button type="button" id="nx-cafe-run-btn" class="nx-scan-submit hidden" style="margin-top:10px;" onclick="runCafeMenuAnalysis()">
@@ -2141,13 +2146,16 @@ export function handleCafeMenuPhotoChange(input) {
             if (prev) { prev.src = _cafeMenuDataUrl; prev.classList.remove("hidden"); }
             if (btn) btn.classList.remove("hidden");
         };
+        img.onerror = () => _hooks.onShowToast("Не удалось открыть фото. Выберите JPEG или PNG.");
         img.src = String(reader.result || "");
     };
+    reader.onerror = () => _hooks.onShowToast("Не удалось прочитать фото.");
     reader.readAsDataURL(file);
 }
 
 export async function runCafeMenuAnalysis() {
     if (!_cafeMenuDataUrl) return;
+    if (!document.getElementById("nx-cafe-ai-confirm")?.checked) { _hooks.onShowToast("Подтвердите отправку фото для анализа"); return; }
     const btn = document.getElementById("nx-cafe-run-btn");
     const box = document.getElementById("nx-cafe-picks-box");
     const rem = getTodayRemainingMacros();
@@ -2354,7 +2362,7 @@ export function applyProAutopilotNow(reopenMode = "") {
         if (reopenMode === "radar") openMicronutrientRadarModal();
         else if (reopenMode === "digest") openWeeklyNikoDigestModal();
         else closeSmartModal();
-    });
+    }).catch(e => _hooks.onShowToast(e.message || "Не удалось обновить план. Повторите попытку."));
 }
 
 /* -------------------------------------------------------------------------
@@ -2408,7 +2416,7 @@ export async function submitSupportTicket() {
 
     try {
         const base = typeof getWorkerUrl === "function" ? getWorkerUrl() : "https://nutrix.zaharshitov222.workers.dev";
-        const res = await fetch(`${base}/support/ticket`, {
+        const res = await fetchWithTimeout(`${base}/support/ticket`, {
             method: "POST",
             headers: {
                 "Content-Type": "application/json",
@@ -2454,7 +2462,11 @@ export function openLegalHubModal() {
                 ${renderIcon("chevronRight", 16)}
             </a>
             <a class="nx-legal-hub-row" href="./legal.html#privacy" target="_blank" rel="noopener">
-                <span>2. Политика обработки ПДн (152-ФЗ) и Согласие</span>
+                <span>2. Политика обработки ПДн (152-ФЗ)</span>
+                ${renderIcon("chevronRight", 16)}
+            </a>
+            <a class="nx-legal-hub-row" href="./pd-consent.html" target="_blank" rel="noopener">
+                <span>Отдельное согласие на обработку ПДн</span>
                 ${renderIcon("chevronRight", 16)}
             </a>
             <a class="nx-legal-hub-row" href="./legal.html#disclaimer" target="_blank" rel="noopener">
@@ -2487,7 +2499,7 @@ export function openLegalHubModal() {
 export async function toggleMarketingConsentNow(enabled) {
     try {
         const base = typeof getWorkerUrl === "function" ? getWorkerUrl() : "https://nutrix.zaharshitov222.workers.dev";
-        const res = await fetch(`${base}/legal/marketing`, {
+        const res = await fetchWithTimeout(`${base}/legal/marketing`, {
             method: "POST",
             headers: { "Content-Type": "application/json", "X-Telegram-Init-Data": tg?.initData || "" },
             body: JSON.stringify({ enabled: Boolean(enabled) })
@@ -2495,8 +2507,16 @@ export async function toggleMarketingConsentNow(enabled) {
         if (res.ok) {
             store.proStatus = { ...(store.proStatus || {}), marketingConsent: Boolean(enabled) };
             _hooks.onShowToast(enabled ? "Согласие на рекламные сообщения включено" : "Вы отписаны от рекламных сообщений");
+        } else {
+            const checkbox = document.getElementById("nx-hub-mkt-chk");
+            if (checkbox) checkbox.checked = !enabled;
+            _hooks.onShowToast("Не удалось изменить согласие. Попробуйте снова.");
         }
-    } catch (e) {}
+    } catch (e) {
+        const checkbox = document.getElementById("nx-hub-mkt-chk");
+        if (checkbox) checkbox.checked = !enabled;
+        _hooks.onShowToast("Не удалось изменить согласие. Попробуйте снова.");
+    }
 }
 
 export async function confirmDeleteAccountNow() {
@@ -2508,15 +2528,17 @@ export async function confirmDeleteAccountNow() {
     if (btn) { btn.disabled = true; btn.innerText = "Удаляем данные…"; }
     try {
         const base = typeof getWorkerUrl === "function" ? getWorkerUrl() : "https://nutrix.zaharshitov222.workers.dev";
-        await fetch(`${base}/account/delete`, {
+        const response = await fetchWithTimeout(`${base}/account/delete`, {
             method: "POST",
             headers: { "Content-Type": "application/json", "X-Telegram-Init-Data": tg?.initData || "" }
-        }).catch(() => {});
+        });
+        if (!response.ok) throw new Error("delete failed");
         try { localStorage.clear(); } catch (e) {}
         try { indexedDB.deleteDatabase("NutriX_MasterDB_v5"); } catch (e) {}
         _hooks.onShowToast("Аккаунт и персональные данные удалены");
         setTimeout(() => window.location.reload(), 650);
     } catch (e) {
         if (btn) { btn.disabled = false; btn.innerText = "Удалить аккаунт и все мои данные (152-ФЗ)"; }
+        _hooks.onShowToast("Не удалось подтвердить удаление на сервере. Попробуйте снова или обратитесь в поддержку.");
     }
 }

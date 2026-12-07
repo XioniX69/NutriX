@@ -414,6 +414,14 @@ export function escapeHtml(str) {
         .replace(/'/g, "&#39;");
 }
 
+// Экранирование значения внутри одинарной JS-строки в HTML-атрибуте.
+export function escapeInlineJsString(value) {
+    const encoded = JSON.stringify(String(value ?? "")).slice(1, -1)
+        .replace(/'/g, "\\'")
+        .replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
+    return escapeHtml(encoded);
+}
+
 export function pluralRu(n, one, few, many) {
     const abs = Math.abs(Math.trunc(Number(n) || 0));
     const mod100 = abs % 100;
@@ -570,9 +578,10 @@ export function computePrecisionScore(u) {
 }
 
 export function calculateTargets(user) {
-    const weight = Number(user.weight) || 70;
-    const height = Number(user.height) || 180;
-    const age = Number(user.age) || 20;
+    const bounded = (value, min, max, fallback) => Number.isFinite(Number(value)) && Number(value) > 0 ? Math.max(min, Math.min(max, Number(value))) : fallback;
+    const weight = bounded(user.weight, 35, 240, 70);
+    const height = bounded(user.height, 120, 230, 180);
+    const age = bounded(user.age, 14, 95, 20);
     const gender = user.gender || "male";
     const pal = Number(user.activityLevel) || activityScoreToPal(user.activityScore || 5);
     const goal = user.goal || "healthy";
@@ -644,6 +653,10 @@ export function calculateTargets(user) {
 }
 
 export function reconcileMealMacros(targetKcal, rawP, rawF, rawC) {
+    targetKcal = Number(targetKcal);
+    if (!Number.isFinite(targetKcal) || targetKcal <= 0) return { kcal: 0, protein: 0, fat: 0, carbs: 0 };
+    const safe = value => Number.isFinite(Number(value)) ? Math.max(0, Number(value)) : 0;
+    rawP = safe(rawP); rawF = safe(rawF); rawC = safe(rawC);
     const baseAtwater = (4 * rawP) + (9 * rawF) + (4 * rawC);
     const scale = targetKcal / Math.max(1, baseAtwater);
     const p = Math.max(1, Math.round(rawP * scale));
@@ -949,14 +962,14 @@ export function recipeMatchesUserConstraints(recipe, user) {
     const catTitleBlob = `${recipe.primary_category_ru || ""} ${recipe.title_ru || ""}`.toLowerCase();
 
     // Веганская еда строго по выбору пользователя: если пользователь не веган — не предлагаем веганские блюда
-    const userIsVegan = Boolean(user?.isVegan) || /веган/i.test(String(user?.preferencesText || ""));
+    const userIsVegan = user?.isVegan === true;
     const isVeganDish = (recipe.dietary_tags_ru || []).includes("Веганское")
         || /веган/i.test(catTitleBlob)
         || /тофу|сейтан|темпе|соев[оаыуе].*(мяс|фарш|гуляш|биточ)/i.test(blob);
     if (!userIsVegan && isVeganDish) return false;
     if (userIsVegan) {
-        const hasAnimal = /куриц|курин|индейк|говядин|свинин|телятин|кролик|печен|сердечк|желудк|рыб|лосос|форел|семг|сёмг|горбуш|минтай|треск|тунец|скумбр|сельд|сайр|кревет|кальмар|краб|яйц|яичн|омлет|творог|сыр|йогурт|кефир|молок|сметан|ряженк|сливк|масло сливоч/i.test(blob);
-        if (hasAnimal && !dietBlob.includes("веган")) return false;
+        const hasAnimal = /куриц|курин|индейк|говядин|свинин|телятин|кролик|печен|сердечк|желудк|рыб|лосос|форел|семг|сёмг|горбуш|минтай|треск|тунец|скумбр|сельд|сайр|кревет|кальмар|краб|яйц|яичн|омлет|творог|сыр|йогурт|кефир|молок|сметан|ряженк|сливк|масло сливоч|мёд|мед(?!ленно)|желатин|сыворот|казеин|сало|говяж|свин(?!ец)/i.test(blob);
+        if (hasAnimal) return false;
     }
 
     if (avoidSupps && /изолят|протеин|казеин/i.test(blob)) return false;

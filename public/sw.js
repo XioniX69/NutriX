@@ -6,7 +6,7 @@
    • Пропуск API-запросов Worker / OpenFoodFacts
    ========================================================================= */
 
-const CACHE_NAME = "nutrix-shell-v1.0";
+const CACHE_NAME = "nutrix-shell-v1.0-r2";
 const PRECACHE_URLS = [
     "./",
     "./index.html",
@@ -65,20 +65,28 @@ self.addEventListener("fetch", (event) => {
         return;
     }
 
-    // Статика, JS/CSS бандлы, JSON-базы, спрайты: Stale-While-Revalidate
-    event.respondWith(
-        caches.match(req).then((cached) => {
-            const networkFetch = fetch(req)
-                .then((res) => {
-                    if (res && res.ok) {
-                        const copy = res.clone();
-                        caches.open(CACHE_NAME).then((c) => c.put(req, copy)).catch(() => {});
-                    }
-                    return res;
-                })
-                .catch(() => null);
+    // JS и CSS всегда проверяются в сети: незахешированные файлы не должны
+    // отдаваться устаревшими после развёртывания. Кэш — только офлайн-фолбэк.
+    if (/\.(?:js|css)$/i.test(url.pathname) || req.destination === "script" || req.destination === "style") {
+        event.respondWith(fetch(req).then(async (res) => {
+            if (res.ok) {
+                const cache = await caches.open(CACHE_NAME);
+                await cache.put(req, res.clone());
+            }
+            return res;
+        }).catch(async () => (await caches.match(req)) || Response.error()));
+        return;
+    }
 
-            return cached || networkFetch;
-        })
-    );
+    // Данные и изображения: быстрый кэш с обновлением в фоне.
+    const cachePromise = caches.open(CACHE_NAME);
+    const network = fetch(req).then(async res => {
+        if (res.ok) await (await cachePromise).put(req, res.clone());
+        return res;
+    }).catch(() => null);
+    event.waitUntil(network);
+    event.respondWith((async () => {
+        const cached = await (await cachePromise).match(req);
+        return cached || (await network) || Response.error();
+    })());
 });

@@ -1,3 +1,4 @@
+import { fetchWithTimeout } from "./network.js";
 /* =========================================================================
    NUTRIX v15.1 — src/onboarding.js
    Быстрая 30-секундная настройка с маскотом Нико:
@@ -6,7 +7,7 @@
    ========================================================================= */
 
 import { renderIcon } from "./icons.js";
-import { calculateTargets, escapeHtml, getTodayDayIndex } from "./math.js";
+import { calculateTargets, escapeHtml, escapeInlineJsString, getTodayDayIndex } from "./math.js";
 import { tg, appState, saveState, haptic, hapticSelect, runWithLoader, getWorkerUrl } from "./storage.js";
 import { generateWeeklyPlanOptimized, rebuildGroceryList } from "./planner.js";
 import { NIKO_POSES } from "./mascot.js";
@@ -76,6 +77,9 @@ function ensureQuizRoot() {
 
 export function openQuickQuiz() {
     _step = 0;
+    _draft.consentOffer = false;
+    _draft.consentPd = false;
+    _draft.consentMarketing = false;
     if (appState.user) {
         const existingPrefs = String(appState.user.preferencesText || "").trim();
         const parts = existingPrefs ? existingPrefs.split(/[,;\n]+/).map(s => s.trim()).filter(Boolean) : [];
@@ -198,23 +202,31 @@ export function quizPrevStep() {
     }
 }
 
-export function completeQuickQuiz() {
+export async function completeQuickQuiz() {
     if (!(_draft.consentOffer && _draft.consentPd)) {
         haptic("light");
         return;
     }
     haptic("medium");
-    // 152-ФЗ: логируем факт акцепта согласий в БД (неблокирующе)
+    // Не сохраняем профиль, пока сервер не подтвердил запись согласий.
+    const submit = document.getElementById("nx-quiz-primary-btn");
+    if (submit) submit.disabled = true;
     try {
         const base = typeof getWorkerUrl === "function" ? getWorkerUrl() : "https://nutrix.zaharshitov222.workers.dev";
         const cList = ["offer", "pd_processing"];
         if (_draft.consentMarketing) cList.push("marketing");
-        fetch(`${base}/legal/consent`, {
+        if (!tg?.initData) throw new Error("Для сохранения согласий откройте приложение внутри Telegram. В предварительном просмотре вход недоступен.");
+        const response = await fetchWithTimeout(`${base}/legal/consent`, {
             method: "POST",
             headers: { "Content-Type": "application/json", "X-Telegram-Init-Data": tg?.initData || "" },
             body: JSON.stringify({ consents: cList, document_version: "1.0.0", marketing_consent: Boolean(_draft.consentMarketing) })
-        }).catch(() => {});
-    } catch (e) {}
+        });
+        if (!response.ok) throw new Error("Сервер не подтвердил сохранение согласий. Повторите попытку позже.");
+    } catch (e) {
+        if (submit) submit.disabled = false;
+        alert(e.message || "Не удалось связаться с сервером согласий. Проверьте соединение и попробуйте снова.");
+        return;
+    }
     const mergedPrefs = [
         ..._draft.exclusions,
         ...String(_draft.customExclusions || "").split(/[,;\n]+/).map(s => s.trim()).filter(Boolean)
@@ -238,6 +250,7 @@ export function completeQuickQuiz() {
         appetite: "normal"
     };
 
+    const previous = { user: appState.user, targets: appState.targets, currentDayIndex: appState.currentDayIndex, weightHistory: appState.weightHistory };
     const targets = calculateTargets(userPayload);
     appState.user = { ...(appState.user || {}), ...userPayload };
     appState.targets = targets;
@@ -252,7 +265,10 @@ export function completeQuickQuiz() {
             generateWeeklyPlanOptimized();
             rebuildGroceryList();
         } catch (e) {
-            console.warn("QuickQuiz plan gen fallback:", e);
+            Object.assign(appState, previous);
+            if (submit) submit.disabled = false;
+            alert(e.message || "Не удалось собрать план. Проверьте ограничения и попробуйте снова.");
+            return;
         }
         try { localStorage.setItem("nutrix_seen_welcome", "1"); } catch (e) {}
         saveState();
@@ -333,8 +349,9 @@ function renderQuizStep() {
             `).join("")}</div>
             <div class="nx-quiz-subhead">Что исключить из меню (необязательно):</div>
             <div class="nx-quiz-chips">${QUIZ_EXCL.map(ex => `
-                <button type="button" class="nx-quiz-chip ${_draft.exclusions.includes(ex) ? "is-selected" : ""}" onclick="quizToggleExclusion('${escapeHtml(ex)}')">${escapeHtml(ex)}</button>
+                <button type="button" class="nx-quiz-chip ${_draft.exclusions.includes(ex) ? "is-selected" : ""}" onclick="quizToggleExclusion('${escapeInlineJsString(ex)}')">${escapeHtml(ex)}</button>
             `).join("")}</div>
+            <button type="button" class="nx-quiz-chip ${_draft.isVegan ? "is-selected" : ""}" aria-pressed="${_draft.isVegan}" onclick="quizToggleVegan()">Веганское меню</button>
             <label class="nx-quiz-custom-excl">
                 <span>Или впиши любые продукты вручную (через запятую):</span>
                 <input id="nx-q-custom-excl" type="text" placeholder="Например: кинза, печень, баклажаны, лук" value="${escapeHtml(_draft.customExclusions)}">
@@ -368,7 +385,7 @@ function renderQuizStep() {
                 <div class="nx-consent-box">
                     <label class="nx-consent-row">
                         <input type="checkbox" id="nx-c-offer" ${_draft.consentOffer ? "checked" : ""} onchange="quizToggleConsent('offer', this.checked)">
-                        <span>Принимаю условия <a href="./legal.html#offer" target="_blank" rel="noopener">Публичной оферты</a> (обязательно)</span>
+                        <span>Принимаю условия <a href="./legal.html#offer" target="_blank" rel="noopener">Публичной оферты</a> и <a href="./legal.html#disclaimer" target="_blank" rel="noopener">Пользовательского соглашения</a> (обязательно)</span>
                     </label>
                     <label class="nx-consent-row">
                         <input type="checkbox" id="nx-c-pd" ${_draft.consentPd ? "checked" : ""} onchange="quizToggleConsent('pd', this.checked)">

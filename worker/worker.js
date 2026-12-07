@@ -537,7 +537,7 @@ async function handleAiNutrition(request, env) {
             messages: [
                 {
                     role: "system",
-                    content: "Ты нутрициолог. Верни строго JSON без пояснений: {\"kcal\": number, \"protein\": number, \"fat\": number, \"carbs\": number} для указанного блюда/продукта с учётом бренда и веса."
+                    content: RF_MEDICAL_GUARDRAIL + " Верни строго JSON без пояснений: {\"kcal\": number, \"protein\": number, \"fat\": number, \"carbs\": number} для указанного блюда/продукта с учётом бренда и веса."
                 },
                 { role: "user", content: desc }
             ]
@@ -847,7 +847,7 @@ async function answerPreCheckoutQuery(env, preCheckoutQueryId, ok = true, errorM
     }).catch(() => {});
 }
 
-async function handleAiPhoto(request, env) {
+export async function handleAiPhoto(request, env) {
     const { key: userKey } = await resolveAiUserKey(request, env);
     if (!userKey) return jsonRes({ error: "Требуется запуск внутри Telegram Mini App" }, 401);
     const apiKey = env.OPENROUTER_API_KEY || env.OPENROUTER_KEY || "";
@@ -918,7 +918,7 @@ async function handleAiPhoto(request, env) {
                 messages: [
                     {
                         role: "system",
-                        content: "Ты опытный спортивный нутрициолог. Точно оцениваешь порцию и КБЖУ по фото тарелки или этикетки. Отвечай строго валидным JSON на русском языке."
+                        content: RF_MEDICAL_GUARDRAIL + " Оцениваешь порцию и КБЖУ по фото тарелки или этикетки. Отвечай строго валидным JSON на русском языке."
                     },
                     { role: "user", content: userParts }
                 ]
@@ -1041,7 +1041,7 @@ ${streakLine}`,
    ГЛАВНЫЙ ROUTER WORKER
    ========================================================================= */
 
-async function handleAiMenuPick(request, env) {
+export async function handleAiMenuPick(request, env) {
     const { key: userKey } = await resolveAiUserKey(request, env);
     if (!userKey) return jsonRes({ error: "Требуется запуск внутри Telegram Mini App" }, 401);
     const apiKey = env.OPENROUTER_API_KEY || env.OPENROUTER_KEY || "";
@@ -1150,6 +1150,16 @@ export default {
             return jsonRes({ error: "Origin not allowed" }, 403);
         }
 
+        // Свободный текст и фотографии могут содержать ПДн; безопасная
+        // обезличивающая обработка для внешнего AI пока не реализована.
+        if (request.method === "POST" && ["/", "/ai/photo", "/ai/menu-pick"].includes(path)) {
+            return jsonRes({ error: "AI-функция временно недоступна до внедрения безопасной обработки данных." }, 503);
+        }
+        // Приём новых платежей нельзя включать до внедрения выдачи чеков НПД.
+        if (request.method === "POST" && ["/pro/checkout/platega", "/pro/checkout/stars"].includes(path)) {
+            return jsonRes({ error: "Оплата временно недоступна." }, 503);
+        }
+
         const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
 
         // 1. Telegram Bot Webhook (строго с проверкой X-Telegram-Bot-Api-Secret-Token)
@@ -1249,14 +1259,8 @@ export default {
             }
 
             if (path === "/pro/cancel-renew" && request.method === "POST") {
-                const now = Date.now();
-                await env.DB.prepare(`
-                    INSERT INTO subscription_renew_settings (tg_id, auto_renew, payment_method_id, updated_at)
-                    VALUES (?, 0, '', ?)
-                    ON CONFLICT(tg_id) DO UPDATE SET auto_renew = 0, payment_method_id = '', updated_at = excluded.updated_at
-                `).bind(tgUser.id, now).run();
-                const st = await getUserProState(env.DB, tgUser.id, env);
-                return jsonRes({ ok: true, autoRenew: false, proUntil: st.proUntil });
+                // Локальная запись не отменяет подписку у провайдера и не отвязывает карту.
+                return jsonRes({ error: "Проверка и отключение автопродления у платёжного провайдера пока недоступны. Обратитесь в поддержку." }, 503);
             }
 
             if (path === "/pro/checkout/platega" && request.method === "POST") {
@@ -1714,16 +1718,10 @@ ${text}
             if (!env.DB) return jsonRes({ error: "DB not configured" }, 503);
             const tgUser = await verifyTelegramInitData(request.headers.get("X-Telegram-Init-Data"), (env.TELEGRAM_BOT_TOKEN || env.BOT_TOKEN));
             if (!tgUser) return jsonRes({ error: "Unauthorized" }, 401);
-            const id = tgUser.id;
-            await env.DB.prepare(`DELETE FROM family_members WHERE tg_id = ?`).bind(id).run().catch(() => {});
-            await env.DB.prepare(`DELETE FROM user_push_prefs WHERE tg_id = ?`).bind(id).run().catch(() => {});
-            await env.DB.prepare(`DELETE FROM telemetry_users WHERE tg_id = ?`).bind(id).run().catch(() => {});
-            await env.DB.prepare(`DELETE FROM ai_photo_usage WHERE tg_id = ?`).bind(id).run().catch(() => {});
-            await env.DB.prepare(`DELETE FROM family_pro_discounts WHERE tg_id = ?`).bind(id).run().catch(() => {});
-            await env.DB.prepare(`DELETE FROM subscription_renew_settings WHERE tg_id = ?`).bind(id).run().catch(() => {});
-            await env.DB.prepare(`DELETE FROM user_privacy_settings WHERE tg_id = ?`).bind(id).run().catch(() => {});
-            await env.DB.prepare(`UPDATE support_tickets SET user_name = 'Удалённый пользователь', user_username = '', status = 'closed' WHERE user_tg_id = ?`).bind(id).run().catch(() => {});
-            return jsonRes({ ok: true, deleted: true });
+            // Существующие семейные данные, история платежей и сообщения тикетов
+            // содержат связанные идентификаторы. Частичное удаление не является
+            // удалением аккаунта; до реализации полной процедуры не подтверждаем его.
+            return jsonRes({ error: "Автоматическое удаление временно недоступно. Обратитесь в поддержку." }, 503);
         }
 
         // 4. Админ-статистика (скрыта под 404 для посторонних + HMAC initData + rate limit)

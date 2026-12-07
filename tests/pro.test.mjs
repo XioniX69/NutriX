@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 if (!globalThis.crypto) globalThis.crypto = crypto.webcrypto;
-import worker from "../worker/worker.js";
+import worker, { handleAiPhoto, handleAiMenuPick } from "../worker/worker.js";
 
 const BOT_TOKEN = "123456:TEST_BOT_TOKEN_FOR_PRO_SUITE";
 const PLATEGA_MERCHANT_ID = "merchant-test-001";
@@ -368,7 +368,7 @@ test("5. Free tier 3-photo/week limit returns 402 pro_required on 4th photo; PRO
         });
         const env = makeEnv(db);
 
-        const freeRes = await worker.fetch(new Request("https://nutrix.workers.dev/ai/photo", {
+        const freeRes = await handleAiPhoto(new Request("https://nutrix.workers.dev/ai/photo", {
             method: "POST",
             headers: {
                 "Origin": "https://xionix69.github.io",
@@ -381,7 +381,7 @@ test("5. Free tier 3-photo/week limit returns 402 pro_required on 4th photo; PRO
         const freeBody = await freeRes.json();
         assert.equal(freeBody.code, "pro_required");
 
-        const proRes = await worker.fetch(new Request("https://nutrix.workers.dev/ai/photo", {
+        const proRes = await handleAiPhoto(new Request("https://nutrix.workers.dev/ai/photo", {
             method: "POST",
             headers: {
                 "Origin": "https://xionix69.github.io",
@@ -542,7 +542,7 @@ test("11. Cafe menu photo picker (/ai/menu-pick): blocks Free with 402 and retur
         });
         const env = makeEnv(db);
 
-        const freeRes = await worker.fetch(new Request("https://nutrix.workers.dev/ai/menu-pick", {
+        const freeRes = await handleAiMenuPick(new Request("https://nutrix.workers.dev/ai/menu-pick", {
             method: "POST",
             headers: {
                 "Origin": "https://xionix69.github.io",
@@ -553,7 +553,7 @@ test("11. Cafe menu photo picker (/ai/menu-pick): blocks Free with 402 and retur
         }), env);
         assert.equal(freeRes.status, 402);
 
-        const proRes = await worker.fetch(new Request("https://nutrix.workers.dev/ai/menu-pick", {
+        const proRes = await handleAiMenuPick(new Request("https://nutrix.workers.dev/ai/menu-pick", {
             method: "POST",
             headers: {
                 "Origin": "https://xionix69.github.io",
@@ -717,7 +717,7 @@ test("19. RF Compliance: /legal/consent logs immutable consent records with SHA-
     assert.equal(db._state.user_consents.length, 2);
 });
 
-test("20. RF Compliance: /pro/cancel-renew disables autoRenew (ZoZPP) while preserving paid access", async () => {
+test("20. Cancel-renew fails closed until provider cancellation exists", async () => {
     const now = Date.now();
     const db = makeStatefulMockDb({
         user_subscriptions: {
@@ -734,14 +734,13 @@ test("20. RF Compliance: /pro/cancel-renew disables autoRenew (ZoZPP) while pres
             "X-Telegram-Init-Data": initData
         }
     }), env);
-    assert.equal(res.status, 200);
+    assert.equal(res.status, 503);
     const data = await res.json();
-    assert.equal(data.ok, true);
-    assert.equal(data.autoRenew, false);
+    assert.ok(data.error);
     assert.ok(db._state.user_subscriptions.get(77702).pro_until > now, "Paid access must remain active until pro_until");
 });
 
-test("21. RF Compliance: /account/delete removes user personal data (152-FZ)", async () => {
+test("21. Account deletion fails closed until complete deletion exists", async () => {
     const db = makeStatefulMockDb({
         family_members: [{ family_id: "fam-1", tg_id: 77703, first_name: "Petr", role: "member", joined_at: Date.now() - 1000 }]
     });
@@ -756,10 +755,9 @@ test("21. RF Compliance: /account/delete removes user personal data (152-FZ)", a
             "X-Telegram-Init-Data": initData
         }
     }), env);
-    assert.equal(res.status, 200);
+    assert.equal(res.status, 503);
     const data = await res.json();
-    assert.equal(data.ok, true);
-    assert.equal(data.deleted, true);
-    assert.equal(db._state.user_privacy_settings.has(77703), false);
-    assert.equal(db._state.family_members.some(m => m.tg_id === 77703), false);
+    assert.ok(data.error);
+    assert.equal(db._state.user_privacy_settings.has(77703), true);
+    assert.equal(db._state.family_members.some(m => m.tg_id === 77703), true);
 });

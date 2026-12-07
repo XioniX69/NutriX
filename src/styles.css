@@ -8601,3 +8601,12 @@ html.nx-low-power .nav-item::before {
     cursor: not-allowed;
     filter: grayscale(0.3);
 }
+
+/* Персональные настройки питания в существующей шторке */
+.meal-preferences { margin-bottom: 20px; }
+.meal-pref-input { display:block; width:100%; box-sizing:border-box; border:1.5px solid var(--nx-border); border-radius:var(--nx-radius-md); background:var(--nx-surface-2); color:var(--nx-text); padding:10px 12px; font:inherit; min-height:44px; }
+.meal-pref-hint { color:var(--nx-text-muted); font-size:12px; line-height:1.45; margin:5px 0 14px; }
+.meal-pref-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+.meal-pref-grid select { margin-top:6px; }
+.meal-pref-vegan { display:flex; align-items:center; gap:9px; margin:10px 0; color:var(--nx-text); }
+.meal-pref-error { color:#d84b4b; font-size:13px; }

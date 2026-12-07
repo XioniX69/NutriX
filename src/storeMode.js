@@ -13,7 +13,7 @@
 
 import { renderIcon } from "./icons.js";
 import { maybeShowNikoHint } from "./mascot.js";
-import { escapeHtml, formatCountRu } from "./math.js";
+import { escapeHtml, escapeInlineJsString, formatCountRu } from "./math.js";
 import {
     tg,
     store,
@@ -644,7 +644,7 @@ export function renderStoreModeView() {
                         <span class="tabular">${stats.urgentPending.length}</span>
                     </div>
                     ${stats.urgentPending.map(u => `
-                        <div class="store-item-row store-item-row--urgent" data-urgent-id="${escapeHtml(u.id)}" onclick="storeTapUrgentItem('${escapeHtml(u.id)}', this)">
+                        <div class="store-item-row store-item-row--urgent" data-urgent-id="${escapeHtml(u.id)}" onclick="storeTapUrgentItem('${escapeInlineJsString(u.id)}', this)">
                             <div class="store-check-circle"></div>
                             <div class="nx-flex-1">
                                 <div class="store-item-title">${escapeHtml(u.name)}</div>
@@ -690,8 +690,8 @@ export function renderStoreModeView() {
                 card.className = "store-dept-group";
 
                 items.forEach(item => {
-                    const encName = encodeURIComponent(item.name);
-                    const encAlt = encodeURIComponent(item.alt || "");
+                    const encName = encodeURIComponent(item.name).replace(/'/g, "%27");
+                    const encAlt = encodeURIComponent(item.alt || "").replace(/'/g, "%27");
                     const packMain = item.packLabel || (item.weight > 0 ? `${item.weight} г` : "по вкусу");
                     const packSub = item.gramsSub
                         ? `<div class="store-pack-sub ${item.checkHome ? "home-hint" : ""}">${escapeHtml(item.gramsSub)}</div>`
@@ -757,7 +757,7 @@ export function renderStoreModeView() {
                 </button>
                 <div class="store-accordion-body ${open ? "" : "hidden"}">
                     ${stats.deferredItems.map(item => {
-                        const encName = encodeURIComponent(item.name);
+                        const encName = encodeURIComponent(item.name).replace(/'/g, "%27");
                         return `
                         <div class="store-item-row store-item-row--muted" onclick="restoreDeferredStoreItem('${encName}')">
                             <div class="store-check-circle"></div>
@@ -785,7 +785,7 @@ export function renderStoreModeView() {
             cartBox.classList.remove("hidden");
             const open = Boolean(store.storeCartExpanded);
             const regularRows = stats.cartItems.map(item => {
-                const encName = encodeURIComponent(item.name);
+                const encName = encodeURIComponent(item.name).replace(/'/g, "%27");
                 const byText = item.checkedBy ? `Взял(а) ${item.checkedBy}` : "Нажми, чтобы вернуть";
                 return `
                 <div class="store-item-row store-item-row--done" onclick="storeUncheckItem('${encName}')">
@@ -801,7 +801,7 @@ export function renderStoreModeView() {
             }).join("");
 
             const urgentRows = stats.urgentDone.map(u => `
-                <div class="store-item-row store-item-row--done" onclick="storeUncheckUrgentItem('${escapeHtml(u.id)}')">
+                <div class="store-item-row store-item-row--done" onclick="storeUncheckUrgentItem('${escapeInlineJsString(u.id)}')">
                     <div class="store-check-circle checked">${renderIcon("check", { size: 14, strokeWidth: 2.4 })}</div>
                     <div class="nx-flex-1">
                         <div class="store-item-title">${escapeHtml(u.name)}</div>

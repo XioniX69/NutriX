@@ -85,6 +85,8 @@
                     NutriX — не очередной скучный дневник калорий. Приложение само собирает научное меню на неделю под твой ритм и превращает его в точную корзину покупок без лишних трат и остатков.
                 </p>
 
+                <p class="nx-legal-disclaimer">Приложение носит исключительно информационно-справочный характер и не является медицинской услугой, диагнозом или индивидуальной врачебной рекомендацией. Перед изменением рациона или приёмом спортивных добавок проконсультируйтесь с врачом. При наличии заболеваний и аллергий учитывайте ограничения самостоятельно.</p>
+
                 <div class="welcome-pillars">
                     <div class="welcome-pillar">
                         <div class="wp-icon"><svg class="nx-icon nx-icon--active" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="icon-duotone" d="M12 4 3.5 8.5 12 13l8.5-4.5L12 4Z"/> <path d="M12 4 3.5 8.5 12 13l8.5-4.5L12 4Z"/><path d="M3.5 12.5 12 17l8.5-4.5"/><path d="M3.5 16.5 12 21l8.5-4.5"/></svg></div>
@@ -743,8 +745,8 @@
                 <div class="bio-item" onclick="openSingleStepEditor('goal')"><span class="bio-edit-hint"><svg class="nx-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg></span><div class="bio-label">Цель</div><div class="bio-val bio-val--sm" id="prof-goal-short">--</div></div>
                 <div class="bio-item" onclick="openSingleStepEditor('mealsCount')"><span class="bio-edit-hint"><svg class="nx-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg></span><div class="bio-label">Приёмов пищи</div><div class="bio-val" id="prof-meals-count">--</div></div>
                 <div class="bio-item" onclick="openSingleStepEditor('appetiteLevel')"><span class="bio-edit-hint"><svg class="nx-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg></span><div class="bio-label">Аппетит (1–5)</div><div class="bio-val bio-val--sm" id="prof-appetite">--</div></div>
-                <div class="bio-item" onclick="openSingleStepEditor('preferencesText')"><span class="bio-edit-hint"><svg class="nx-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg></span><div class="bio-label">Предпочтения</div><div class="bio-val bio-val--sm" id="prof-prefs-short">Стандарт</div></div>
-                <div class="bio-item" onclick="toggleVeganMode()"><span class="bio-edit-hint"><svg class="nx-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg></span><div class="bio-label">Веганское меню</div><div class="bio-val bio-val--sm" id="prof-vegan">Выкл</div></div>
+                <div class="bio-item" onclick="openMenuSettingsModal()"><span class="bio-edit-hint"><svg class="nx-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg></span><div class="bio-label">Предпочтения</div><div class="bio-val bio-val--sm" id="prof-prefs-short">Стандарт</div></div>
+                <div class="bio-item" onclick="openMenuSettingsModal()"><span class="bio-edit-hint"><svg class="nx-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg></span><div class="bio-label">Веганское меню</div><div class="bio-val bio-val--sm" id="prof-vegan">Выкл</div></div>
             </div>
 
             <div class="section-header" data-nx-stagger>
@@ -1327,8 +1329,33 @@
     <div id="menu-settings-modal" class="modal-overlay hidden" onclick="if(event.target===this) closeModal('menu-settings-modal')">
         <div class="modal-sheet">
             <div class="sheet-handle"></div>
-            <div class="modal-title">Настроить меню</div>
-            <div class="modal-sub">Можно выбрать сразу несколько режимов — изменения применяются мгновенно.</div>
+            <div class="modal-title">Моё питание</div>
+            <div class="modal-sub">Стиль и режимы применяются сразу; вкусы и ограничения — по кнопке сохранения.</div>
+            <div class="meal-preferences">
+                <label class="form-label" for="pref-favorites">Любимые продукты</label>
+                <input id="pref-favorites" class="meal-pref-input" maxlength="300" placeholder="Например: курица, гречка" autocomplete="off">
+                <div class="meal-pref-hint">Чаще предлагать блюда с этими продуктами, если они есть в базе.</div>
+                <label class="form-label" for="pref-less">Предпочитаю реже</label>
+                <input id="pref-less" class="meal-pref-input" maxlength="300" placeholder="Например: грибы, рыба" autocomplete="off">
+                <div class="meal-pref-hint">Мягкое пожелание, а не исключение: такие блюда всё ещё могут появиться.</div>
+                <label class="form-label" for="pref-exclusions">Исключить продукты</label>
+                <textarea id="pref-exclusions" class="meal-pref-input" rows="2" maxlength="500" placeholder="Продукты через запятую"></textarea>
+                <div class="meal-pref-hint">Фильтр основан на тексте и может пропустить ингредиенты или следы аллергенов. Проверяйте состав самостоятельно. Не вводите медицинские или контактные данные.</div>
+                <div class="meal-pref-grid">
+                    <label class="form-label" for="pref-meal-count">Приёмов пищи
+                        <select id="pref-meal-count" class="meal-pref-input"><option value="3">3</option><option value="4">4</option><option value="5">5</option></select>
+                    </label>
+                    <label class="form-label" for="pref-cook-time">Время готовки
+                        <select id="pref-cook-time" class="meal-pref-input"><option value="0">Любое</option><option value="15">До 15 мин</option><option value="30">До 30 мин</option><option value="45">До 45 мин</option><option value="60">До 60 мин</option></select>
+                    </label>
+                </div>
+                <div class="meal-pref-hint">Время — предпочтение, не строгий предел. Вкусовые поля и время сохраняются только на этом устройстве.</div>
+                <label class="meal-pref-vegan"><input type="checkbox" id="pref-vegan"> Веганское меню</label>
+                <div class="meal-pref-hint">Изменения затронут незавершённые блюда. Съеденные и закреплённые блюда сохраняются; проверяйте их состав после изменения ограничений.</div>
+                <p id="meal-pref-error" role="alert" class="meal-pref-error"></p>
+                <button id="meal-pref-save" type="button" class="nx-cta-pill" onclick="saveMealPreferences()">Сохранить и обновить рацион</button>
+            </div>
+            <div class="form-label">Настройки плана</div>
 
             <div class="form-label">Стиль блюд</div>
             <div class="sheet-style-row" id="cuisine-style-pills">
@@ -1380,7 +1407,7 @@
                 <span id="overlap-toggle-badge" class="precision-pill">ВКЛ</span>
             </div>
 
-            <button class="nx-cta-pill" onclick="closeModal('menu-settings-modal')">Готово</button>
+            <button class="btn-cancel nx-w-full" onclick="closeModal('menu-settings-modal')">Закрыть</button>
         </div>
     </div>
 

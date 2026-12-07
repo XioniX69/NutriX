@@ -1,3 +1,5 @@
+import { parseTasteList } from "./taste.js";
+import { fetchWithTimeout } from "./network.js";
 /* =========================================================================
    NUTRIX v10 — src/ui.js
    Темы (auto/obsidian/daylight), 5-шаговый онбординг (мульти-спорт),
@@ -20,6 +22,7 @@ import {
     GOALS_V4,
     APPETITE_LEVELS,
     escapeHtml,
+    escapeInlineJsString,
     pluralRu,
     formatCountRu,
     getTodayStr,
@@ -69,9 +72,11 @@ import {
     syncSelectedDayMeals,
     recordTodaySnapshot,
     CloudSync,
+    runWithLoader,
     saveState,
     applySmoothTargetTransition,
     calculateAccurateProductNutrition,
+    loadProductCatalog,
     getActiveSubTable
 } from "./storage.js";
 
@@ -146,6 +151,8 @@ export function showToast(text) {
 
 export const NutriXLoader = {
     _raf: null,
+    _timer: null,
+    _token: 0,
     run(stages, onComplete, durationMs = 480) {
         const overlay = document.getElementById("nx-loader");
         const arc = document.getElementById("nx-loader-arc");
@@ -157,6 +164,19 @@ export const NutriXLoader = {
         const circ = 376.99;
         overlay.classList.add("visible");
         const t0 = performance.now();
+        cancelAnimationFrame(this._raf);
+        clearTimeout(this._timer);
+        const token = ++this._token;
+        let finished = false;
+        const finish = () => {
+            if (finished || token !== this._token) return;
+            finished = true;
+            cancelAnimationFrame(this._raf);
+            clearTimeout(this._timer);
+            overlay.classList.remove("visible");
+            try { onComplete?.(); } catch (e) { showToast(e.message || "Не удалось завершить операцию. Повторите попытку."); }
+        };
+        this._timer = setTimeout(finish, Math.max(200, durationMs) + 1000);
 
         const tick = (now) => {
             const p = Math.min(1, (now - t0) / Math.max(200, durationMs));
@@ -174,13 +194,9 @@ export const NutriXLoader = {
             if (p < 1) {
                 this._raf = requestAnimationFrame(tick);
             } else {
-                setTimeout(() => {
-                    overlay.classList.remove("visible");
-                    onComplete?.();
-                }, 90);
+                setTimeout(finish, 90);
             }
         };
-        cancelAnimationFrame(this._raf);
         this._raf = requestAnimationFrame(tick);
     }
 };
@@ -883,6 +899,8 @@ export function finishOnboardingWizard() {
     const isSingle = Boolean(wizardSingleEditField);
 
     const cleanUser = {
+        ...(appState.user || {}),
+        isVegan: Boolean(appState.user?.isVegan),
         gender: wizardDraft.gender || "male",
         age: Math.max(14, Math.min(95, Number(wizardDraft.age) || 20)),
         height: Math.max(120, Math.min(230, Number(wizardDraft.height) || 178)),
@@ -1265,7 +1283,8 @@ export function swapSingleMeal(mealId) {
             return (scoreRecipeForUser(b, appState.user) + bRep) - (scoreRecipeForUser(a, appState.user) + aRep);
         });
     const top = pool.slice(0, Math.min(pool.length, 10));
-    const nextMaster = top[Math.floor(Math.random() * top.length)] || store.MASTER_RECIPES_DB[0];
+    const nextMaster = top[Math.floor(Math.random() * top.length)];
+    if (!nextMaster) { showToast("Нет подходящей замены. Измените ограничения и попробуйте снова."); return; }
 
     const replaced = scaleMasterRecipeToMeal(nextMaster, cur.name, cur.slotKey || "lunch", cur.id, cur.kcal);
     replaced.eaten = false;
@@ -1538,8 +1557,21 @@ export function openMenuSettingsModal() {
     haptic("light");
 }
 
-function syncMenuSettingsSheetState() {
+function syncMenuSettingsSheetState(resetForm = true) {
     if (!appState.user) return;
+    if (resetForm) {
+    const u = appState.user;
+    const setValue = (id, value) => { const el = document.getElementById(id); if (el) el.value = value; };
+    setValue("pref-favorites", parseTasteList(u.favoriteFoods).join(", "));
+    setValue("pref-less", parseTasteList(u.lessPreferredFoods).join(", "));
+    setValue("pref-exclusions", u.preferencesText || "");
+    setValue("pref-cook-time", String(u.preferredCookMinutes || 0));
+    setValue("pref-meal-count", String([3, 4, 5].includes(Number(u.mealsCount)) ? Number(u.mealsCount) : 4));
+    const vegan = document.getElementById("pref-vegan");
+    if (vegan) vegan.checked = Boolean(u.isVegan);
+    const error = document.getElementById("meal-pref-error");
+    if (error) error.textContent = "";
+    }
     const curStyle = appState.user.cuisineStyle || "balanced";
     document.querySelectorAll("#cuisine-style-pills .sheet-style-btn").forEach(b => {
         b.classList.toggle("active", b.dataset.style === curStyle);
@@ -1554,6 +1586,47 @@ function syncMenuSettingsSheetState() {
 
     const overlapBadge = document.getElementById("overlap-toggle-badge");
     if (overlapBadge) overlapBadge.innerText = appState.optimizeOverlap !== false ? "ВКЛ" : "ВЫКЛ";
+}
+
+export async function saveMealPreferences() {
+    if (!appState.user) return;
+    const value = id => String(document.getElementById(id)?.value || "").trim();
+    const button = document.getElementById("meal-pref-save");
+    const error = document.getElementById("meal-pref-error");
+    if (button) button.disabled = true;
+    if (error) error.textContent = "";
+    const previousUser = appState.user;
+    const previousWeek = appState.weekPlan;
+    const count = Number(value("pref-meal-count"));
+    const minutes = Number(value("pref-cook-time"));
+    const next = {
+        ...previousUser,
+        favoriteFoods: parseTasteList(value("pref-favorites")),
+        lessPreferredFoods: parseTasteList(value("pref-less")),
+        preferencesText: value("pref-exclusions").slice(0, 500),
+        preferredCookMinutes: [0, 15, 30, 45, 60].includes(minutes) ? minutes : 0,
+        mealsCount: [3, 4, 5].includes(count) ? count : 4,
+        isVegan: Boolean(document.getElementById("pref-vegan")?.checked)
+    };
+    try {
+        await runWithLoader("Подбираем меню с учётом твоих вкусов…", () => {
+            appState.user = next;
+            generateWeeklyPlanOptimized();
+            renderApp();
+        });
+        closeModal("menu-settings-modal");
+        showToast("Предпочтения сохранены, меню обновлено");
+        haptic("medium");
+    } catch (e) {
+        appState.user = previousUser;
+        appState.weekPlan = previousWeek;
+        syncSelectedDayMeals();
+        rebuildGroceryList();
+        saveState();
+        if (error) error.textContent = e.message || "Не удалось обновить меню. Измените настройки и повторите.";
+    } finally {
+        if (button) button.disabled = false;
+    }
 }
 
 function getActiveMenuBadgeHtml() {
@@ -1681,7 +1754,7 @@ export function setCuisineStyle(style) {
     const labels = { simple: "Простые блюда", balanced: "Сбалансированное меню", exotic: "Необычные блюда" };
 
     rebuildUneatenMealsForWeek();
-    syncMenuSettingsSheetState();
+    syncMenuSettingsSheetState(false);
     renderApp();
     showToast(`Стиль: ${labels[style]}`);
     haptic("medium");
@@ -1710,7 +1783,7 @@ export function togglePlanMode(mode) {
     if (modes.includes("budget") || modes.includes("mealprep")) appState.optimizeOverlap = true;
 
     generateWeeklyPlanOptimized();
-    syncMenuSettingsSheetState();
+    syncMenuSettingsSheetState(false);
     renderApp();
     if (conflictMsg) {
         showToast(conflictMsg);
@@ -1727,7 +1800,7 @@ export function clearAllPlanModes() {
     appState.user.planModes = [];
     appState.user.planMode = null;
     generateWeeklyPlanOptimized();
-    syncMenuSettingsSheetState();
+    syncMenuSettingsSheetState(false);
     renderApp();
     showToast("Режимы меню сброшены");
     haptic("light");
@@ -1824,7 +1897,7 @@ export function renderNutritionDiary() {
 }
 
 export function regenerateCurrentDay() {
-    runWithLoader("Подбираем новые блюда дня…", () => {
+    return runWithLoader("Подбираем новые блюда дня…", () => {
 
     store.variationSeed++;
     appState.weekPlan[store.selectedDayIndex].meals = buildMealsForOneDay(store.selectedDayIndex, store.variationSeed);
@@ -1834,21 +1907,20 @@ export function regenerateCurrentDay() {
     renderApp();
     showToast(`${WEEK_DAYS[store.selectedDayIndex].full}: меню обновлено`);
     haptic("medium");
-    });
+    }).catch(e => showToast(e.message || "Не удалось обновить меню. Повторите попытку."));
 }
 
 export function regenerateFullWeek() {
-    runWithLoader("Пересобираем неделю под БЖУ…", () => {
+    const previousWeek = appState.weekPlan;
+    return runWithLoader("Пересобираем неделю под БЖУ…", () => {
 
     store.variationSeed++;
-    appState.weekPlan.forEach(d => {
-        d.meals = (d.meals || []).filter(m => !m.isOffPlan).map(m => Object.assign({}, m, { eaten: false }));
-    });
+    appState.weekPlan = appState.weekPlan.map(d => ({ ...d, meals: (d.meals || []).filter(m => !m.isOffPlan).map(m => ({ ...m, eaten: false })) }));
     generateWeeklyPlanOptimized();
     renderApp();
     showToast("Недельный план обновлён");
     haptic("medium");
-    });
+    }).catch(e => { appState.weekPlan = previousWeek; syncSelectedDayMeals(); showToast(e.message || "Не удалось обновить меню. Повторите попытку."); });
 }
 
 /* =========================================================================
@@ -2004,7 +2076,7 @@ function renderDetailCookingSteps(meal) {
             ? `<span class="step-duration-pill">${renderIcon("clock", { size: 11 })}<span>${Number(st.duration_min)} мин</span></span>`
             : "";
         return `
-        <div class="step-item ${isDone ? "done" : ""}" onclick="toggleDetailStepDone('${escapeHtml(meal.id)}', ${i})">
+        <div class="step-item ${isDone ? "done" : ""}" onclick="toggleDetailStepDone('${escapeInlineJsString(meal.id)}', ${i})">
             <div class="step-num">${isDone ? renderIcon("check", { size: 13, strokeWidth: 2.3 }) : (Number(st.step_number) || i + 1)}</div>
             <div class="nx-flex-1">
                 <div class="step-stage-header">
@@ -2158,11 +2230,11 @@ function renderDetailIngredientsWithOneClickSubs(meal) {
         const subChips = subs.map((s, sIdx) => {
             const dK = Math.round((s.dKcal || 0) * ((Number(ing.weight) || 100) / 100));
             const dStr = dK !== 0 ? ` (${dK > 0 ? "+" : ""}${dK} ккал)` : "";
-            return `<button type="button" class="inline-sub-chip" onclick="applyInlineDetailSub('${escapeHtml(meal.id)}', ${idx}, ${sIdx})">${renderIcon("swap", { size: 12 })}<span>${escapeHtml(s.target.split("(")[0].trim())}${dStr}</span></button>`;
+            return `<button type="button" class="inline-sub-chip" onclick="applyInlineDetailSub('${escapeInlineJsString(meal.id)}', ${idx}, ${sIdx})">${renderIcon("swap", { size: 12 })}<span>${escapeHtml(s.target.split("(")[0].trim())}${dStr}</span></button>`;
         }).join("");
 
         const revertBtn = ing.originalSnapshot
-            ? `<button type="button" class="inline-sub-chip revert" onclick="revertInlineDetailSub('${escapeHtml(meal.id)}', ${idx})">${renderIcon("undo", { size: 12 })}<span>Вернуть «${escapeHtml(ing.originalSnapshot.name.split("(")[0].trim())}»</span></button>`
+            ? `<button type="button" class="inline-sub-chip revert" onclick="revertInlineDetailSub('${escapeInlineJsString(meal.id)}', ${idx})">${renderIcon("undo", { size: 12 })}<span>Вернуть «${escapeHtml(ing.originalSnapshot.name.split("(")[0].trim())}»</span></button>`
             : "";
 
         return `
@@ -2254,6 +2326,7 @@ export function togglePinMealFromDetail() { if (store.activeDetailMealId) toggle
    КАТАЛОГ РЕЦЕПТОВ («ДЛЯ ТЕБЯ» С ФИЛЬТРАЦИЕЙ ОГРАНИЧЕНИЙ И СКОРИНГОМ)
    ========================================================================= */
 let _catSearchTimer = null;
+const _recipeSearchCache = new WeakMap();
 export function debouncedCatalogSearch(val) {
     catalogSearchQuery = (val || "").trim().toLowerCase();
     clearTimeout(_catSearchTimer);
@@ -2268,6 +2341,20 @@ export function setCatalogFilter(filter, btnEl) {
     hapticSelect();
 }
 
+function findRecipeMatches(query, limit) {
+    const hits = [];
+    for (const recipe of store.MASTER_RECIPES_DB) {
+        let blob = _recipeSearchCache.get(recipe);
+        if (blob === undefined) {
+            blob = `${recipe.title_ru || ""} ${recipe.primary_category_ru || ""} ${(recipe.ingredients || []).map(i => i.name || "").join(" ")}`.toLowerCase();
+            _recipeSearchCache.set(recipe, blob);
+        }
+        if (blob.includes(query)) hits.push(recipe);
+        if (hits.length >= limit) break;
+    }
+    return hits;
+}
+
 export function renderRecipesCatalog() {
     const box = document.getElementById("recipes-catalog-list");
     if (!box) return;
@@ -2277,7 +2364,10 @@ export function renderRecipesCatalog() {
         if (isProdTab) {
             box.innerHTML = `<div class="hint-ref-box nx-text-center">Загружаем каталог из 6 500 продуктов…</div>`;
         }
-        loadProductCatalog().then(() => renderRecipesCatalog());
+        loadProductCatalog().then(() => {
+            if (store.PRODUCT_CATALOG_LOADED) renderRecipesCatalog();
+            else if (isProdTab) box.innerHTML = `<div class="hint-ref-box nx-text-center">Не удалось загрузить каталог. <button type="button" onclick="renderRecipesCatalog()">Повторить</button></div>`;
+        });
         if (isProdTab) return;
     }
 
@@ -2301,7 +2391,7 @@ export function renderRecipesCatalog() {
             const ft = Math.round(p.f100 * mult);
             const cb = Math.round(p.c100 * mult);
             return `
-                <div class="nx-cat-row" onclick="addCatalogProductToSelectedDay('${escapeHtml(p.id)}')">
+                <div class="nx-cat-row" data-item-id="${escapeHtml(p.id)}" onclick="addCatalogProductToSelectedDay(this.dataset.itemId)">
                     <div class="nx-flex-1">
                         <div class="nx-cat-title">${escapeHtml(p.name)}</div>
                         ${(p.type === "sport" || /протеин|креатин|омега|витамин|коллаген|bcaa|бад/i.test(p.name)) ? `<div class="nx-bad-badge">БАД. Не является лекарственным средством</div>` : ""}
@@ -2318,7 +2408,7 @@ export function renderRecipesCatalog() {
     }
 
     let list = store.MASTER_RECIPES_DB.filter(r => {
-        if (activeCatalogFilter === "all" && appState.user && !recipeMatchesUserConstraints(r, appState.user)) return false;
+        if (appState.user && !recipeMatchesUserConstraints(r, appState.user)) return false;
         if (activeCatalogFilter === "high_protein" && (r.nutrition?.serving_protein_g || 0) < 35) return false;
         if (activeCatalogFilter === "quick" && (r.total_time_min || 20) > 15) return false;
         if (activeCatalogFilter === "breakfast" && r.meal_type !== "Завтрак") return false;
@@ -2326,7 +2416,11 @@ export function renderRecipesCatalog() {
         if (activeCatalogFilter === "snack" && r.meal_type !== "Перекус") return false;
         if (activeCatalogFilter === "dessert" && r.meal_type !== "Десерт") return false;
         if (catalogSearchQuery) {
-            const blob = (r.title_ru + " " + (r.primary_category_ru || "") + " " + (r.ingredients || []).map(i => i.name).join(" ")).toLowerCase();
+            let blob = _recipeSearchCache.get(r);
+            if (blob === undefined) {
+                blob = `${r.title_ru || ""} ${r.primary_category_ru || ""} ${(r.ingredients || []).map(i => i.name).join(" ")}`.toLowerCase();
+                _recipeSearchCache.set(r, blob);
+            }
             if (!blob.includes(catalogSearchQuery)) return false;
         }
         return true;
@@ -2350,7 +2444,7 @@ export function renderRecipesCatalog() {
     const recipesHtml = recipeItems.map(r => {
         const n = r.nutrition || {};
         return `
-            <div class="nx-cat-row" onclick="assignCatalogRecipeToSelectedDay('${escapeHtml(r.recipe_id)}')">
+            <div class="nx-cat-row" data-item-id="${escapeHtml(r.recipe_id)}" onclick="assignCatalogRecipeToSelectedDay(this.dataset.itemId)">
                 <div class="nx-flex-1">
                     <div class="nx-cat-title">${escapeHtml(r.title_ru)}</div>
                     <div class="nx-cat-meta">
@@ -2370,7 +2464,7 @@ export function renderRecipesCatalog() {
         const ft = Math.round(p.f100 * mult);
         const cb = Math.round(p.c100 * mult);
         return `
-            <div class="nx-cat-row" onclick="addCatalogProductToSelectedDay('${escapeHtml(p.id)}')">
+            <div class="nx-cat-row" data-item-id="${escapeHtml(p.id)}" onclick="addCatalogProductToSelectedDay(this.dataset.itemId)">
                 <div class="nx-flex-1">
                     <div class="nx-cat-title">${escapeHtml(p.name)}</div>
                     <div class="nx-cat-meta">
@@ -2651,6 +2745,7 @@ export function setGroceryPeriod(days) {
 export function toggleOverlapOptimization() {
     appState.optimizeOverlap = !(appState.optimizeOverlap !== false);
     generateWeeklyPlanOptimized();
+    syncMenuSettingsSheetState(false);
     renderApp();
     showToast(appState.optimizeOverlap ? "Оптимизация остатков включена" : "Оптимизация остатков выключена");
     haptic("light");
@@ -2796,7 +2891,7 @@ function renderFamilyGroceryChrome() {
                         <span>${visibleUrgents.length}</span>
                     </div>
                     ${visibleUrgents.map(u => `
-                        <div class="grocery-row ${u.checked ? "checked" : ""}" onclick="toggleFamilyUrgentItem('${escapeHtml(u.id)}', ${u.checked ? "false" : "true"})">
+                        <div class="grocery-row ${u.checked ? "checked" : ""}" onclick="toggleFamilyUrgentItem('${escapeInlineJsString(u.id)}', ${u.checked ? "false" : "true"})">
                             <div class="g-left">
                                 <div class="custom-checkbox">${u.checked ? renderIcon("check", { size: 12, strokeWidth: 2.4 }) : ""}</div>
                                 <div class="nx-minw0">
@@ -2864,8 +2959,8 @@ export function renderGroceriesList() {
         html += `<div class="dept-header">${escapeHtml(group)}</div><div class="grocery-dept-card">`;
 
         visible.forEach(item => {
-            const encName = encodeURIComponent(item.name);
-            const encAlt = encodeURIComponent(item.alt || "");
+            const encName = encodeURIComponent(item.name).replace(/'/g, "%27");
+            const encAlt = encodeURIComponent(item.alt || "").replace(/'/g, "%27");
             const packMain = item.packLabel || (item.weight > 0 ? `${item.weight} г` : "по вкусу");
             const packSub = item.gramsSub ? `<div class="g-pack-sub ${item.checkHome ? "home-hint" : ""}">${escapeHtml(item.gramsSub)}</div>` : "";
             const hasSubs = findInlineSubs(item.name, item.alt).length > 0;
@@ -2904,7 +2999,7 @@ export function renderGroceriesList() {
                 <span class="grocery-group-cnt">${pantryNames.length}</span>
             </div>`;
         pantryNames.forEach(pName => {
-            const pEnc = encodeURIComponent(pName);
+            const pEnc = encodeURIComponent(pName).replace(/'/g, "%27");
             html += `
                 <div class="grocery-row grocery-row--pantry">
                     <div class="g-left">
@@ -3256,7 +3351,7 @@ export function openChooseMealSheet(fromCatalog = false) {
     syncSelectedDayMeals();
     const listEl = document.getElementById("choose-meal-list");
     listEl.innerHTML = (appState.meals || []).map(m => `
-        <div class="choice-card" onclick="handleMealChoiceClick('${escapeHtml(m.id)}')">
+        <div class="choice-card" onclick="handleMealChoiceClick('${escapeInlineJsString(m.id)}')">
             <div class="nx-minw0">
                 <div class="choice-title">${escapeHtml(m.name)} · ${Number(m.kcal) || 0} ккал</div>
                 <div class="choice-sub">${escapeHtml(m.dishTitle)}</div>
@@ -3310,7 +3405,7 @@ function renderSavedCustomMealsInModal() {
     if (countEl) countEl.innerText = `${list.length} / ${MAX_SAVED_CUSTOM_MEALS}`;
 
     listEl.innerHTML = list.map(item => `
-        <div class="saved-meal-row" onclick="applySavedCustomMealToSlot('${escapeHtml(item.id)}')">
+        <div class="saved-meal-row" onclick="applySavedCustomMealToSlot('${escapeInlineJsString(item.id)}')">
             <div class="nx-flex-1">
                 <div class="cloud-sync-title">${escapeHtml(item.title)}</div>
                 <div class="ing-meta">
@@ -3318,7 +3413,7 @@ function renderSavedCustomMealsInModal() {
                     · Б ${Number(item.protein) || 0} / Ж ${Number(item.fat) || 0} / У ${Number(item.carbs) || 0} · ${Number(item.weight) || 250} г
                 </div>
             </div>
-            <button type="button" class="saved-meal-del" title="Удалить из Моих блюд" aria-label="Удалить" onclick="event.stopPropagation(); deleteSavedCustomMeal('${escapeHtml(item.id)}')">${renderIcon("close", { size: 14 })}</button>
+            <button type="button" class="saved-meal-del" title="Удалить из Моих блюд" aria-label="Удалить" onclick="event.stopPropagation(); deleteSavedCustomMeal('${escapeInlineJsString(item.id)}')">${renderIcon("close", { size: 14 })}</button>
         </div>
     `).join("");
 }
@@ -3391,20 +3486,25 @@ export function quickSwapFromModal() {
     if (mealId) swapSingleMeal(mealId);
 }
 
+let _editSearchTimer;
 export function searchMasterRecipesInModal(query) {
+    clearTimeout(_editSearchTimer);
+    _editSearchTimer = setTimeout(() => renderMasterRecipeSearch(query), 180);
+}
+
+function renderMasterRecipeSearch(query) {
     const box = document.getElementById("db-recipe-search-results");
     const q = (query || "").trim().toLowerCase();
+    if (!box) return;
     if (q.length < 2) { box.classList.add("hidden"); return; }
 
-    const hits = store.MASTER_RECIPES_DB.filter(r =>
-        r.title_ru.toLowerCase().includes(q) || (r.ingredients || []).some(i => i.name.toLowerCase().includes(q))
-    ).slice(0, 12);
+    const hits = findRecipeMatches(q, 12);
 
     if (!hits.length) {
         box.innerHTML = `<div style="padding:10px; font-size:12px; color:var(--nx-text-muted); text-align:center;">Рецепты не найдены</div>`;
     } else {
         box.innerHTML = hits.map(r => `
-            <div class="db-search-item" onclick="selectMasterRecipeInModal('${escapeHtml(r.recipe_id)}')">
+            <div class="db-search-item" onclick="selectMasterRecipeInModal('${escapeInlineJsString(r.recipe_id)}')">
                 <div style="font-size:13px; font-weight:700;">${escapeHtml(r.title_ru)}</div>
                 <span style="font-size:11px; color:var(--nx-mint); white-space:nowrap;">${Math.round(r.nutrition?.serving_kcal || 400)} ккал</span>
             </div>`).join("");
@@ -3632,7 +3732,7 @@ export async function refreshAdminStats() {
     logEl.innerText = `[${new Date().toLocaleTimeString()}] Опрос ${url}/admin/stats…`;
 
     try {
-        const res = await fetch(`${url}/admin/stats`, {
+        const res = await fetchWithTimeout(`${url}/admin/stats`, {
             headers: getWorkerHeaders(false)
         });
         const ms = Math.round(performance.now() - t0);
@@ -3720,7 +3820,7 @@ function renderSavedMealsInAddModal() {
     }
     section.classList.remove("hidden");
     listEl.innerHTML = saved.slice(0, 12).map(item => `
-        <div class="saved-meal-row" onclick="addSavedCustomMealAsNew('${escapeHtml(item.id)}')">
+        <div class="saved-meal-row" onclick="addSavedCustomMealAsNew('${escapeInlineJsString(item.id)}')">
             <div class="nx-flex-1">
                 <div class="cloud-sync-title">${escapeHtml(item.title)}</div>
                 <div class="ing-meta">${Number(item.kcal)} ккал · Б ${Number(item.protein)} · Ж ${Number(item.fat)} · У ${Number(item.carbs)}</div>
@@ -3803,7 +3903,13 @@ export function addSavedCustomMealAsNew(savedId) {
     });
 }
 
+let _addSearchTimer;
 export function searchRecipesInAddModal(query) {
+    clearTimeout(_addSearchTimer);
+    _addSearchTimer = setTimeout(() => renderAddRecipeSearch(query), 180);
+}
+
+function renderAddRecipeSearch(query) {
     const box = document.getElementById("add-recipe-search-results");
     if (!box) return;
     const q = (query || "").trim().toLowerCase();
@@ -3811,10 +3917,7 @@ export function searchRecipesInAddModal(query) {
         box.classList.add("hidden");
         return;
     }
-    const hits = store.MASTER_RECIPES_DB.filter(r =>
-        (r.title_ru || "").toLowerCase().includes(q)
-        || (r.ingredients || []).some(i => (i.name || "").toLowerCase().includes(q))
-    ).slice(0, 10);
+    const hits = findRecipeMatches(q, 10);
 
     if (!hits.length) {
         box.innerHTML = `<div style="padding:10px 12px; font-size:12px; color:var(--nx-text-muted);">Ничего не нашлось — введи продукт ниже.</div>`;
@@ -3823,7 +3926,7 @@ export function searchRecipesInAddModal(query) {
     }
 
     box.innerHTML = hits.map(r => `
-        <div class="db-search-item" onclick="addMasterRecipeAsNew('${escapeHtml(r.recipe_id)}')">
+        <div class="db-search-item" onclick="addMasterRecipeAsNew('${escapeInlineJsString(r.recipe_id)}')">
             <div class="nx-flex-1">
                 <div class="cloud-sync-title">${escapeHtml(r.title_ru)}</div>
                 <div class="ing-meta">${Math.round(r.nutrition?.serving_kcal || 350)} ккал · ${r.total_time_min || 15} мин</div>
@@ -4425,9 +4528,9 @@ export function renderDinnerVoteModal() {
                 </div>
                 <div class="ing-meta">${Number(cand.kcal)} ккал · ${Number(cand.time_min)} мин${voters ? ` · голосов: ${voters}` : ""}</div>
                 <div class="vote-btns-row">
-                    <button type="button" class="vote-btn ${myChoice === 2 ? "active" : ""}" onclick="castFamilyVoteClick('${escapeHtml(vote.id)}', '${escapeHtml(cand.recipe_id)}', 2)">Хочу</button>
-                    <button type="button" class="vote-btn ${myChoice === 1 ? "active" : ""}" onclick="castFamilyVoteClick('${escapeHtml(vote.id)}', '${escapeHtml(cand.recipe_id)}', 1)">Нормально</button>
-                    <button type="button" class="vote-btn dislike ${myChoice === -1 ? "active" : ""}" onclick="castFamilyVoteClick('${escapeHtml(vote.id)}', '${escapeHtml(cand.recipe_id)}', -1)">Не сегодня</button>
+                    <button type="button" class="vote-btn ${myChoice === 2 ? "active" : ""}" onclick="castFamilyVoteClick('${escapeInlineJsString(vote.id)}', '${escapeInlineJsString(cand.recipe_id)}', 2)">Хочу</button>
+                    <button type="button" class="vote-btn ${myChoice === 1 ? "active" : ""}" onclick="castFamilyVoteClick('${escapeInlineJsString(vote.id)}', '${escapeInlineJsString(cand.recipe_id)}', 1)">Нормально</button>
+                    <button type="button" class="vote-btn dislike ${myChoice === -1 ? "active" : ""}" onclick="castFamilyVoteClick('${escapeInlineJsString(vote.id)}', '${escapeInlineJsString(cand.recipe_id)}', -1)">Не сегодня</button>
                 </div>
             </div>`;
     }).join("");
@@ -4471,9 +4574,10 @@ export async function applyFamilyVoteWinner() {
 }
 export function toggleVeganMode() {
     if (!appState.user) return;
-    appState.user.isVegan = !appState.user.isVegan;
+    const previous = Boolean(appState.user.isVegan);
+    appState.user.isVegan = !previous;
     hapticSelect();
-    runWithLoader(
+    return runWithLoader(
         appState.user.isVegan ? "Собираем веганский рацион…" : "Возвращаем стандартный рацион…",
         () => {
             store.variationSeed = (Number(store.variationSeed) || 0) + 1;
@@ -4481,14 +4585,14 @@ export function toggleVeganMode() {
             renderApp();
             showToast(appState.user.isVegan ? "Веганское меню включено" : "Веганское меню выключено — веган-блюда скрыты");
         }
-    );
+    ).catch(e => { appState.user.isVegan = previous; showToast(e.message || "Не удалось обновить меню."); });
 }
 
 // 38-ФЗ (ОРД / erid): обязательная маркировка любых рекламных и партнёрских карточек
 export function renderAdBadge(item) {
     if (!item || !item.is_ad) return "";
     const adv = escapeHtml(item.advertiser_name || "[РЕКЛАМОДАТЕЛЬ, ИНН]");
-    const erid = escapeHtml(item.erid || "");
+    const erid = escapeInlineJsString(item.erid || "");
     return `<div class="nx-ad-bar"><span>Реклама · ${adv}</span>${erid ? `<button type="button" class="nx-ad-erid-btn" onclick="event.stopPropagation(); copyAdErid('${erid}')" title="Скопировать erid">•••</button>` : ""}</div>`;
 }
 

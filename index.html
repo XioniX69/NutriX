@@ -108,7 +108,7 @@
                         <div class="wp-icon"><svg class="nx-icon nx-icon--active" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="icon-duotone" d="M13 2.75 4.75 13.5H11l-1 7.75 9.25-10.75H13l0-7.75Z"/> <path d="M13 2.75 4.75 13.5H11l-1 7.75 9.25-10.75H13V2.75Z"/></svg></div>
                         <div>
                             <div class="wp-title">Zero Guilt AI и единый профиль</div>
-                            <div class="wp-desc">Синхронизация между телефоном и ПК. Съел что-то вне плана — AI мягко сбалансирует остаток дня.</div>
+                            <div class="wp-desc">Синхронизация между телефоном и ПК. Добавляй еду вне плана и отслеживай её относительно своей цели.</div>
                         </div>
                     </div>
                 </div>
@@ -249,7 +249,7 @@
                     </div>
                     <div class="nx-text-right">
                         <div class="nx-ring-stat-val" id="home-kcal-goal">0</div>
-                        <div class="nx-ring-stat-lbl">План дня</div>
+                        <div class="nx-ring-stat-lbl">Цель дня</div>
                     </div>
                 </div>
 
@@ -273,6 +273,7 @@
                         <div class="nx-bar-track nx-bar-track--thin"><div id="home-c-bar" class="nx-bar-fill carb" style="width: 0%;"></div></div>
                     </div>
                 </div>
+                <div id="home-target-summary" class="nx-plan-summary" aria-live="polite"></div>
             </div>
 
             <div id="home-streak-tree-card" class="nx-streak-tree-card is-wilted" role="button" tabindex="0" onclick="openStreakTreeModal()" data-nx-stagger></div>
@@ -280,7 +281,7 @@
             <button id="home-complete-day-btn" class="nx-complete-day-btn" onclick="toggleCompleteWholeDay(getTodayDayIndex())" data-nx-stagger>
                 <span class="nx-complete-day-left">
                     <svg class="nx-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle class="icon-duotone" cx="12" cy="12" r="8.5"/> <circle cx="12" cy="12" r="8.5"/><path d="m8.75 12.25 2.25 2.25 4.5-4.75"/></svg>
-                    <span id="home-complete-day-label">Отметить: план дня выполнен</span>
+                    <span id="home-complete-day-label">Отметить все блюда</span>
                 </span>
                 <span id="home-complete-day-meta" class="nx-complete-day-meta">0 / 4</span>
             </button>
@@ -313,10 +314,6 @@
                     <button type="button" class="nx-v15-pill" onclick="openFridgeMatchModal()">
                         <svg class="nx-icon nx-icon--active" width="16" height="16" viewBox="0 0 24 24" fill="none"><rect x="5" y="2.8" width="14" height="18.4" rx="2.6" stroke="currentColor" stroke-width="1.8"/><path d="M5 10h14M8.5 6v2M8.5 13v3.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
                         <span>Холодильник</span>
-                    </button>
-                    <button type="button" class="nx-v15-pill" onclick="toggleTrainingDayMode()">
-                        <svg class="nx-icon nx-icon--active" width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
-                        <span>Тренировка</span><span class="nx-pro-inline-tag">PRO</span>
                     </button>
                     <button type="button" class="nx-v15-pill" onclick="openRebalanceModal()">
                         <svg class="nx-icon nx-icon--active" width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M12 4v16M5 8h14M7 8l-2 6h4l-2-6Zm10 0-2 6h4l-2-6Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
@@ -461,6 +458,17 @@
                 </div>
             </div>
 
+            <button type="button" class="nx-delivery-card nx-budget-launch" onclick="openBudgetPlannerModal()">
+                    <span class="nx-delivery-icon">
+                        <svg class="nx-icon nx-icon--active" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M16 12.5h5"/><circle cx="17" cy="12.5" r="1"/></svg>
+                    </span>
+                    <span class="nx-delivery-body">
+                        <span class="nx-delivery-title">Рацион под бюджет <span class="nx-pro-inline-tag">PRO</span></span>
+                        <span class="nx-delivery-sub">Ориентир на неделю и доступные продукты</span>
+                    </span>
+                    <svg class="nx-icon nx-text-muted" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg>
+                </button>
+
             <div class="overlap-toggle-row" onclick="toggleOverlapOptimization()">
                 <div class="nx-row nx-minw0">
                     <svg class="nx-icon nx-text-accent" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle class="icon-duotone" cx="12" cy="12" r="7.5"/> <path d="M7.5 6.5A7.5 7.5 0 0 1 18.5 8"/><path d="M16 8h2.75V5.25"/><path d="M16.5 17.5A7.5 7.5 0 0 1 5.5 16"/><path d="M8 16H5.25v2.75"/></svg>
@@ -514,7 +522,7 @@
 
                 <div class="nx-day-energy-compact nx-bento-plate">
                     <div class="nx-bento-top nx-mb-8">
-                        <span class="nx-bento-chip">баланс дня</span>
+                        <span class="nx-bento-chip">съедено / цель</span>
                         <span class="nx-bento-pill-tag" id="nut-kcal-left">0 осталось</span>
                     </div>
                     <div class="nx-bento-metric nx-mb-10">
@@ -625,16 +633,7 @@
                     </span>
                     <svg class="nx-icon nx-text-muted" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg>
                 </button>
-                <button type="button" class="nx-delivery-card nx-budget-launch" onclick="openBudgetPlannerModal()">
-                    <span class="nx-delivery-icon">
-                        <svg class="nx-icon nx-icon--active" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M16 12.5h5"/><circle cx="17" cy="12.5" r="1"/></svg>
-                    </span>
-                    <span class="nx-delivery-body">
-                        <span class="nx-delivery-title">Рацион под бюджет <span class="nx-pro-inline-tag">PRO</span></span>
-                        <span class="nx-delivery-sub">Пересобрать неделю до 3 500–8 500 ₽ с экономией</span>
-                    </span>
-                    <svg class="nx-icon nx-text-muted" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg>
-                </button>
+
 
                 <div id="grocery-pantry-bar" class="pantry-summary-bar hidden" onclick="openPantryModal()">
                     <span class="nx-row"><svg class="nx-icon nx-text-accent" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="icon-duotone" d="M12 3.25 4.5 7.25v9.5L12 20.75l7.5-4v-9.5L12 3.25Z"/> <path d="M12 3.25 4.5 7.25v9.5L12 20.75l7.5-4v-9.5L12 3.25Z"/><path d="M4.5 7.25 12 11.25l7.5-4"/><path d="M12 11.25v9.5"/><path d="m8.25 5.25 7.5 4"/></svg><span>Есть дома: <strong id="grocery-pantry-count">0</strong></span></span>
@@ -1115,6 +1114,7 @@
 
                 <div class="section-title section-title--sm nx-mb-8">Особенности и аллергены</div>
                 <div id="detail-tags-list" class="chips-wrap"></div>
+                <div id="detail-nutrition-source" class="meal-pref-hint"></div>
 
                 <div class="editorial-callout editorial-callout--niko">
                     <div class="niko-callout-avatar">
@@ -1258,16 +1258,7 @@
 
             <div class="form-group">
                 <label class="form-label">Как учесть в норме дня?</label>
-                <div class="add-mode-toggle">
-                    <div id="add-mode-fit" class="add-mode-opt active" onclick="setAddMealBalanceMode('fit')">
-                        <div class="amo-t"><svg class="nx-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="icon-duotone" d="M4 13.5a2.75 2.75 0 0 0 5.5 0H4Zm10.5 0a2.75 2.75 0 0 0 5.5 0h-5.5Z"/> <path d="M12 4v16"/><path d="M7.5 20h9"/><path d="M5 7.5h14"/><path d="m6.75 7.5-2.5 6h5l-2.5-6Z"/><path d="m17.25 7.5-2.5 6h5l-2.5-6Z"/></svg><span>Вписать в норму</span></div>
-                        <div class="amo-s">Мягко уменьшит остаток дня</div>
-                    </div>
-                    <div id="add-mode-extra" class="add-mode-opt" onclick="setAddMealBalanceMode('extra')">
-                        <div class="amo-t"><svg class="nx-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg><span>Добавить сверху</span></div>
-                        <div class="amo-s">Не трогает остальные блюда</div>
-                    </div>
-                </div>
+                <div class="meal-pref-hint">Добавленная еда не меняет составленный рацион или цель; после отметки «съедено» попадёт в трекер.</div>
             </div>
 
             <div id="add-saved-meals-section" class="form-group hidden">
@@ -1276,22 +1267,29 @@
             </div>
 
             <div class="form-group">
-                <label class="form-label">Найти рецепт в базе (2 000 блюд)</label>
+                <label class="form-label">Найти рецепт в базе</label>
                 <input type="text" id="add-recipe-search-input" class="form-input" placeholder="Курица, творог, гречка…" oninput="searchRecipesInAddModal(this.value)">
                 <div id="add-recipe-search-results" class="db-search-results hidden"></div>
             </div>
 
             <div class="form-group">
+                <label class="form-label">Справочные продукты USDA</label>
+                <div class="meal-pref-hint">Сначала укажите ниже вес в граммах, затем выберите точное название. Значения на массу сырого продукта, без соусов и масла. Это усреднённые данные США, не состав конкретного бренда; готовый вес может отличаться.</div>
+                <div id="usda-reference-list" class="db-search-results"></div>
+                <div class="meal-pref-hint">Источник: <a href="https://fdc.nal.usda.gov/" target="_blank" rel="noopener noreferrer">USDA FoodData Central</a> · Foundation Foods, апрель 2026 · CC0.</div>
+            </div>
+
+            <div class="form-group">
                 <label class="form-label">Или введи свой продукт / блюдо</label>
-                <input type="text" id="add-meal-title" class="form-input" placeholder="Например: Протеиновый батончик, творог 5%">
+                <input type="text" id="add-meal-title" oninput="invalidateAddSource()" class="form-input" placeholder="Например: Протеиновый батончик, творог 5%">
                 <div class="meal-pref-hint">При расчёте название и порция могут отправляться внешнему AI-сервису. Не указывайте личные и медицинские данные; результат приблизительный.</div>
                 <div class="brand-weight-grid">
-                    <input type="text" id="add-meal-brand" class="form-input" placeholder="Бренд (необязательно)">
-                    <input type="number" id="add-meal-weight" class="form-input" placeholder="Вес (г)">
+                    <input type="text" id="add-meal-brand" oninput="invalidateAddSource()" class="form-input" placeholder="Бренд (необязательно)">
+                    <input type="number" id="add-meal-weight" oninput="invalidateAddSource()" class="form-input" placeholder="Вес (г)">
                 </div>
                 <button type="button" id="add-ai-btn" class="btn-ai-spark" onclick="runAddMealLookup()">
                     <svg class="nx-icon nx-icon--active" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="icon-duotone" d="m12 3 1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7L12 3Z"/> <path d="m12 3 1.65 5.1L18.75 9.75l-5.1 1.65L12 16.5l-1.65-5.1-5.1-1.65 5.1-1.65L12 3Z"/><path d="M18.5 15.5v3"/><path d="M17 17h3"/><path d="M5.5 16v2.5"/><path d="M4.25 17.25h2.5"/></svg>
-                    <span>Найти точное КБЖУ (этикетка / AI)</span>
+                    <span>Найти КБЖУ (база / AI)</span>
                 </button>
                 <div id="add-source-badge" class="source-verified-tag hidden">Найдено</div>
             </div>
@@ -1299,10 +1297,10 @@
             <div class="form-group">
                 <label class="form-label">КБЖУ порции</label>
                 <div class="manual-macros-grid">
-                    <div class="mini-inp-wrap"><label>Ккал</label><input type="number" id="add-kcal" class="mini-inp" placeholder="280"></div>
-                    <div class="mini-inp-wrap"><label>Белки</label><input type="number" id="add-p" class="mini-inp" placeholder="20"></div>
-                    <div class="mini-inp-wrap"><label>Жиры</label><input type="number" id="add-f" class="mini-inp" placeholder="10"></div>
-                    <div class="mini-inp-wrap"><label>Углеводы</label><input type="number" id="add-c" class="mini-inp" placeholder="28"></div>
+                    <div class="mini-inp-wrap"><label>Ккал</label><input type="number" id="add-kcal" oninput="invalidateAddSource()" class="mini-inp" placeholder="280"></div>
+                    <div class="mini-inp-wrap"><label>Белки</label><input type="number" id="add-p" oninput="invalidateAddSource()" class="mini-inp" placeholder="20"></div>
+                    <div class="mini-inp-wrap"><label>Жиры</label><input type="number" id="add-f" oninput="invalidateAddSource()" class="mini-inp" placeholder="10"></div>
+                    <div class="mini-inp-wrap"><label>Углеводы</label><input type="number" id="add-c" oninput="invalidateAddSource()" class="mini-inp" placeholder="28"></div>
                 </div>
             </div>
 
@@ -1331,8 +1329,8 @@
     <div id="zero-guilt-modal" class="modal-overlay hidden" onclick="if(event.target===this) closeModal('zero-guilt-modal')">
         <div class="modal-sheet">
             <div class="sheet-handle"></div>
-            <div class="modal-title">Zero Guilt · Перебалансировка</div>
-            <div class="modal-sub">Опиши, что съел вне плана. Если укажешь бренд и вес — найдём точное КБЖУ по этикетке.</div>
+            <div class="modal-title">Zero Guilt · Вне плана</div>
+            <div class="modal-sub">Опиши, что съел вне плана. Можно найти приблизительные данные в базе или оценить с помощью AI. Сверяй данные с упаковкой.</div>
             <div class="form-group">
                 <label class="form-label">Что ты съел?</label>
                 <input type="text" id="zg-food-input" class="form-input" placeholder="Например: сырок творожный, шаурма, капучино">
@@ -1343,12 +1341,17 @@
                 </div>
             </div>
             <div class="form-group">
-                <label class="form-label">Калорийность вручную (если знаешь с упаковки)</label>
-                <input type="number" id="zg-kcal-override" class="form-input" placeholder="Оставь пустым для авторасчёта">
+                <label class="form-label">КБЖУ порции вручную (или оставьте все поля пустыми для оценки)</label>
+                <div class="manual-macros-grid">
+                    <div class="mini-inp-wrap"><label>Ккал</label><input type="number" id="zg-kcal-override" class="mini-inp"></div>
+                    <div class="mini-inp-wrap"><label>Белки</label><input type="number" id="zg-p" class="mini-inp"></div>
+                    <div class="mini-inp-wrap"><label>Жиры</label><input type="number" id="zg-f" class="mini-inp"></div>
+                    <div class="mini-inp-wrap"><label>Углеводы</label><input type="number" id="zg-c" class="mini-inp"></div>
+                </div>
             </div>
             <div class="modal-btns">
                 <button class="btn-cancel" onclick="closeModal('zero-guilt-modal')">Отмена</button>
-                <button id="zg-submit-btn" class="btn-submit" onclick="submitZeroGuilt()">Пересчитать день</button>
+                <button id="zg-submit-btn" class="btn-submit" onclick="submitZeroGuilt()">Добавить в дневник</button>
             </div>
         </div>
     </div>
@@ -1389,9 +1392,9 @@
                 </div>
                 <button type="button" id="ai-estimate-btn" class="btn-ai-spark" onclick="runAccurateProductLookup()">
                     <svg class="nx-icon nx-icon--active" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="icon-duotone" d="m12 3 1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7L12 3Z"/> <path d="m12 3 1.65 5.1L18.75 9.75l-5.1 1.65L12 16.5l-1.65-5.1-5.1-1.65 5.1-1.65L12 3Z"/><path d="M18.5 15.5v3"/><path d="M17 17h3"/><path d="M5.5 16v2.5"/><path d="M4.25 17.25h2.5"/></svg>
-                    <span>Найти точное КБЖУ (этикетка / AI)</span>
+                    <span>Найти КБЖУ (база / AI)</span>
                 </button>
-                <div id="edit-source-badge" class="source-verified-tag hidden">Найдено по этикетке</div>
+                <div id="edit-source-badge" class="source-verified-tag hidden">Источник</div>
             </div>
 
             <div class="form-group">

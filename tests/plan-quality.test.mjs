@@ -60,7 +60,7 @@ test('scaled recipe uses one portion factor for calories, macros and ingredients
   assert.equal(capped.kcal, 960);
 });
 
-test('daily totals include consumed off-plan food and use the generated PRO target', async () => {
+test('goal stays unchanged, off-plan food counts as eaten but not as generated menu', async () => {
   globalThis.window ||= {};
   const {appState, getDayNutritionStats} = await import('../src/storage.js');
   const previous = {weekPlan:appState.weekPlan, user:appState.user};
@@ -73,7 +73,7 @@ test('daily totals include consumed off-plan food and use the generated PRO targ
     ]}];
     const s = getDayNutritionStats(0);
     assert.deepEqual(s.eaten, {kcal:400,protein:23,fat:12,carbs:45});
-    assert.deepEqual(s.planned, {kcal:600,protein:33,fat:17,carbs:65});
+    assert.deepEqual(s.planned, {kcal:500,protein:30,fat:15,carbs:50});
     assert.equal(s.goal.kcal,800);
     assert.equal(s.remainingKcal,400);
   } finally { Object.assign(appState,previous); }
@@ -128,7 +128,13 @@ test('real recipe corpus: weekly arithmetic, preferences, and preservation of co
         assert.ok(meals.every(m=>Number.isFinite(m.kcal) && m.kcal>0));
         assert.ok(meals.every(m=>recipeMatchesUserConstraints(store.MASTER_RECIPES_DB.find(r=>r.recipe_id===m.recipeId),user)));
       }
-      const eaten=appState.weekPlan[0].meals[0]; eaten.eaten=true;
+      // Внеплановая запись не меняет цель и не входит в подбор составленного меню.
+      const original = appState.weekPlan[0].meals.map(m => [m.recipeId,m.kcal,m.protein,m.fat,m.carbs]);
+      appState.weekPlan[0].meals.push({id:'extra-test',dishTitle:'Добавлено отдельно',kcal:250,protein:10,fat:5,carbs:35,isExtra:true,isOffPlan:true,eaten:true,ingredients:[]});
+      generateWeeklyPlanOptimized();
+      assert.deepEqual(appState.weekPlan[0].meals.filter(m=>!m.isExtra&&!m.isOffPlan).map(m=>[m.recipeId,m.kcal,m.protein,m.fat,m.carbs]),original);
+      assert.ok(appState.weekPlan[0].meals.some(m=>m.id==='extra-test' && m.eaten));
+      const eaten=appState.weekPlan[0].meals.find(m=>!m.isExtra); eaten.eaten=true;
       const saved=JSON.stringify(eaten);
       generateWeeklyPlanOptimized();
       assert.ok(appState.weekPlan[0].meals.some(m=>JSON.stringify(m)===saved));
@@ -148,4 +154,14 @@ test('joint recipe and portion selection fits remaining nutrients without rewrit
   assert.equal(selected.recipeId,'good');
   assert.deepEqual([selected.kcal,selected.protein,selected.fat,selected.carbs],[400,30,10,40]);
   assert.deepEqual(other,before);
+});
+
+test('nutrition fit takes priority over recipe rank even for a small difference', async () => {
+  globalThis.window ||= {};
+  const { optimizeDayMealsForMacros } = await import('../src/planner.js');
+  const make = (id, protein) => ({recipe_id:id,title_ru:id,ingredients:[{name:'Рис',amount_g:100}],nutrition:{serving_kcal:400,serving_protein_g:protein,serving_fat_g:10,serving_carbs_g:50}});
+  const target = {dailyKcal:400,protein:100,fat:10,carbs:50};
+  const result = optimizeDayMealsForMacros(0,[{name:'Обед',slot:'lunch',share:1}],target,[[make('near',99),make('exact',100)]]);
+  assert.equal(result[0].recipeId,'exact');
+  assert.deepEqual([result[0].kcal,result[0].protein,result[0].fat,result[0].carbs],[400,100,10,50]);
 });

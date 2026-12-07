@@ -19,7 +19,6 @@ import {
     getDateStrForWeekDay,
     getUserSportTypes,
     calculateTargets,
-    reconcileMealMacros,
     scaleTargetsToKcal,
     computeMealWeightsFromIngredients
 } from "./math.js";
@@ -299,7 +298,7 @@ export function parseLiteMasterJson(lite) {
     }
 
     return lite.r.map((row, idx) => {
-        const nut = row[9] || [350, 320, 400, 25, 12, 40, 5];
+        const nut = Array.isArray(row[9]) ? row[9] : [];
         const ingredients = (row[10] || []).map(tup => {
             const meta = ingDict[tup[0]] || ["Продукт", 3, 1.0, ""];
             return {
@@ -307,7 +306,7 @@ export function parseLiteMasterJson(lite) {
                 dept: depts[meta[1]] || "Бакалея и крупы",
                 yieldFactor: meta[2] || 1.0,
                 alt: meta[3] || "",
-                amount_g: tup[1] || 50,
+                amount_g: tup[1] ?? null,
                 state: states[tup[2]] || "сырой"
             };
         });
@@ -376,7 +375,7 @@ export function parseRelationalMasterJson(json) {
         const n = nutMap[r.recipe_id] || {};
         const ingredients = (ingByRcp[r.recipe_id] || []).map(ri => ({
             name: ri.ingredient_name_ru,
-            amount_g: ri.amount_g || 50,
+            amount_g: ri.amount_g ?? null,
             state: ri.product_state || "сырой",
             yieldFactor: ingCat[ri.ingredient_id]?.yield_factor_when_cooked || 1.0,
             dept: "Бакалея и крупы",
@@ -404,11 +403,11 @@ export function parseRelationalMasterJson(json) {
                 raw_total_weight_g: weights.rawWeightG || n.raw_total_weight_g || 350,
                 cooked_total_weight_g: weights.cookedWeightG || n.cooked_total_weight_g || 320,
                 serving_weight_g: weights.cookedWeightG || n.serving_weight_g || 320,
-                serving_kcal: n.serving_kcal || 400,
-                serving_protein_g: n.serving_protein_g || 25,
-                serving_fat_g: n.serving_fat_g || 12,
-                serving_carbs_g: n.serving_carbs_g || 40,
-                serving_fiber_g: n.serving_fiber_g || 5
+                serving_kcal: n.serving_kcal ?? null,
+                serving_protein_g: n.serving_protein_g ?? null,
+                serving_fat_g: n.serving_fat_g ?? null,
+                serving_carbs_g: n.serving_carbs_g ?? null,
+                serving_fiber_g: n.serving_fiber_g ?? null
             },
             ingredients,
             steps_structured: r.steps_structured || []
@@ -540,7 +539,7 @@ export function getDayNutritionStats(dayIdx) {
     }, { kcal: 0, protein: 0, fat: 0, carbs: 0 });
 
     const eatenMeals = meals.filter(m => m.eaten);
-    const plannedMeals = meals.filter(m => !m.isOffPlan || m.eaten);
+    const plannedMeals = meals.filter(m => !m.isOffPlan && !m.isExtra);
     const eaten = sum(eatenMeals);
     const planned = sum(plannedMeals);
 
@@ -764,6 +763,18 @@ function setCloudStatus(status) {
     hooks.onCloudStatusChanged?.();
 }
 
+function encodeNutritionProvenance(source) {
+    if (source?.kind === "openfoodfacts" && /^\d{6,14}$/.test(source.barcode || "")) return `o${source.barcode}`;
+    if (source?.kind === "usda" && /^\d{1,10}$/.test(source.fdcId || "")) return `u${source.fdcId}`;
+    return source?.kind === "ai_photo" ? "a" : null;
+}
+function decodeNutritionProvenance(source) {
+    if (typeof source !== "string") return null;
+    if (/^o\d{6,14}$/.test(source)) return {kind:"openfoodfacts",barcode:source.slice(1)};
+    if (/^u\d{1,10}$/.test(source)) return {kind:"usda",fdcId:source.slice(1)};
+    return source === "a" ? {kind:"ai_photo"} : null;
+}
+
 export const CloudSync = {
     _pendingCompactWeek: null,
     MAX_VALUE_BYTES: 4000,
@@ -783,6 +794,8 @@ export const CloudSync = {
             meals: (cw[dIdx] || []).map((row, mIdx) => {
                 const mealId = `day_${dIdx}_meal_${mIdx + 1}`;
                 if (row[0] === 1) {
+                    const weight = typeof row[10] === "number" && Number.isFinite(row[10]) && row[10] > 0 ? row[10] : null;
+                    const provenance = decodeNutritionProvenance(row[11]);
                     return {
                         id: mealId,
                         name: row[1],
@@ -798,9 +811,10 @@ export const CloudSync = {
                         recipeId: row[8] ? "AI-ZG" : "CUSTOM",
                         slotKey: "snack",
                         prepTime: "Своё",
-                        rawWeightG: 200,
-                        cookedWeightG: 200,
-                        ingredients: [{ name: row[2], weight: 200, dept: "Собственные блюда", state: "готовый", yieldFactor: 1.0 }],
+                        rawWeightG: weight,
+                        cookedWeightG: provenance?.kind === "usda" ? null : weight,
+                        nutritionProvenance: provenance,
+                        ingredients: weight && provenance?.kind !== "usda" ? [{ name: row[2], weight, dept: "Собственные блюда", state: "готовый", yieldFactor: 1.0 }] : [],
                         stepsStructured: []
                     };
                 }
@@ -869,7 +883,9 @@ export const CloudSync = {
 
         const compactWeek = (appState.weekPlan || []).map(d =>
             (d.meals || []).map(m => m.isCustom
-                ? [1, m.name, (m.dishTitle || "").slice(0, 42), m.kcal, m.protein, m.fat, m.carbs, m.eaten ? 1 : 0, m.isOffPlan ? 1 : 0, m.isExtra ? 1 : 0]
+                ? [1, m.name, (m.dishTitle || "").slice(0, 42), m.kcal, m.protein, m.fat, m.carbs, m.eaten ? 1 : 0, m.isOffPlan ? 1 : 0, m.isExtra ? 1 : 0,
+                    Number(m.rawWeightG) > 0 ? Number(m.rawWeightG) : null,
+                    encodeNutritionProvenance(m.nutritionProvenance)]
                 : [0, m.name, m.slotKey || "lunch", m.recipeId, m.kcal, m.eaten ? 1 : 0, m.isExtra ? 1 : 0, m.protein, m.fat, m.carbs]
             )
         );
@@ -901,7 +917,7 @@ export const CloudSync = {
                 ci: (appState.checkIns || []).slice(-checkInsLimit),
                 dh: recentH,
                 sm: (appState.savedCustomMeals || []).slice(0, savedLimit).map(s => [
-                    (s.title || "").slice(0, 42), s.kcal, s.protein, s.fat, s.carbs, s.weight || 250
+                    (s.title || "").slice(0, 42), s.kcal, s.protein, s.fat, s.carbs, s.weight || 250, encodeNutritionProvenance(s.nutritionProvenance)
                 ])
             });
         };
@@ -1022,7 +1038,7 @@ export const CloudSync = {
                     if (Array.isArray(m.sm)) {
                         appState.savedCustomMeals = m.sm.slice(0, MAX_SAVED_CUSTOM_MEALS).map((row, idx) => ({
                             id: `scm_cloud_${idx}_${Date.now()}`,
-                            title: row[0], kcal: row[1], protein: row[2], fat: row[3], carbs: row[4], weight: row[5] || 250
+                            title: row[0], kcal: row[1], protein: row[2], fat: row[3], carbs: row[4], weight: row[5] || 250, nutritionProvenance: decodeNutritionProvenance(row[6])
                         }));
                     }
                 }
@@ -1200,46 +1216,43 @@ export async function calculateFoodWithAI(foodDescription) {
     } catch (_) { throw new Error("AI недоступен. Проверьте сеть или введите КБЖУ вручную."); }
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || "Не удалось получить оценку AI. Введите КБЖУ вручную.");
-    if (!(Number(data.kcal) > 0) || ["protein", "fat", "carbs"].some(k => !Number.isFinite(Number(data[k])) || Number(data[k]) < 0)) throw new Error("AI вернул некорректный результат.");
+    if (!(Number(data.kcal) > 0) || ["protein", "fat", "carbs"].some(k => data[k] == null || data[k] === "" || !Number.isFinite(Number(data[k])) || Number(data[k]) < 0)) throw new Error("AI вернул некорректный результат.");
     return { kcal: Math.round(Number(data.kcal)), protein: Math.round(Number(data.protein)), fat: Math.round(Number(data.fat)), carbs: Math.round(Number(data.carbs)) };
 }
 
+// Missing label values are unknown, not zero; do not infer or rebalance them.
+export function readOpenFoodFactsNutrition(n) {
+    const keys = ["energy-kcal_100g", "proteins_100g", "fat_100g", "carbohydrates_100g"];
+    if (!n || keys.some(k => n[k] == null || n[k] === "" || typeof n[k] === "boolean" || !Number.isFinite(Number(n[k])) || Number(n[k]) < 0)) return null;
+    const [kcal, protein, fat, carbs] = keys.map(k => Number(n[k]));
+    if (protein > 100 || fat > 100 || carbs > 100 || kcal > 900) return null;
+    return { kcal, protein, fat, carbs };
+}
+export function scaleLabelNutrition(per100, grams) {
+    if (!per100 || !Number.isFinite(grams) || grams <= 0 || grams > 10000) return null;
+    return Object.fromEntries(Object.entries(per100).map(([key, value]) => [key, Math.round(value * grams / 100)]));
+}
+
 export async function searchOpenFoodFactsByBrand(productName, brand, weightG) {
-    if (!productName) return null;
+    if (!productName || !brand) return null;
     try {
-        const query = encodeURIComponent(brand ? `${productName} ${brand}` : productName);
-        const url = `https://world.openfoodfacts.org/cgi/search.pl?search_terms=${query}&search_simple=1&action=process&json=1&page_size=5&fields=product_name,brands,nutriments`;
-        const ctrl = new AbortController();
-        const timer = setTimeout(() => ctrl.abort(), 4500);
-        const res = await fetchWithTimeout(url, { signal: ctrl.signal });
-        clearTimeout(timer);
+        const query = encodeURIComponent(`${productName} ${brand}`);
+        const url = `https://world.openfoodfacts.org/cgi/search.pl?search_terms=${query}&search_simple=1&action=process&json=1&page_size=5&fields=code,product_name,brands,nutriments`;
+        const res = await fetchWithTimeout(url, {}, 4500);
         if (!res.ok) return null;
-
         const data = await res.json();
-        const products = (data.products || []).filter(p => p.nutriments && (p.nutriments["energy-kcal_100g"] || p.nutriments["energy-kcal"]));
-        if (!products.length) return null;
-
-        const brandLow = (brand || "").toLowerCase();
-        const best = (brandLow && products.find(p => (p.brands || "").toLowerCase().includes(brandLow))) || products[0];
-        const n = best.nutriments;
-        const kcal100 = Number(n["energy-kcal_100g"] || n["energy-kcal"]);
-        if (!kcal100 || kcal100 <= 0) return null;
-
-        const g = Number(weightG) > 0 ? Number(weightG) : 100;
-        const ratio = g / 100;
-        const ex = reconcileMealMacros(
-            Math.round(kcal100 * ratio),
-            Number(n.proteins_100g || 0) * ratio,
-            Number(n.fat_100g || 0) * ratio,
-            Number(n.carbohydrates_100g || 0) * ratio
-        );
-        return Object.assign({
-            source: "openfoodfacts",
-            matchedLabel: `${best.product_name || productName}${best.brands ? ` (${best.brands})` : ""} · ${g} г`
-        }, ex);
-    } catch (e) {
-        return null;
-    }
+        const norm = x => String(x || "").trim().toLocaleLowerCase("ru");
+        const best = (data.products || []).find(p => {
+            const name = norm(p.product_name), wanted = norm(productName);
+            const brands = String(p.brands || "").split(",").map(norm);
+            return name && wanted && (name.includes(wanted) || wanted.includes(name)) && brands.includes(norm(brand)) && readOpenFoodFactsNutrition(p.nutriments);
+        });
+        if (!best) return null;
+        const g = weightG == null ? 100 : Number(weightG);
+        const ex = scaleLabelNutrition(readOpenFoodFactsNutrition(best.nutriments), g);
+        if (!ex) return null;
+        return { ...ex, source: "openfoodfacts", sourceUrl: /^\d{6,14}$/.test(String(best.code || "")) ? `https://world.openfoodfacts.org/product/${best.code}` : "https://world.openfoodfacts.org/", matchedLabel: `Open Food Facts: ${best.product_name} (${best.brands}) · ${g} г. Сверьте с упаковкой.` };
+    } catch (_) { return null; }
 }
 
 export async function calculateAccurateProductNutrition(productName, brand = "", weightG = null) {
@@ -1275,48 +1288,21 @@ export function getActiveSubTable() {
 
 export async function lookupOpenFoodFactsByBarcode(barcode, weightG = 100) {
     const clean = String(barcode || "").replace(/[^0-9]/g, "");
-    if (clean.length < 6) return null;
+    if (clean.length < 6 || clean.length > 14) return null;
     try {
-        const ctrl = new AbortController();
-        const timer = setTimeout(() => ctrl.abort(), 5500);
-        const res = await fetchWithTimeout(
-            `https://world.openfoodfacts.org/api/v2/product/${clean}.json?fields=product_name,product_name_ru,brands,quantity,serving_size,nutriments`,
-            { signal: ctrl.signal }
-        );
-        clearTimeout(timer);
+        const res = await fetchWithTimeout(`https://world.openfoodfacts.org/api/v2/product/${clean}.json?fields=code,product_name,product_name_ru,brands,quantity,nutriments`, {}, 5500);
         if (!res.ok) return null;
         const data = await res.json();
         const p = data?.product;
-        if (!p || !p.nutriments) return null;
-        const n = p.nutriments;
-        const kcal100 = Number(n["energy-kcal_100g"] ?? n["energy-kcal"] ?? (n["energy-kj_100g"] ? n["energy-kj_100g"] / 4.184 : 0));
-        if (!kcal100 || kcal100 <= 0) return null;
-        const g = Math.max(10, Number(weightG) || 100);
-        const ratio = g / 100;
-        const base = reconcileMealMacros(
-            Math.round(kcal100 * ratio),
-            Number(n.proteins_100g || 0) * ratio,
-            Number(n.fat_100g || 0) * ratio,
-            Number(n.carbohydrates_100g || 0) * ratio
-        );
-        const title = String(p.product_name_ru || p.product_name || `Продукт ${clean}`).trim().slice(0, 72);
-        return {
-            barcode: clean,
-            title,
-            brand: String(p.brands || "").split(",")[0].trim().slice(0, 40),
-            quantity: String(p.quantity || "").slice(0, 32),
-            grams: g,
-            per100: {
-                kcal: Math.round(kcal100),
-                protein: Math.round(Number(n.proteins_100g || 0) * 10) / 10,
-                fat: Math.round(Number(n.fat_100g || 0) * 10) / 10,
-                carbs: Math.round(Number(n.carbohydrates_100g || 0) * 10) / 10
-            },
-            ...base
-        };
-    } catch (e) {
-        return null;
-    }
+        if (data?.status !== 1 || !p || (p.code && String(p.code) !== clean)) return null;
+        const per100 = readOpenFoodFactsNutrition(p.nutriments);
+        const g = Number(weightG);
+        const base = scaleLabelNutrition(per100, g);
+        if (!base) return null;
+        return { barcode: clean, title: String(p.product_name_ru || p.product_name || `Продукт ${clean}`).trim().slice(0, 72),
+            brand: String(p.brands || "").split(",")[0].trim().slice(0, 40), quantity: String(p.quantity || "").slice(0, 32),
+            grams: g, per100, ...base, source: "openfoodfacts" };
+    } catch (_) { return null; }
 }
 
 export async function analyzeFoodPhotoWithAI(imageBase64, hint = "") {

@@ -67,7 +67,7 @@ test('taste scores favor matching ingredients, disfavor dislikes and respect exc
   globalThis.window ||= {};
   const { scoreRecipeForUser, filterMasterRecipesForUser, optimizeDayMealsForMacros } = await import('../src/planner.js');
   const { store } = await import('../src/storage.js');
-  const recipe = (id, name, time) => ({ recipe_id: id, meal_type: 'Обед', title_ru: name, total_time_min: time, ingredients: [{ name }], nutrition: { serving_kcal: 400, serving_protein_g: 25, serving_fat_g: 15, serving_carbs_g: 40, serving_weight_g: 300 } });
+  const recipe = (id, name, time) => ({ recipe_id: id, meal_type: 'Обед', title_ru: name, total_time_min: time, ingredients: [{ name, amount_g: 100 }], nutrition: { serving_kcal: 400, serving_protein_g: 25, serving_fat_g: 15, serving_carbs_g: 40, serving_weight_g: 300 } });
   const chicken = recipe('chicken', 'Курица', 15), fish = recipe('fish', 'Рыба', 40);
   const user = { favoriteFoods: ['курица'], lessPreferredFoods: ['рыба'], preferredCookMinutes: 30 };
   assert.deepEqual(parseTasteList(' Курица, курица; рыба\nяблоко '), ['курица','рыба','яблоко']);

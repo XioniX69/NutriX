@@ -1,3 +1,4 @@
+import { USDA_REFERENCE, scaleUsdaReference } from "./usda-reference.js";
 import { findPlanConflicts } from "./plan-conflicts.js";
 import { parseTasteList } from "./taste.js";
 import { fetchWithTimeout } from "./network.js";
@@ -1069,6 +1070,7 @@ export function renderApp() {
     renderGroceriesList();
     renderProgressTab();
     renderProfileTab();
+    if (currentTab === "meal-settings") syncMenuSettingsSheetState(false);
 }
 
 /* =========================================================================
@@ -1290,7 +1292,7 @@ export function swapSingleMeal(mealId) {
     const top = pool.slice(0, Math.min(pool.length, 10));
     if (!top.length) { showToast("Нет подходящей замены. Измените ограничения и попробуйте снова."); return; }
     const { goal } = getDayNutritionStats(store.selectedDayIndex);
-    const otherMeals = appState.meals.filter((meal, i) => i !== idx && (!meal.isOffPlan || meal.eaten));
+    const otherMeals = appState.meals.filter((meal, i) => i !== idx && !meal.isOffPlan && !meal.isExtra);
     const target = { dailyKcal: goal.kcal, protein: goal.protein, fat: goal.fat, carbs: goal.carbs };
     const [replaced] = optimizeDayMealsForMacros(store.selectedDayIndex,
         [{ name: cur.name, slot: cur.slotKey || "lunch", share: 1 }], target, [top], {}, store.variationSeed, usedIds, otherMeals);
@@ -1425,7 +1427,7 @@ function updateCompleteDayButton() {
 
     btn.classList.toggle("done", allDone);
     document.getElementById("home-complete-day-label").innerText =
-        allDone ? "План дня выполнен (снять отметку)" : "Отметить: план дня выполнен";
+        allDone ? "Все блюда отмечены (снять отметки)" : "Отметить все блюда";
     document.getElementById("home-complete-day-meta").innerText = `${doneCount} / ${todayMeals.length}`;
 }
 
@@ -1438,11 +1440,27 @@ export function toggleCompleteWholeDay(dayIdx) {
     saveState();
     maybeNotifyFamilyMilestones(!allDone);
     renderApp();
-    showToast(allDone ? "Отметка выполнения дня снята" : "План дня выполнен на 100%");
+    showToast(allDone ? "Отметки о блюдах сняты" : "Все блюда отмечены как съеденные");
     NutriXPerf.notify("success");
     if (!allDone && dayIdx === getTodayDayIndex()) {
         setTimeout(() => showNikoMoment("day_done"), 260);
     }
+}
+
+function formatPlanTargetSummary(stats, dayIdx) {
+    const { planned, goal } = stats;
+    const delta = (v, t) => `${v - t > 0 ? "+" : ""}${v - t}`;
+    const exact = ["kcal", "protein", "fat", "carbs"].every(key => planned[key] === goal[key]);
+    const small = ["kcal", "protein", "fat", "carbs"].every(key => Math.abs(planned[key] - goal[key]) <= Math.max(1, goal[key] * 0.05));
+    const status = exact ? "По расчётным данным рацион совпадает с целью."
+        : small ? "Небольшие отклонения возможны из-за подбора блюд и округления. Каждый день подбирается отдельно."
+        : "Рацион заметно отличается от цели. Попробуйте обновить меню или изменить настройки; съеденное сохраняется.";
+    const fixed = (appState.weekPlan?.[dayIdx]?.meals || []).filter(m => !m.isExtra && !m.isOffPlan && (m.eaten || isSlotPinned(m.name)));
+    const exceeded = ["kcal", "protein", "fat", "carbs"].filter(k => fixed.reduce((sum, meal) => sum + (Number(meal[k]) || 0), 0) > goal[k]);
+    const reason = exact ? "" : exceeded.length ? " Съеденные или закреплённые блюда уже превышают цель по одному или нескольким показателям; они сохраняются."
+        : fixed.length ? " Съеденные и закреплённые блюда сохраняются и могут ограничивать подбор."
+        : " Возможные причины: доступные рецепты, ограничения и допустимые размеры порций.";
+    return `${status}${reason} Рацион: ${planned.kcal} ккал · Б ${planned.protein} / Ж ${planned.fat} / У ${planned.carbs} г. Отличие: ${delta(planned.kcal, goal.kcal)} ккал · Б ${delta(planned.protein, goal.protein)} / Ж ${delta(planned.fat, goal.fat)} / У ${delta(planned.carbs, goal.carbs)} г. Значения продуктов и расчётная потребность приблизительные; состав рецептов пока не подтверждён по проверенным источникам.`;
 }
 
 export function renderHomeOverview() {
@@ -1491,7 +1509,7 @@ export function renderHomeOverview() {
         ringArc.style.stroke = overColor;
         ringArc.style.strokeDashoffset = "0";
         if (ringSub) {
-            ringSub.innerText = "ккал сверх плана";
+            ringSub.innerText = "ккал сверх цели";
             ringSub.style.color = overColor;
         }
         if (pctLabel) {
@@ -1522,7 +1540,7 @@ export function renderHomeOverview() {
             setMetric(remEl, stats.remainingKcal);
         }
         if (pctLabel) {
-            pctLabel.innerText = `${stats.pctKcal}% от плана`;
+            pctLabel.innerText = `${stats.pctKcal}% от цели`;
             pctLabel.style.color = stats.pctKcal >= 85 ? "var(--nx-mint)" : "var(--nx-text-muted)";
         }
     }
@@ -1538,6 +1556,9 @@ export function renderHomeOverview() {
     setMacro("p", stats.eaten.protein, stats.goal.protein);
     setMacro("f", stats.eaten.fat, stats.goal.fat);
     setMacro("c", stats.eaten.carbs, stats.goal.carbs);
+
+    const targetSummary = document.getElementById("home-target-summary");
+    if (targetSummary) targetSummary.textContent = formatPlanTargetSummary(stats, todayIdx);
 
     updateHomeBanners();
     updateCompleteDayButton();
@@ -1704,12 +1725,7 @@ function renderWeekStrip() {
 }
 
 export function selectDay(dayIdx) {
-    if (dayIdx === store.selectedDayIndex) {
-        if (getAvailableDayTypesForUser(appState.user).length > 0) {
-            cycleSelectedDayTrainingType();
-        }
-        return;
-    }
+    if (dayIdx === store.selectedDayIndex) return;
     store.selectedDayIndex = dayIdx;
     syncSelectedDayMeals();
     renderNutritionDiary();
@@ -1896,7 +1912,7 @@ export function renderNutritionDiary() {
 
     if (stats.isOver) {
         const overColor = (stats.overKcal / Math.max(1, stats.goal.kcal)) > 0.15 ? "var(--nx-danger)" : "var(--nx-warning)";
-        nutLeftEl.innerText = `+${stats.overKcal} ккал сверх плана`;
+        nutLeftEl.innerText = `+${stats.overKcal} ккал сверх цели`;
         nutLeftEl.style.color = overColor;
         nutBarEl.style.width = "100%";
         nutBarEl.style.background = overColor;
@@ -1912,10 +1928,8 @@ export function renderNutritionDiary() {
     document.getElementById("nut-p-val").innerText = `${stats.eaten.protein} / ${stats.goal.protein} г`;
     document.getElementById("nut-f-val").innerText = `${stats.eaten.fat} / ${stats.goal.fat} г`;
     document.getElementById("nut-c-val").innerText = `${stats.eaten.carbs} / ${stats.goal.carbs} г`;
-    const planned = stats.planned, goal = stats.goal;
-    const delta = (value, target, unit) => `${value - target > 0 ? "+" : ""}${value - target} ${unit}`;
     const planSummary = document.getElementById("nut-plan-summary");
-    if (planSummary) planSummary.textContent = `Рацион с учётом съеденного: ${planned.kcal} ккал · Б ${planned.protein} / Ж ${planned.fat} / У ${planned.carbs} г. Отличие от цели: ${delta(planned.kcal, goal.kcal, "ккал")}, Б ${delta(planned.protein, goal.protein, "г")}, Ж ${delta(planned.fat, goal.fat, "г")}, У ${delta(planned.carbs, goal.carbs, "г")}. Показатели продуктов приблизительные.`;
+    if (planSummary) planSummary.textContent = formatPlanTargetSummary(stats, store.selectedDayIndex);
     document.getElementById("meals-section-title").innerText = dayName;
 
     const box = document.getElementById("meals-container");
@@ -2112,18 +2126,20 @@ function renderDetailCookingSteps(meal) {
                 <div class="step-text">${escapeHtml(st.instruction)}</div>
             </div>
         </div>`;
-    }).join("") : `<div class="hint-ref-box">Соедини ингредиенты согласно порциям и подавай к столу.</div>`;
+    }).join("") : `<div class="hint-ref-box">${meal.isCustom ? "Этапы приготовления не указаны." : "Соедини ингредиенты согласно порциям и подавай к столу."}</div>`;
 }
 
 function updateDetailWeightsAndIngredients(meal) {
     const mult = getEffectiveDetailMult(meal);
-    const rawW = Math.round((meal.rawWeightG || 340) * mult);
-    const cookedW = Math.round((meal.cookedWeightG || 310) * mult);
+    const rawW = Number(meal.rawWeightG) > 0 ? Math.round(meal.rawWeightG * mult) : null;
+    const cookedW = Number(meal.cookedWeightG) > 0 ? Math.round(meal.cookedWeightG * mult) : null;
     const suffixParts = [];
     if (store.detailFamilyMode && isSlotSharedInFamily(meal.slotKey)) suffixParts.push("семья");
     if (store.detailPortionMult === 2) suffixParts.push("×2");
     const suffix = suffixParts.length ? ` (${suffixParts.join(", ")})` : "";
-    document.getElementById("detail-weights").innerText = `${rawW} г → ${cookedW} г${suffix}`;
+    document.getElementById("detail-weights").innerText = meal.nutritionProvenance?.kind === "usda"
+        ? `${rawW ?? "?"} г сырого продукта; готовый вес неизвестен${suffix}`
+        : `${rawW == null ? "?" : rawW} г → ${cookedW == null ? "?" : cookedW} г${suffix}`;
 
     const hint = document.getElementById("detail-yield-hint");
     if (hint) {
@@ -2132,7 +2148,9 @@ function updateDetailWeightsAndIngredients(meal) {
             : (store.detailWeightMode === "raw"
                 ? "Показан сырой вес для взвешивания до готовки."
                 : "Показан готовый вес ингредиентов на тарелке.");
-        if (store.detailFamilyMode && isSlotSharedInFamily(meal.slotKey)) {
+        if (meal.nutritionProvenance?.kind === "usda") {
+            hint.innerText = "Это вес сырого продукта. Готовый вес и потери при приготовлении неизвестны; масло и соусы не включены.";
+        } else if (store.detailFamilyMode && isSlotSharedInFamily(meal.slotKey)) {
             hint.innerText = `${baseText} Граммовки пересчитаны на общую кастрюлю семьи — раскладка по тарелкам ниже.`;
         } else {
             hint.innerText = store.detailPortionMult === 2
@@ -2177,7 +2195,7 @@ export function openMealDetail(mealId) {
     document.getElementById("detail-p").innerText = `${meal.protein} г`;
     document.getElementById("detail-f").innerText = `${meal.fat} г`;
     document.getElementById("detail-c").innerText = `${meal.carbs} г`;
-    document.getElementById("detail-fiber").innerText = `${meal.fiber || 5} г`;
+    document.getElementById("detail-fiber").innerText = meal.fiber != null && Number.isFinite(Number(meal.fiber)) ? `${meal.fiber} г` : "Нет данных";
 
     document.getElementById("detail-time-breakdown").innerText = meal.prepTime || "15 мин";
     document.getElementById("detail-temp").innerText = meal.cookingTempC && meal.cookingTempC > 30 ? `${meal.cookingTempC} °C` : "Без нагрева";
@@ -2221,8 +2239,19 @@ export function openMealDetail(mealId) {
     const dTags = (meal.dietaryTags || []).map(t => `<span class="chip-item dietary">${escapeHtml(t)}</span>`);
     const aTags = (meal.allergens || []).length
         ? meal.allergens.map(a => `<span class="chip-item allergen">${renderIcon("alertTriangle", { size: 12 })}<span>${escapeHtml(a)}</span></span>`)
-        : [`<span class="chip-item dietary">Без частых аллергенов</span>`];
+        : [`<span class="chip-item allergen">Аллергены не подтверждены — проверьте состав</span>`];
     tagsEl.innerHTML = [...dTags, ...aTags].join("");
+    const sourceEl = document.getElementById("detail-nutrition-source");
+    if (sourceEl) {
+        const provenance = meal.nutritionProvenance;
+        if (provenance?.kind === "openfoodfacts" && /^\d{6,14}$/.test(provenance.barcode || "")) {
+            sourceEl.innerHTML = `КБЖУ: <a href="https://world.openfoodfacts.org/product/${provenance.barcode}" target="_blank" rel="noopener noreferrer">Open Food Facts</a> · <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener noreferrer">ODbL</a>. Данные могут быть устаревшими; сверьте с упаковкой.`;
+        } else if (provenance?.kind === "usda" && /^\d{1,10}$/.test(provenance.fdcId || "")) {
+            sourceEl.innerHTML = `Расчёт по сырому продукту: <a href="https://fdc.nal.usda.gov/food-details/${provenance.fdcId}/nutrients" target="_blank" rel="noopener noreferrer">USDA FoodData Central</a>, Foundation Foods, апрель 2026 · CC0. Это справочная оценка, не этикетка и не готовый вес.`;
+        } else {
+            sourceEl.textContent = provenance?.kind === "ai_photo" ? "КБЖУ: оценка AI по фото, проверьте значения." : meal.isCustom ? "КБЖУ: пользовательский ввод или оценка; источник не подтверждён." : "КБЖУ: текущая база рецептов; состав и источник пока не подтверждены.";
+        }
+    }
 
     const dayStats = getDayNutritionStats(store.selectedDayIndex);
     document.getElementById("detail-science-tip").innerText = generateNutriXAdvice(meal, dayStats, appState.user, mpInfo);
@@ -3461,10 +3490,11 @@ export function applySavedCustomMealToSlot(savedId) {
     meal.fat = saved.fat;
     meal.carbs = saved.carbs;
     meal.isCustom = true;
+    meal.nutritionProvenance = saved.nutritionProvenance || null;
     meal.recipeId = "CUSTOM";
-    meal.cookedWeightG = saved.weight || 250;
+    meal.cookedWeightG = saved.nutritionProvenance?.kind === "usda" ? null : (saved.weight || 250);
     meal.rawWeightG = saved.weight || 250;
-    meal.ingredients = [{ name: saved.title, weight: saved.weight || 250, state: "готовый", dept: "Собственные блюда", yieldFactor: 1.0 }];
+    meal.ingredients = saved.nutritionProvenance?.kind === "usda" ? [] : [{ name: saved.title, weight: saved.weight || 250, state: "готовый", dept: "Собственные блюда", yieldFactor: 1.0 }];
     meal.stepsStructured = [];
 
     rebuildGroceryList();
@@ -3494,7 +3524,7 @@ export function openEditMealModal(mealId) {
     document.getElementById("db-recipe-search-results").classList.add("hidden");
     document.getElementById("edit-meal-input").value = "";
     document.getElementById("edit-meal-brand").value = "";
-    document.getElementById("edit-meal-weight").value = "";
+    document.getElementById("edit-meal-weight").value = Number(meal.cookedWeightG) > 0 ? meal.cookedWeightG : "";
     document.getElementById("edit-source-badge").classList.add("hidden");
     document.getElementById("manual-kcal").value = meal.kcal;
     document.getElementById("manual-p").value = meal.protein;
@@ -3550,13 +3580,14 @@ export function selectMasterRecipeInModal(recipeId) {
 export async function runAccurateProductLookup() {
     const name = document.getElementById("edit-meal-input").value.trim();
     const brand = document.getElementById("edit-meal-brand").value.trim();
-    const weight = parseFloat(document.getElementById("edit-meal-weight").value) || null;
+    const weight = Number(document.getElementById("edit-meal-weight").value);
+    if (!Number.isFinite(weight) || weight <= 0 || weight > 10000) { showToast("Укажите вес порции в граммах"); return; }
     if (!name) { showToast("Введите название продукта"); return; }
 
     const btn = document.getElementById("ai-estimate-btn");
     const badge = document.getElementById("edit-source-badge");
     btn.disabled = true;
-    btn.innerText = brand ? `Ищем «${brand}»…` : "Точный расчёт КБЖУ…";
+    btn.innerText = brand ? `Ищем «${brand}»…` : "Оценка КБЖУ…";
 
     let res;
     try { res = await calculateAccurateProductNutrition(name, brand, weight); }
@@ -3568,22 +3599,37 @@ export async function runAccurateProductLookup() {
 
     if (badge) {
         badge.classList.remove("hidden");
-        badge.innerHTML = `${renderIcon(res.source === "openfoodfacts" ? "check" : "sparkles", { size: 13 })}<span>${escapeHtml(res.source === "openfoodfacts" ? `Этикетка: ${res.matchedLabel}` : res.matchedLabel)}</span>`;
+        badge.innerHTML = `${renderIcon("sparkles", { size: 13 })}<span>${escapeHtml(res.matchedLabel)}</span>${res.sourceUrl ? ` <a href="${escapeHtml(res.sourceUrl)}" target="_blank" rel="noopener noreferrer">Источник</a> · <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener noreferrer">ODbL</a>` : ""}`;
     }
     btn.disabled = false;
     btn.innerHTML = `${renderIcon("sparkles", { size: 16, active: true })}<span>Пересчитать КБЖУ</span>`;
     haptic("medium");
 }
 
+function readManualMealValues(weightId, macroIds) {
+    const weightText = document.getElementById(weightId)?.value.trim() || "";
+    const weight = Number(weightText);
+    if (!weightText || !Number.isFinite(weight) || weight <= 0 || weight > 10000) {
+        showToast("Укажите вес порции в граммах: от 0 до 10 000 г, не включая ноль"); return null;
+    }
+    const values = macroIds.map(id => document.getElementById(id)?.value.trim() || "");
+    if (values.some(v => !v || !Number.isFinite(Number(v)) || Number(v) < 0)) {
+        showToast("Укажите все четыре значения КБЖУ; для нулевого значения введите 0"); return null;
+    }
+    const [kcal, protein, fat, carbs] = values.map(Number);
+    if (kcal > weight * 9 || protein + fat + carbs > weight * 1.05) {
+        showToast("КБЖУ превышают возможные значения для указанного веса. Проверьте порцию и единицы."); return null;
+    }
+    return {weight, kcal, protein, fat, carbs};
+}
+
 export async function submitEditMeal() {
     const mealId = document.getElementById("edit-meal-id").value;
     const name = document.getElementById("edit-meal-input").value.trim();
     const brand = document.getElementById("edit-meal-brand").value.trim();
-    const weight = parseFloat(document.getElementById("edit-meal-weight").value) || 250;
-    const kcal = parseInt(document.getElementById("manual-kcal").value, 10) || 400;
-    const p = parseInt(document.getElementById("manual-p").value, 10) || 20;
-    const f = parseInt(document.getElementById("manual-f").value, 10) || 14;
-    const c = parseInt(document.getElementById("manual-c").value, 10) || 42;
+    const input = readManualMealValues("edit-meal-weight", ["manual-kcal", "manual-p", "manual-f", "manual-c"]);
+    if (!input) return;
+    const {weight, kcal, protein: p, fat: f, carbs: c} = input;
     const shouldSaveToLibrary = Boolean(document.getElementById("save-to-my-meals-cb")?.checked);
 
     syncSelectedDayMeals();
@@ -3597,6 +3643,7 @@ export async function submitEditMeal() {
     meal.fat = f;
     meal.carbs = c;
     meal.isCustom = true;
+    meal.nutritionProvenance = null;
     meal.recipeId = "CUSTOM";
     meal.cookedWeightG = weight;
     meal.rawWeightG = weight;
@@ -3618,13 +3665,13 @@ export async function submitEditMeal() {
 
 export function openZeroGuiltModal() {
     if (!store.proStatus?.isPro && typeof window.openProModal === "function") {
-        window.openProModal("Мягкий пересчёт Zero-Guilt «Переел?» доступен в NutriX PRO");
+        window.openProModal("Учёт еды вне плана Zero-Guilt «Переел?» доступен в NutriX PRO");
         return;
     }
     document.getElementById("zg-food-input").value = "";
     document.getElementById("zg-brand-input").value = "";
     document.getElementById("zg-weight-input").value = "";
-    document.getElementById("zg-kcal-override").value = "";
+    ["zg-kcal-override", "zg-p", "zg-f", "zg-c"].forEach(id => { document.getElementById(id).value = ""; });
     document.getElementById("zero-guilt-modal").classList.remove("hidden");
     haptic("light");
 }
@@ -3634,24 +3681,23 @@ export async function submitZeroGuilt() {
     if (!food) { showToast("Опишите, что съели"); return; }
 
     const brand = document.getElementById("zg-brand-input").value.trim();
-    const weight = parseFloat(document.getElementById("zg-weight-input").value) || null;
-    const manualKcal = parseInt(document.getElementById("zg-kcal-override").value, 10) || null;
+    const weight = Number(document.getElementById("zg-weight-input").value);
+    if (!Number.isFinite(weight) || weight <= 0 || weight > 10000) { showToast("Укажите вес порции в граммах"); return; }
+    const macroIds = ["zg-kcal-override", "zg-p", "zg-f", "zg-c"];
+    const manual = macroIds.some(id => document.getElementById(id).value.trim() !== "");
+    const manualValues = manual ? readManualMealValues("zg-weight-input", macroIds) : null;
+    if (manual && !manualValues) return;
 
     const btn = document.getElementById("zg-submit-btn");
     btn.disabled = true;
-    btn.innerText = "Перебалансировка…";
+    btn.innerText = "Добавляем…";
 
-    let est;
-    if (manualKcal && manualKcal > 20) {
-        est = {
-            kcal: manualKcal,
-            protein: Math.round((manualKcal * 0.16) / 4),
-            fat: Math.round((manualKcal * 0.34) / 9),
-            carbs: Math.round((manualKcal * 0.50) / 4)
-        };
-    } else {
+    let est = manualValues;
+    if (!manual) {
         try { est = await calculateAccurateProductNutrition(food, brand, weight); }
-        catch (e) { btn.disabled = false; btn.innerText = "Добавить"; showToast(e.message); return; }
+        catch (e) { btn.disabled = false; btn.innerText = "Добавить в дневник"; showToast(e.message); return; }
+        const accepted = window.confirm(`${est.matchedLabel}\nПорция: ${weight} г. КБЖУ: ${est.kcal} ккал, Б ${est.protein}, Ж ${est.fat}, У ${est.carbs} г. Проверьте значения. Добавить?`);
+        if (!accepted) { btn.disabled = false; btn.innerText = "Добавить в дневник"; return; }
     }
 
     const todayIdx = getTodayDayIndex();
@@ -3660,7 +3706,7 @@ export async function submitZeroGuilt() {
 
     todayMeals.push({
         id: `zg_${Date.now()}`, name: "Вне плана", slotKey: "snack", recipeId: "AI-ZG",
-        dishTitle: title, shortDescription: "Учтено системой Zero Guilt — остаток дня мягко адаптирован.",
+        dishTitle: title, shortDescription: "Учтено вне плана; КБЖУ — оценка, проверьте данные.",
         kcal: est.kcal, protein: est.protein, fat: est.fat, carbs: est.carbs,
         prepTime: "Вне плана", eaten: true, isCustom: true, isOffPlan: true,
         rawWeightG: weight || 200, cookedWeightG: weight || 200,
@@ -3668,26 +3714,15 @@ export async function submitZeroGuilt() {
         stepsStructured: []
     });
 
-    const dayT = getDayTypeTargets(todayIdx);
-    const eatenTotal = todayMeals.filter(m => m.eaten).reduce((s, m) => s + m.kcal, 0);
-    const uneaten = todayMeals.filter(m => !m.eaten);
-    const uneatenSum = uneaten.reduce((s, m) => s + m.kcal, 0);
-
-    if (uneaten.length && uneatenSum > 0) {
-        const targetRem = Math.max(uneaten.length * 160, dayT.dailyKcal - eatenTotal);
-        const factor = Math.max(0.55, Math.min(1.0, targetRem / uneatenSum));
-        uneaten.forEach(m => scaleMealPortions(m, factor));
-    }
-
     btn.disabled = false;
-    btn.innerText = "Пересчитать день";
+    btn.innerText = "Добавить в дневник";
     closeModal("zero-guilt-modal");
 
     rebuildGroceryList();
     saveState();
     renderApp();
     NutriXMotion.triggerWave();
-    showToast(`Zero Guilt: +${est.kcal} ккал учтено, остаток сбалансирован`);
+    showToast(`Учтено +${est.kcal} ккал; рацион не изменён`);
     NutriXPerf.notify("success");
 }
 
@@ -3861,6 +3896,7 @@ export function resetAllAppStateAdmin() {
 /* =========================================================================
    ДОБАВЛЕНИЕ ДОПОЛНИТЕЛЬНОГО ПРИЁМА ПИЩИ В ДЕНЬ (ПУНКТ 13)
    ========================================================================= */
+let selectedUsdaReference = null;
 let addMealBalanceMode = "fit"; // "fit" | "extra"
 
 export function selectAddMealSlotName(label, btnEl) {
@@ -3898,7 +3934,29 @@ function renderSavedMealsInAddModal() {
         </div>`).join("");
 }
 
+export function invalidateAddSource() {
+    selectedUsdaReference = null;
+    document.getElementById("add-source-badge")?.classList.add("hidden");
+}
+
+export function selectUsdaReference(fdcId) {
+    const raw = document.getElementById("add-meal-weight")?.value.trim() || "";
+    const result = scaleUsdaReference(fdcId, Number(raw));
+    if (!raw || !result) { showToast("Сначала укажите вес сырого продукта в граммах"); return; }
+    const {food, weightG, kcal, protein, fat, carbs} = result;
+    document.getElementById("add-meal-title").value = food.nameRu;
+    document.getElementById("add-meal-brand").value = "";
+    for (const [id, value] of [["add-kcal",kcal],["add-p",protein],["add-f",fat],["add-c",carbs]]) document.getElementById(id).value = value;
+    selectedUsdaReference = {fdcId: food.fdcId, title: food.nameRu, weightG, kcal, protein, fat, carbs};
+    const badge = document.getElementById("add-source-badge");
+    badge.innerHTML = `Справочный состав сырого продукта · <a href="https://fdc.nal.usda.gov/food-details/${food.fdcId}/nutrients" target="_blank" rel="noopener noreferrer">USDA FDC ${food.fdcId}</a> · апрель 2026. Не является этикеткой; после приготовления состав может измениться.`;
+    badge.classList.remove("hidden");
+}
+
 export function openAddMealModal() {
+    selectedUsdaReference = null;
+    const referenceList = document.getElementById("usda-reference-list");
+    if (referenceList) referenceList.innerHTML = USDA_REFERENCE.records.map(food => `<button type="button" class="db-search-item" onclick="selectUsdaReference('${food.fdcId}')"><span>${escapeHtml(food.nameRu)}</span></button>`).join("");
     addMealBalanceMode = "fit";
     document.getElementById("add-mode-fit")?.classList.add("active");
     document.getElementById("add-mode-extra")?.classList.remove("active");
@@ -3921,15 +3979,6 @@ function insertExtraMealIntoSelectedDay(newMeal) {
     const dayObj = appState.weekPlan?.[store.selectedDayIndex];
     if (!dayObj) return;
 
-    if (addMealBalanceMode === "fit") {
-        const uneaten = (dayObj.meals || []).filter(m => !m.eaten && !m.isOffPlan);
-        const remSum = uneaten.reduce((s, m) => s + (Number(m.kcal) || 0), 0);
-        if (remSum > 220 && newMeal.kcal > 0) {
-            const factor = Math.max(0.65, (remSum - newMeal.kcal) / remSum);
-            uneaten.forEach(m => scaleMealPortions(m, factor));
-        }
-    }
-
     dayObj.meals.push(newMeal);
     syncSelectedDayMeals();
     rebuildGroceryList();
@@ -3945,6 +3994,7 @@ export function addSavedCustomMealAsNew(savedId) {
     if (!item) return;
     const slotName = (document.getElementById("add-meal-slot-name")?.value || "Перекус").trim() || "Перекус";
     const w = Number(item.weight) || 220;
+    const usda = item.nutritionProvenance?.kind === "usda";
     insertExtraMealIntoSelectedDay({
         id: `extra_${Date.now()}`,
         name: slotName,
@@ -3955,19 +4005,20 @@ export function addSavedCustomMealAsNew(savedId) {
         primaryCategory: "Мои блюда",
         cuisine: "Своё блюдо",
         prepTime: "Своё",
-        kcal: Number(item.kcal) || 300,
-        protein: Number(item.protein) || 18,
-        fat: Number(item.fat) || 10,
-        carbs: Number(item.carbs) || 32,
-        fiber: 3,
+        kcal: Number(item.kcal),
+        protein: Number(item.protein),
+        fat: Number(item.fat),
+        carbs: Number(item.carbs),
+        fiber: null,
+        nutritionProvenance: item.nutritionProvenance || null,
         rawWeightG: w,
-        cookedWeightG: w,
+        cookedWeightG: usda ? null : w,
         shelfLifeHours: 24,
         eaten: false,
         isCustom: true,
         isOffPlan: false,
         isExtra: true,
-        ingredients: [{ name: item.title, weight: w, state: "готовый", dept: "Собственные блюда", yieldFactor: 1.0 }],
+        ingredients: usda ? [] : [{ name: item.title, weight: w, state: "готовый", dept: "Собственные блюда", yieldFactor: 1.0 }],
         stepsStructured: []
     });
 }
@@ -4016,14 +4067,16 @@ export function addMasterRecipeAsNew(recipeId) {
 }
 
 export async function runAddMealLookup() {
+    invalidateAddSource();
     const title = (document.getElementById("add-meal-title")?.value || "").trim();
     const brand = (document.getElementById("add-meal-brand")?.value || "").trim();
-    const weight = Number(document.getElementById("add-meal-weight")?.value) || null;
+    const weight = Number(document.getElementById("add-meal-weight")?.value);
+    if (!Number.isFinite(weight) || weight <= 0 || weight > 10000) { showToast("Укажите вес порции в граммах"); return; }
     if (!title) { showToast("Введи название продукта или блюда"); return; }
 
     const btn = document.getElementById("add-ai-btn");
     const badge = document.getElementById("add-source-badge");
-    if (btn) { btn.disabled = true; btn.innerText = "Ищем точное КБЖУ…"; }
+    if (btn) { btn.disabled = true; btn.innerText = "Ищем КБЖУ…"; }
 
     let res;
     try { res = await calculateAccurateProductNutrition(title, brand, weight); }
@@ -4034,12 +4087,12 @@ export async function runAddMealLookup() {
     document.getElementById("add-c").value = res.carbs;
 
     if (badge) {
-        badge.innerHTML = `${renderIcon("check", { size: 13 })}<span>${escapeHtml(res.matchedLabel)}</span>`;
+        badge.innerHTML = `${renderIcon("sparkles", { size: 13 })}<span>${escapeHtml(res.matchedLabel)}</span>${res.sourceUrl ? ` <a href="${escapeHtml(res.sourceUrl)}" target="_blank" rel="noopener noreferrer">Источник</a> · <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener noreferrer">ODbL</a>` : ""}`;
         badge.classList.remove("hidden");
     }
     if (btn) {
         btn.disabled = false;
-        btn.innerHTML = `${renderIcon("sparkles", { size: 16, active: true })}<span>Найти точное КБЖУ (этикетка / AI)</span>`;
+        btn.innerHTML = `${renderIcon("sparkles", { size: 16, active: true })}<span>Найти КБЖУ (база / AI)</span>`;
     }
     haptic("light");
 }
@@ -4048,27 +4101,17 @@ export async function submitAddMeal() {
     const slotName = (document.getElementById("add-meal-slot-name")?.value || "Перекус").trim() || "Перекус";
     const title = (document.getElementById("add-meal-title")?.value || "").trim();
     const brand = (document.getElementById("add-meal-brand")?.value || "").trim();
-    const weight = Number(document.getElementById("add-meal-weight")?.value) || 200;
     if (!title) { showToast("Введи название блюда или выбери его из списка выше"); return; }
-
-    let kcal = Number(document.getElementById("add-kcal")?.value) || 0;
-    let protein = Number(document.getElementById("add-p")?.value) || 0;
-    let fat = Number(document.getElementById("add-f")?.value) || 0;
-    let carbs = Number(document.getElementById("add-c")?.value) || 0;
-
-    const submitBtn = document.getElementById("add-meal-submit-btn");
-    if (kcal <= 0) {
-        if (submitBtn) { submitBtn.disabled = true; submitBtn.innerText = "Считаем КБЖУ…"; }
-        let res;
-        try { res = await calculateAccurateProductNutrition(title, brand, weight); }
-        catch (e) { if (submitBtn) { submitBtn.disabled = false; submitBtn.innerText = "Добавить в день"; } showToast(e.message); return; }
-        kcal = res.kcal; protein = res.protein; fat = res.fat; carbs = res.carbs;
-        if (submitBtn) { submitBtn.disabled = false; submitBtn.innerText = "Добавить в день"; }
-    }
+    const input = readManualMealValues("add-meal-weight", ["add-kcal", "add-p", "add-f", "add-c"]);
+    if (!input) return;
+    const {weight, kcal, protein, fat, carbs} = input;
 
     const fullTitle = brand ? `${title} (${brand})` : title;
+    const selected = selectedUsdaReference;
+    const sourceStillMatches = Boolean(selected && !brand && title === selected.title && weight === selected.weightG &&
+        kcal === selected.kcal && protein === selected.protein && fat === selected.fat && carbs === selected.carbs);
     if (document.getElementById("add-save-to-my-meals-cb")?.checked) {
-        saveCustomMealToLibrary({ title: fullTitle, kcal, protein, fat, carbs, weight });
+        saveCustomMealToLibrary({ title: fullTitle, kcal, protein, fat, carbs, weight, nutritionProvenance: sourceStillMatches ? {kind:"usda", fdcId:selected.fdcId} : null });
     }
 
     insertExtraMealIntoSelectedDay({
@@ -4085,15 +4128,16 @@ export async function submitAddMeal() {
         protein: Math.round(protein),
         fat: Math.round(fat),
         carbs: Math.round(carbs),
-        fiber: 2,
+        fiber: null,
+        nutritionProvenance: sourceStillMatches ? {kind:"usda", fdcId:selected.fdcId} : null,
         rawWeightG: weight,
-        cookedWeightG: weight,
+        cookedWeightG: sourceStillMatches ? null : weight,
         shelfLifeHours: 24,
         eaten: false,
         isCustom: true,
         isOffPlan: false,
         isExtra: true,
-        ingredients: [{ name: fullTitle, weight, state: "готовый", dept: "Собственные блюда", yieldFactor: 1.0 }],
+        ingredients: sourceStillMatches ? [] : [{ name: fullTitle, weight, state: "готовый", dept: "Собственные блюда", yieldFactor: 1.0 }],
         stepsStructured: []
     });
 }

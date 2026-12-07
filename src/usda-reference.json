@@ -1,0 +1,167 @@
+{
+  "schemaVersion": 1,
+  "dataset": "USDA FoodData Central Foundation Foods",
+  "version": "2026-04-30",
+  "license": "CC0-1.0",
+  "sourceUrl": "https://fdc.nal.usda.gov/",
+  "retrieval": "2026-12-07",
+  "archiveSha256": "70457ee9d9342f43bda2010318c85f04210c689fdeb9cd2da4c513b0e8dbc655",
+  "records": [
+    {
+      "id": "usda-fdc-2512381",
+      "fdcId": "2512381",
+      "nameRu": "Рис белый длиннозёрный, необогащённый, сухой",
+      "nameOriginal": "Rice, white, long grain, unenriched, raw",
+      "state": "сырой",
+      "basis": "per_100g_edible",
+      "market": "США; справочные значения, не этикетка бренда",
+      "publicationDate": "2023-04-20",
+      "nutrients": {
+        "kcal": {
+          "value": 358.705,
+          "nutrientId": 2047,
+          "derivationId": "49",
+          "min": null,
+          "max": null,
+          "dataPoints": null
+        },
+        "protein": {
+          "value": 7.03885,
+          "nutrientId": 1003,
+          "derivationId": "49",
+          "min": 5.8905,
+          "max": 8.33,
+          "dataPoints": null
+        },
+        "fat": {
+          "value": 1.033,
+          "nutrientId": 1004,
+          "derivationId": "1",
+          "min": 0.72,
+          "max": 1.45,
+          "dataPoints": 8
+        },
+        "carbs": {
+          "value": 80.31315,
+          "nutrientId": 1005,
+          "derivationId": "49",
+          "min": null,
+          "max": null,
+          "dataPoints": null
+        },
+        "water": {
+          "value": 11.19,
+          "nutrientId": 1051,
+          "derivationId": "1",
+          "min": 10.28,
+          "max": 12.16,
+          "dataPoints": 8
+        }
+      }
+    },
+    {
+      "id": "usda-fdc-2646170",
+      "fdcId": "2646170",
+      "nameRu": "Куриная грудка, филе без кожи, сырое",
+      "nameOriginal": "Chicken, breast, boneless, skinless, raw",
+      "state": "сырой",
+      "basis": "per_100g_edible",
+      "market": "США; справочные значения, не этикетка бренда",
+      "publicationDate": "2023-10-26",
+      "nutrients": {
+        "kcal": {
+          "value": 106.034,
+          "nutrientId": 2047,
+          "derivationId": "49",
+          "min": null,
+          "max": null,
+          "dataPoints": null
+        },
+        "protein": {
+          "value": 22.525,
+          "nutrientId": 1003,
+          "derivationId": "49",
+          "min": 21.5625,
+          "max": 23.375,
+          "dataPoints": null
+        },
+        "fat": {
+          "value": 1.934,
+          "nutrientId": 1004,
+          "derivationId": "1",
+          "min": 1.31,
+          "max": 3.1,
+          "dataPoints": 8
+        },
+        "carbs": {
+          "value": 0.0,
+          "nutrientId": 1005,
+          "derivationId": "49",
+          "min": null,
+          "max": null,
+          "dataPoints": null
+        },
+        "water": {
+          "value": 74.78,
+          "nutrientId": 1051,
+          "derivationId": "1",
+          "min": 74.06,
+          "max": 75.27,
+          "dataPoints": 8
+        }
+      }
+    },
+    {
+      "id": "usda-fdc-1105314",
+      "fdcId": "1105314",
+      "nameRu": "Банан спелый или слегка недозрелый, сырой, без кожуры",
+      "nameOriginal": "Bananas, ripe and slightly ripe, raw",
+      "state": "сырой",
+      "basis": "per_100g_edible",
+      "market": "США; справочные значения, не этикетка бренда",
+      "publicationDate": "2020-04-01",
+      "nutrients": {
+        "kcal": {
+          "value": 98.0,
+          "nutrientId": 2047,
+          "derivationId": "1",
+          "min": null,
+          "max": null,
+          "dataPoints": null
+        },
+        "protein": {
+          "value": 0.74,
+          "nutrientId": 1003,
+          "derivationId": "49",
+          "min": 0.69,
+          "max": 0.81,
+          "dataPoints": null
+        },
+        "fat": {
+          "value": 0.29,
+          "nutrientId": 1004,
+          "derivationId": "1",
+          "min": 0.0,
+          "max": 0.72,
+          "dataPoints": 12
+        },
+        "carbs": {
+          "value": 23.0,
+          "nutrientId": 1005,
+          "derivationId": "49",
+          "min": null,
+          "max": null,
+          "dataPoints": null
+        },
+        "water": {
+          "value": 75.3,
+          "nutrientId": 1051,
+          "derivationId": "1",
+          "min": 72.2,
+          "max": 77.0,
+          "dataPoints": 12
+        }
+      }
+    }
+  ]
+}

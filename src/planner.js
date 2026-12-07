@@ -92,6 +92,14 @@ export function extractMainProteinKey(recipe) {
     return "other";
 }
 
+export function hasUsableRecipeNutrition(recipe) {
+    const n = recipe?.nutrition;
+    return Boolean(n) && (!recipe.ingredients || (Array.isArray(recipe.ingredients) && recipe.ingredients.every(i => i?.amount_g != null && i.amount_g !== "" && Number.isFinite(Number(i.amount_g)) && Number(i.amount_g) > 0))) && ["serving_kcal", "serving_protein_g", "serving_fat_g", "serving_carbs_g"].every((key, i) => {
+        const v = n[key];
+        return v != null && v !== "" && typeof v !== "boolean" && Number.isFinite(Number(v)) && Number(v) >= 0 && (i !== 0 || Number(v) > 0);
+    });
+}
+
 export function filterMasterRecipesForUser(slotKey, user, excludeId = null) {
     const slotMap = {
         breakfast: ["Завтрак"],
@@ -105,13 +113,14 @@ export function filterMasterRecipesForUser(slotKey, user, excludeId = null) {
         : user;
 
     const filtered = store.MASTER_RECIPES_DB.filter(r => {
+        if (!hasUsableRecipeNutrition(r)) return false;
         if (excludeId && r.recipe_id === excludeId) return false;
         if (!allowedTypes.includes(r.meal_type)) return false;
         return recipeMatchesUserConstraints(r, effectiveUser);
     });
     if (filtered.length > 0) return filtered;
 
-    const anySafe = store.MASTER_RECIPES_DB.filter(r => r.recipe_id !== excludeId && recipeMatchesUserConstraints(r, effectiveUser));
+    const anySafe = store.MASTER_RECIPES_DB.filter(r => r.recipe_id !== excludeId && hasUsableRecipeNutrition(r) && recipeMatchesUserConstraints(r, effectiveUser));
     if (anySafe.length > 0) return anySafe;
 
     // Никогда не обходить ограничения, даже если подходящих рецептов нет.
@@ -195,6 +204,13 @@ export function scoreRecipeWithModeAndOverlap(
         else if (pTier === 2) score -= 34;
         score += BUDGET_KEYWORDS.filter(k => text.includes(k)).length * 4;
         score -= PREMIUM_KEYWORDS.filter(k => text.includes(k)).length * 12;
+        // Условная оценка по категории цены: ориентир, не расчёт фактической стоимости.
+        const weekly = Number(appState.weeklyBudgetRub);
+        if (Number.isFinite(weekly) && weekly > 0) {
+            const perMeal = weekly / (7 * ([3, 4, 5].includes(Number(user?.mealsCount)) ? Number(user.mealsCount) : 4));
+            const tierEstimate = [80, 130, 220][Math.max(0, Math.min(2, Math.round(Number.isFinite(pTier) ? pTier : 1)))];
+            score -= Math.min(60, Math.max(0, (tierEstimate - perMeal) * 0.3));
+        }
     }
 
     if (modes.includes("mealprep")) {
@@ -243,25 +259,28 @@ export function scoreRecipeWithModeAndOverlap(
 }
 
 export function scaleMasterRecipeToMeal(master, slotName, slotKey, mealId, targetKcal) {
-    const n = master.nutrition || {};
-    const rawKcal = Number(n.serving_kcal);
-    const baseKcal = Number.isFinite(rawKcal) && rawKcal > 0 ? rawKcal : 400;
+    if (!hasUsableRecipeNutrition(master)) throw new Error("У рецепта отсутствуют данные КБЖУ; выберите другое блюдо.");
+    const n = master.nutrition;
+    const baseKcal = Number(n.serving_kcal);
     const scale = Math.max(0.45, Math.min(2.4, targetKcal / baseKcal));
     // Одна порция масштабируется целиком: нельзя подгонять БЖУ отдельно от состава.
-    const nutrient = (value, fallback) => Number.isFinite(Number(value)) && Number(value) >= 0 ? Number(value) : fallback;
+    const nutrient = value => Number(value);
     const exact = {
         kcal: Math.round(baseKcal * scale),
-        protein: Math.round(nutrient(n.serving_protein_g, 25) * scale),
-        fat: Math.round(nutrient(n.serving_fat_g, 12) * scale),
-        carbs: Math.round(nutrient(n.serving_carbs_g, 40) * scale)
+        protein: Math.round(nutrient(n.serving_protein_g) * scale),
+        fat: Math.round(nutrient(n.serving_fat_g) * scale),
+        carbs: Math.round(nutrient(n.serving_carbs_g) * scale)
     };
 
+    if ((master.ingredients || []).some(i => i.amount_g == null || i.amount_g === "" || !Number.isFinite(Number(i.amount_g)) || Number(i.amount_g) <= 0)) {
+        throw new Error("У рецепта не указана масса ингредиента; выберите другое блюдо.");
+    }
     const ingredients = (master.ingredients || []).map(i => ({
         name: i.name,
         state: i.state || "сырой",
         dept: i.dept || "Бакалея и крупы",
         yieldFactor: inferYieldFactor(i.name, i.state || "сырой", i.yieldFactor),
-        weight: Math.max(5, Math.round((Number(i.amount_g) || 50) * scale)),
+        weight: Math.max(1, Math.round(Number(i.amount_g) * scale)),
         alt: i.alt || ""
     }));
 
@@ -293,7 +312,7 @@ export function scaleMasterRecipeToMeal(master, slotName, slotKey, mealId, targe
         protein: exact.protein,
         fat: exact.fat,
         carbs: exact.carbs,
-        fiber: Math.max(1, Math.round((n.serving_fiber_g || 5) * scale)),
+        fiber: n.serving_fiber_g != null && n.serving_fiber_g !== "" && Number.isFinite(Number(n.serving_fiber_g)) && Number(n.serving_fiber_g) >= 0 ? Math.round(Number(n.serving_fiber_g) * scale) : null,
         eaten: false,
         isCustom: false,
         isOffPlan: false,
@@ -378,14 +397,20 @@ export function evaluateDayMacroPenalty(meals, dayT) {
 
 // Числовая оценка опирается на четыре показателя рецепта и фиксированные записи.
 // Корректируются только порции целиком, без искусственного изменения пропорций БЖУ.
-function fitPortionFactors(meals, dayT, lockedMealsMap = {}, otherMeals = []) {
+function fitPortionFactors(meals, dayT, lockedMealsMap = {}, otherMeals = [], vectorCache = null) {
     const keys = ["kcal", "protein", "fat", "carbs"];
     const goals = [dayT.dailyKcal, dayT.protein, dayT.fat, dayT.carbs].map(x => Math.max(1, Number(x) || 1));
-    const vectors = meals.map(m => keys.map((key, k) => (Number(m[key]) || 0) / goals[k]));
+    const vectors = meals.map(m => {
+        const cached = vectorCache?.get(m);
+        if (cached) return cached;
+        const vector = keys.map((key, k) => (Number(m[key]) || 0) / goals[k]);
+        vectorCache?.set(m, vector);
+        return vector;
+    });
     const totals = keys.map((key, k) => otherMeals.reduce((sum, m) => sum + (Number(m[key]) || 0) / goals[k], 0));
     const factors = meals.map(() => 1);
     vectors.forEach(v => v.forEach((n, k) => { totals[k] += n; }));
-    for (let pass = 0; pass < 10; pass++) {
+    for (let pass = 0; pass < 25; pass++) {
         let changed = false;
         meals.forEach((m, i) => {
             if (lockedMealsMap[i] || m.eaten || m.isCustom || m.isExtra) return;
@@ -436,7 +461,7 @@ export function optimizeDayMealsForMacros(dayIdx, dist, dayT, slotCandidates, lo
         : Math.max(150, Math.round(availableKcal * slot.share / Math.max(0.01, freeShare))));
     const choices = dist.map((slot, i) => {
         if (lockedMealsMap[i]) return [];
-        return (slotCandidates[i] || []).slice(0, 22).map((recipe, rank) => ({
+        return (slotCandidates[i] || []).map((recipe, rank) => ({
             meal: scaleMasterRecipeToMeal(recipe, slot.name, slot.slot, `day_${dayIdx}_meal_${i + 1}`, slotKcals[i]), rank
         }));
     });
@@ -445,45 +470,70 @@ export function optimizeDayMealsForMacros(dayIdx, dist, dayT, slotCandidates, lo
         if (!choices[i].length) throw new Error("Нет блюд, подходящих под выбранные ограничения. Измените исключения и попробуйте снова.");
         return choices[i][0];
     });
+    // Кэши ограничены одним днём: данные блюд не меняются до завершения поиска.
+    // В повторных стартах часто встречаются те же комбинации и векторы КБЖУ.
+    const vectorCache = new WeakMap(), proteinCache = new WeakMap(), scoreCache = new Map();
     const score = selection => {
+        const key = selection.map(choice => choice.rank).join(",");
+        const cached = scoreCache.get(key);
+        if (cached) return cached;
         const meals = selection.map(x => x.meal);
-        const fit = fitPortionFactors(meals, dayT, lockedMealsMap, otherMeals);
+        const fit = fitPortionFactors(meals, dayT, lockedMealsMap, otherMeals, vectorCache);
         // Питательные показатели имеют приоритет; мягкий штраф сохраняет вкус и разнообразие.
-        let cost = fit.error;
+        let preferenceCost = 0;
         const ids = new Set(), proteins = new Set();
         selection.forEach((choice, i) => {
             const m = choice.meal;
             if (!lockedMealsMap[i]) {
-                cost += choice.rank * 0.00012;
-                if (usedWeek?.has(m.recipeId)) cost += 0.001;
+                preferenceCost += choice.rank * 0.00012;
+                if (usedWeek?.has(m.recipeId)) preferenceCost += 0.001;
             }
-            if (m.recipeId && ids.has(m.recipeId)) cost += 0.01;
+            if (m.recipeId && ids.has(m.recipeId)) preferenceCost += 0.01;
             if (m.recipeId) ids.add(m.recipeId);
-            const protein = extractMainProteinKey(m);
-            if (protein !== "other" && proteins.has(protein)) cost += 0.001;
+            let protein = proteinCache.get(m);
+            if (protein === undefined) { protein = extractMainProteinKey(m); proteinCache.set(m, protein); }
+            if (protein !== "other" && proteins.has(protein)) preferenceCost += 0.001;
             proteins.add(protein);
         });
-        return cost;
+        const result = { error: fit.error, preferenceCost };
+        if (scoreCache.size < 4096) scoreCache.set(key, result);
+        return result;
     };
-    let bestScore = score(selected);
-    // Ограниченный поиск по слотам и порциям: быстро и предсказуемо на мобильных устройствах.
-    for (let pass = 0; pass < 3; pass++) {
-        let changed = false;
-        for (let i = 0; i < dist.length; i++) {
-            if (lockedMealsMap[i]) continue;
-            const previous = selected[i];
-            let best = previous;
-            for (const candidate of choices[i]) {
-                selected[i] = candidate;
-                const candidateScore = score(selected);
-                if (candidateScore < bestScore - 1e-9) { best = candidate; bestScore = candidateScore; }
+    // КБЖУ важнее предпочтений: они разрешают только практически равные варианты.
+    const isBetter = (a, b) => a.error < b.error - 1e-10 ||
+        (Math.abs(a.error - b.error) <= 1e-10 && a.preferenceCost < b.preferenceCost - 1e-9);
+    // Несколько детерминированных стартов уменьшают риск локального минимума.
+    let winningSelection = selected.slice();
+    let winningScore = score(winningSelection);
+    // Дополнительные попытки нужны лишь для заметно неточного подбора;
+    // обычные дни сохраняют прежнее время работы.
+    for (let restart = 0; restart < 3 || (restart < 8 && winningScore.error > 0.0025); restart++) {
+        const working = selected.map((entry, i) => {
+            if (lockedMealsMap[i] || restart === 0) return entry;
+            const options = choices[i];
+            const index = (restart * 11 + i * 7 + dayIdx * 3 + Math.abs(seed)) % options.length;
+            return options[index];
+        });
+        let bestScore = score(working);
+        for (let pass = 0; pass < 4; pass++) {
+            let changed = false;
+            for (let i = 0; i < dist.length; i++) {
+                if (lockedMealsMap[i]) continue;
+                const previous = working[i];
+                let best = previous;
+                for (const candidate of choices[i]) {
+                    working[i] = candidate;
+                    const candidateScore = score(working);
+                    if (isBetter(candidateScore, bestScore)) { best = candidate; bestScore = candidateScore; }
+                }
+                working[i] = best;
+                if (best !== previous) changed = true;
             }
-            selected[i] = best;
-            if (best !== previous) changed = true;
+            if (!changed) break;
         }
-        if (!changed) break;
+        if (isBetter(bestScore, winningScore)) { winningScore = bestScore; winningSelection = working.slice(); }
     }
-    return balanceDayMealPortions(selected.map(x => x.meal), dayT, lockedMealsMap, otherMeals);
+    return balanceDayMealPortions(winningSelection.map(x => x.meal), dayT, lockedMealsMap, otherMeals);
 }
 
 /* =========================================================================
@@ -597,6 +647,28 @@ export function rankRecipesOnce(recipes, scoreFn) {
         .map(item => item.recipe);
 }
 
+// В пуле сохраняем лучшие по предпочтениям блюда и добавляем разнообразные
+// по составу кандидаты из ближайших результатов, не обходя ограничения пользователя.
+export function diversifyMacroCandidates(ranked) {
+    const pool = ranked.slice(0, 800);
+    const selected = pool.slice(0, 22);
+    const seen = new Set(selected.map(r => r.recipe_id));
+    const add = r => { if (!seen.has(r.recipe_id)) { selected.push(r); seen.add(r.recipe_id); } };
+    const metrics = [
+        r => Number(r.nutrition?.serving_protein_g) / Math.max(1, Number(r.nutrition?.serving_kcal)),
+        r => Number(r.nutrition?.serving_fat_g) / Math.max(1, Number(r.nutrition?.serving_kcal)),
+        r => Number(r.nutrition?.serving_carbs_g) / Math.max(1, Number(r.nutrition?.serving_kcal)),
+        r => Number(r.nutrition?.serving_kcal)
+    ];
+    for (const metric of metrics) {
+        const sorted = pool.map((r, index) => ({ r, index, value: metric(r) }))
+            .filter(x => Number.isFinite(x.value)).sort((a, b) => a.value - b.value || a.index - b.index);
+        sorted.slice(0, 8).forEach(x => add(x.r));
+        sorted.slice(-8).reverse().forEach(x => add(x.r));
+    }
+    return selected;
+}
+
 export function buildMealsForOneDay(dayIdx, seed = 0) {
     const user = appState.user;
     const dist = getMealDistribution(Number(user.mealsCount) || 4);
@@ -655,11 +727,11 @@ export function buildMealsForOneDay(dayIdx, seed = 0) {
             scoreRecipeWithModeAndOverlap(recipe, user, anchor, usedWeek, prevDayIds, weekProteinCounts, todayProteins, seed * 17 + dayIdx + mIdx)
             + (isPro ? scoreRecipeMicronutrientBonus(recipe, weekMicroHits, Math.max(1, (appState.weekPlan || []).length)) : 0)
         );
-        return pool.slice(0, Math.min(pool.length, 22));
+        return diversifyMacroCandidates(pool);
     });
 
     const extras = existingMeals.filter(m => m.isOffPlan || m.isExtra || (m.eaten && !preservedEaten.has(m)));
-    const meals = optimizeDayMealsForMacros(dayIdx, dist, dayT, slotCandidates, lockedMealsMap, seed, usedWeek, extras.filter(m => !m.isOffPlan || m.eaten));
+    const meals = optimizeDayMealsForMacros(dayIdx, dist, dayT, slotCandidates, lockedMealsMap, seed, usedWeek, extras.filter(m => !m.isOffPlan && !m.isExtra));
     if (appState.weekPlan?.[dayIdx]) appState.weekPlan[dayIdx].planTarget = isPro ? { dayType: dayT.dayType, dailyKcal: dayT.dailyKcal, protein: dayT.protein, fat: dayT.fat, carbs: dayT.carbs } : null;
     return meals.concat(extras);
 }
@@ -730,12 +802,12 @@ export function generateWeeklyPlanOptimized() {
                 scoreRecipeWithModeAndOverlap(recipe, user, windowAnchors[winIdx], usedWeek, prevDayIds, weekProteinCounts, todayProteins, seedHash)
                 + (isPro ? scoreRecipeMicronutrientBonus(recipe, weekMicroHits, dayIdx + 1) : 0)
             );
-            return pool.slice(0, Math.max(1, Math.min(pool.length, 22)));
+            return diversifyMacroCandidates(pool);
         });
 
         const unmatchedEaten = existingMeals.filter(m => m.eaten && !m.isOffPlan && !m.isExtra && !preservedEaten.has(m))
             .map((m, idx) => ({ ...m, id: `day_${dayIdx}_preserved_${idx}` }));
-        const fixedExtra = extraToKeep.filter(m => !m.isOffPlan || m.eaten).concat(unmatchedEaten);
+        const fixedExtra = unmatchedEaten;
         const meals = optimizeDayMealsForMacros(dayIdx, dist, dayT, slotCandidates, lockedMealsMap, store.variationSeed, usedWeek, fixedExtra);
         meals.forEach(m => {
             if (m.recipeId) usedWeek.add(m.recipeId);
@@ -814,11 +886,12 @@ export function saveCustomMealToLibrary(entry) {
     appState.savedCustomMeals.unshift({
         id: `scm_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
         title: entry.title.trim(),
-        kcal: Number(entry.kcal) || 400,
-        protein: Number(entry.protein) || 20,
-        fat: Number(entry.fat) || 14,
-        carbs: Number(entry.carbs) || 42,
-        weight: Number(entry.weight) || 250
+        kcal: Number(entry.kcal),
+        protein: Number(entry.protein),
+        fat: Number(entry.fat),
+        carbs: Number(entry.carbs),
+        weight: Number(entry.weight),
+        nutritionProvenance: entry.nutritionProvenance || null
     });
 
     if (appState.savedCustomMeals.length > MAX_SAVED_CUSTOM_MEALS) {

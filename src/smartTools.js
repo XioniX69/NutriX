@@ -1808,12 +1808,11 @@ export function openBudgetPlannerModal() {
     const curBudget = estimateGroceryBudgetAndSavings([...list, ...pantryActive], getPantryNamesList());
     _draftBudgetRub = Number(appState.weeklyBudgetRub) || Math.max(3000, Math.min(8500, Math.round((curBudget.estimatedRub || 5500) * 0.8 / 500) * 500));
 
-    renderBudgetPlannerSheet(curBudget.estimatedRub || 5500);
+    renderBudgetPlannerSheet(Number(curBudget.estimatedRub) || 0);
 }
 
 function renderBudgetPlannerSheet(currentCheckRub) {
     const target = _draftBudgetRub;
-    const estSave = Math.max(0, currentCheckRub - target);
     const presets = [
         { rub: 3500, name: "Эконом", sub: "Курица, яйца, крупы" },
         { rub: 5500, name: "Оптимум", sub: "Баланс вкуса и цены" },
@@ -1822,7 +1821,7 @@ function renderBudgetPlannerSheet(currentCheckRub) {
 
     showSmartSheet("Рацион под бюджет · PRO", "wallet", `
         <div class="nx-budget-strip" style="margin-bottom:12px;">
-            <div><span>Текущий чек</span><strong>~${currentCheckRub.toLocaleString("ru-RU")} ₽</strong></div>
+            <div><span>Текущий чек (оценка)</span><strong>${currentCheckRub > 0 ? `~${currentCheckRub.toLocaleString("ru-RU")} ₽` : "Нет данных"}</strong></div>
             <div><span>Цель недели</span><strong id="nx-budget-target-val" class="is-mint">${target.toLocaleString("ru-RU")} ₽</strong></div>
         </div>
 
@@ -1842,12 +1841,12 @@ function renderBudgetPlannerSheet(currentCheckRub) {
         </label>
 
         <div class="nx-digest-box" style="margin-top:10px;">
-            <div class="nx-digest-lbl">ПРОГНОЗ ЭКОНОМИИ</div>
-            <div id="nx-budget-save-msg" class="nx-digest-val">${estSave > 0 ? `Пересборка заменит дорогие ингредиенты на доступные аналоги и сэкономит около <strong>${estSave.toLocaleString("ru-RU")} ₽</strong> уже на этой закупке.` : "Подберём сбалансированные блюда с хорошим белком в рамках твоего бюджета."}</div>
+            <div class="nx-digest-lbl">ПРИМЕРНАЯ ОЦЕНКА</div>
+            <div id="nx-budget-save-msg" class="nx-digest-val">При подборе учитывается условная категория цены. Реальные цены отличаются, поэтому попадание в сумму и экономия не гарантируются. Ориентир хранится на этом устройстве.</div>
         </div>
 
         <button type="button" class="nx-scan-submit" onclick="applyBudgetMenuPlan()">
-            ${renderIcon("check", 17)}<span>Пересобрать меню под ${target.toLocaleString("ru-RU")} ₽/нед.</span>
+            ${renderIcon("check", 17)}<span id="nx-budget-apply-label">Пересобрать меню под ${target.toLocaleString("ru-RU")} ₽/нед.</span>
         </button>
     `);
 }
@@ -1864,68 +1863,43 @@ export function selectBudgetPreset(rub, currentCheckRub = 5500, fromSlider = fal
     const saveEl = document.getElementById("nx-budget-save-msg");
     if (valEl) valEl.textContent = `${_draftBudgetRub.toLocaleString("ru-RU")} ₽`;
     if (lblEl) lblEl.textContent = `${_draftBudgetRub.toLocaleString("ru-RU")} ₽`;
-    const estSave = Math.max(0, Number(currentCheckRub) - _draftBudgetRub);
-    if (saveEl) {
-        saveEl.innerHTML = estSave > 0
-            ? `Пересборка заменит дорогие ингредиенты на доступные аналоги и сэкономит около <strong>${estSave.toLocaleString("ru-RU")} ₽</strong> уже на этой закупке.`
-            : "Подберём сбалансированные блюда с хорошим белком в рамках твоего бюджета.";
-    }
+    const applyLabel = document.getElementById("nx-budget-apply-label");
+    if (applyLabel) applyLabel.textContent = `Пересобрать меню под ${_draftBudgetRub.toLocaleString("ru-RU")} ₽/нед.`;
+    if (saveEl) saveEl.textContent = "При подборе учитывается условная категория цены. Реальные цены отличаются, поэтому попадание в сумму и экономия не гарантируются. Ориентир хранится на этом устройстве.";
 }
 
-export function applyBudgetMenuPlan() {
+export async function applyBudgetMenuPlan() {
     if (!store.proStatus?.isPro) {
         closeSmartModal();
         if (typeof window.openProModal === "function") window.openProModal("Конструктор меню под бюджет доступен в NutriX PRO");
         return;
     }
-
-    const targetRub = _draftBudgetRub;
-    appState.weeklyBudgetRub = targetRub;
-    const recipes = Array.isArray(store.MASTER_RECIPES_DB) ? store.MASTER_RECIPES_DB : [];
-    const plan = Array.isArray(appState.weekPlan) ? appState.weekPlan : [];
-
-    if (recipes.length && plan.length) {
-        const totalMeals = Math.max(14, plan.reduce((acc, d) => acc + (d?.meals?.length || 0), 0));
-        const maxPerMeal = Math.max(70, Math.round(targetRub / totalMeals));
-
-        // Сортируем рецепты по цене (дешевле -> выше для эконом-бюджета)
-        const scored = recipes.map(r => ({ r, cost: estimateRecipePortionRub(r) }));
-        const pool = scored.filter(x => x.cost <= maxPerMeal + 25).sort((a, b) => a.cost - b.cost);
-        const fallbackPool = scored.sort((a, b) => a.cost - b.cost);
-        const activePool = pool.length >= 12 ? pool : fallbackPool.slice(0, Math.min(80, fallbackPool.length));
-
-        let cursor = 0;
-        let replaced = 0;
-        for (const day of plan) {
-            if (!day || !Array.isArray(day.meals)) continue;
-            for (let i = 0; i < day.meals.length; i++) {
-                const m = day.meals[i];
-                if (!m || m.eaten || m.isExtra) continue;
-                const curCost = estimateRecipePortionRub(m);
-                if (curCost <= maxPerMeal + 15) continue;
-
-                const slotMatch = activePool.find((x, idx) => idx >= cursor % activePool.length && (!x.r.slot || !m.slot || x.r.slot === m.slot))
-                    || activePool[cursor % activePool.length];
-                cursor++;
-                if (slotMatch?.r) {
-                    const scaled = typeof scaleMasterRecipeToMeal === "function"
-                        ? scaleMasterRecipeToMeal(slotMatch.r, m.kcal || 450, m.slot || "Обед", m.protein || 30)
-                        : { ...slotMatch.r, slot: m.slot, kcal: m.kcal };
-                    day.meals[i] = { ...scaled, id: m.id || `bud_${Date.now()}_${i}`, eaten: false };
-                    replaced++;
-                }
-            }
-        }
-        try { rebuildGroceryList(); } catch (e) {}
-        saveState();
-        haptic("success");
+    if (!appState.user) return;
+    const oldUser = appState.user, oldBudget = appState.weeklyBudgetRub;
+    const oldOverlap = appState.optimizeOverlap, oldWeek = appState.weekPlan;
+    const modes = Array.isArray(oldUser.planModes) ? oldUser.planModes.slice() : (oldUser.planMode ? [oldUser.planMode] : []);
+    if (!modes.includes("budget")) modes.push("budget");
+    try {
+        await runWithLoader("Подбираем рацион с учётом бюджета…", () => {
+            appState.user = { ...oldUser, planModes: modes, planMode: modes[0] || null };
+            appState.weeklyBudgetRub = _draftBudgetRub;
+            appState.optimizeOverlap = true;
+            // Единый планировщик учитывает ограничения и сохраняет съеденные и закреплённые блюда.
+            rebuildUneatenMealsForWeek();
+        });
         closeSmartModal();
         _hooks.onStateUpdated();
-        _hooks.onShowToast(replaced ? `Меню обновлено под ${targetRub.toLocaleString("ru-RU")} ₽ (заменено блюд: ${replaced})` : `Текущее меню уже укладывается в ${targetRub.toLocaleString("ru-RU")} ₽`);
-    } else {
+        _hooks.onShowToast("Рацион обновлён; итоговая стоимость примерная");
+        haptic("medium");
+    } catch (e) {
+        appState.user = oldUser;
+        appState.weeklyBudgetRub = oldBudget;
+        appState.optimizeOverlap = oldOverlap;
+        appState.weekPlan = oldWeek;
+        rebuildGroceryList();
         saveState();
-        closeSmartModal();
-        _hooks.onShowToast(`Бюджет ${targetRub.toLocaleString("ru-RU")} ₽ сохранён`);
+        _hooks.onStateUpdated();
+        _hooks.onShowToast(e.message || "Не удалось обновить рацион. Измените настройки и попробуйте снова.");
     }
 }
 

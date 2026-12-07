@@ -397,10 +397,16 @@ export function evaluateDayMacroPenalty(meals, dayT) {
 
 // Числовая оценка опирается на четыре показателя рецепта и фиксированные записи.
 // Корректируются только порции целиком, без искусственного изменения пропорций БЖУ.
-function fitPortionFactors(meals, dayT, lockedMealsMap = {}, otherMeals = []) {
+function fitPortionFactors(meals, dayT, lockedMealsMap = {}, otherMeals = [], vectorCache = null) {
     const keys = ["kcal", "protein", "fat", "carbs"];
     const goals = [dayT.dailyKcal, dayT.protein, dayT.fat, dayT.carbs].map(x => Math.max(1, Number(x) || 1));
-    const vectors = meals.map(m => keys.map((key, k) => (Number(m[key]) || 0) / goals[k]));
+    const vectors = meals.map(m => {
+        const cached = vectorCache?.get(m);
+        if (cached) return cached;
+        const vector = keys.map((key, k) => (Number(m[key]) || 0) / goals[k]);
+        vectorCache?.set(m, vector);
+        return vector;
+    });
     const totals = keys.map((key, k) => otherMeals.reduce((sum, m) => sum + (Number(m[key]) || 0) / goals[k], 0));
     const factors = meals.map(() => 1);
     vectors.forEach(v => v.forEach((n, k) => { totals[k] += n; }));
@@ -464,9 +470,15 @@ export function optimizeDayMealsForMacros(dayIdx, dist, dayT, slotCandidates, lo
         if (!choices[i].length) throw new Error("Нет блюд, подходящих под выбранные ограничения. Измените исключения и попробуйте снова.");
         return choices[i][0];
     });
+    // Кэши ограничены одним днём: данные блюд не меняются до завершения поиска.
+    // В повторных стартах часто встречаются те же комбинации и векторы КБЖУ.
+    const vectorCache = new WeakMap(), proteinCache = new WeakMap(), scoreCache = new Map();
     const score = selection => {
+        const key = selection.map(choice => choice.rank).join(",");
+        const cached = scoreCache.get(key);
+        if (cached) return cached;
         const meals = selection.map(x => x.meal);
-        const fit = fitPortionFactors(meals, dayT, lockedMealsMap, otherMeals);
+        const fit = fitPortionFactors(meals, dayT, lockedMealsMap, otherMeals, vectorCache);
         // Питательные показатели имеют приоритет; мягкий штраф сохраняет вкус и разнообразие.
         let preferenceCost = 0;
         const ids = new Set(), proteins = new Set();
@@ -478,11 +490,14 @@ export function optimizeDayMealsForMacros(dayIdx, dist, dayT, slotCandidates, lo
             }
             if (m.recipeId && ids.has(m.recipeId)) preferenceCost += 0.01;
             if (m.recipeId) ids.add(m.recipeId);
-            const protein = extractMainProteinKey(m);
+            let protein = proteinCache.get(m);
+            if (protein === undefined) { protein = extractMainProteinKey(m); proteinCache.set(m, protein); }
             if (protein !== "other" && proteins.has(protein)) preferenceCost += 0.001;
             proteins.add(protein);
         });
-        return { error: fit.error, preferenceCost };
+        const result = { error: fit.error, preferenceCost };
+        if (scoreCache.size < 4096) scoreCache.set(key, result);
+        return result;
     };
     // КБЖУ важнее предпочтений: они разрешают только практически равные варианты.
     const isBetter = (a, b) => a.error < b.error - 1e-10 ||

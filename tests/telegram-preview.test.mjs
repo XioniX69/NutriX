@@ -87,7 +87,7 @@ test('isolated Telegram test mode keeps user identity, cloud and backend out of 
     assert.ok(afterConflict.weekPlan[0].meals.some(m => m.id === 'test-extra' && m.eaten));
     assert.equal(afterConflict.pinnedSlots['Обед'].dishTitle, 'Кабачок');
     assert.ok(!afterConflict.weekPlan.flatMap(day => day.meals).some(m => !m.eaten && m.isPinned && m.dishTitle === 'Кабачок'));
-    // Прогресс рациона основан на реальных карточках, цель показана отдельно.
+    // Цель неизменна, отдельное съеденное блюдо учитывается в трекере, но не в меню.
     await page.evaluate(async () => {
       const {appState, store, syncSelectedDayMeals} = await import('/src/storage.js');
       const {getTodayDayIndex} = await import('/src/math.js');
@@ -105,24 +105,24 @@ test('isolated Telegram test mode keeps user identity, cloud and backend out of 
       ui.selectDay(getTodayDayIndex());
       ui.renderNutritionDiary();
     });
-    assert.equal((await page.locator('#home-kcal-goal').innerText()).replace(/\s/g,''),'2513');
-    assert.equal(await page.locator('#home-kcal-rem').innerText(),'0');
-    assert.equal(await page.locator('#home-goal-pct').innerText(),'100% рациона');
-    assert.match(await page.locator('#home-target-summary').innerText(),/Расчётная цель: 3649 ккал/);
-    assert.match(await page.locator('#home-target-summary').innerText(),/-1136 ккал/);
-    assert.equal(await page.locator('#home-p-of').innerText(),'из 173 г рациона');
-    assert.match((await page.locator('#nut-kcal-goal').innerText()).replace(/\s/g,''),/2513ккалрациона/);
-    assert.equal(await page.locator('#nut-p-val').innerText(),'173 / 173 г');
-    assert.match(await page.locator('#nut-plan-summary').innerText(),/Расчётная цель: 3649 ккал/);
-    // После снятия отметки остаток равен исключительно несъеденному блюду.
+    assert.equal((await page.locator('#home-kcal-goal').innerText()).replace(/\s/g,''),'3649');
+    assert.equal((await page.locator('#home-kcal-rem').innerText()).replace(/\s/g,''),'1136');
+    assert.equal(await page.locator('#home-goal-pct').innerText(),'69% от цели');
+    assert.match(await page.locator('#home-target-summary').innerText(),/Рацион: 2013 ккал/g);
+    assert.match(await page.locator('#home-target-summary').innerText(),/-1636 ккал/);
+    assert.equal(await page.locator('#home-p-of').innerText(),'из 145 г');
+    assert.match((await page.locator('#nut-kcal-goal').innerText()).replace(/\s/g,''),/3649ккал/);
+    assert.equal(await page.locator('#nut-p-val').innerText(),'173 / 145 г');
+    assert.match(await page.locator('#nut-plan-summary').innerText(),/Рацион: 2013 ккал/g);
+    // После снятия отметки цель не меняется, отдельно съеденное сохраняется.
     await page.evaluate(async () => {
       const {appState} = await import('/src/storage.js');
       const {getTodayDayIndex} = await import('/src/math.js');
       appState.weekPlan[getTodayDayIndex()].meals[0].eaten = false;
       const ui = await import('/src/ui.js'); ui.renderHomeOverview(); ui.renderNutritionDiary();
     });
-    assert.equal((await page.locator('#home-kcal-rem').innerText()).replace(/\s/g,''),'2013');
-    assert.match(await page.locator('#nut-kcal-left').innerText(),/2013 ккал/);
+    assert.equal((await page.locator('#home-kcal-rem').innerText()).replace(/\s/g,''),'3149');
+    assert.match((await page.locator('#nut-kcal-left').innerText()).replace(/\s/g,''),/3149осталось/);
     await context.close();
   } finally {
     if (browser) await browser.close();

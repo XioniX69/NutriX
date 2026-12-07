@@ -385,7 +385,7 @@ function fitPortionFactors(meals, dayT, lockedMealsMap = {}, otherMeals = []) {
     const totals = keys.map((key, k) => otherMeals.reduce((sum, m) => sum + (Number(m[key]) || 0) / goals[k], 0));
     const factors = meals.map(() => 1);
     vectors.forEach(v => v.forEach((n, k) => { totals[k] += n; }));
-    for (let pass = 0; pass < 10; pass++) {
+    for (let pass = 0; pass < 25; pass++) {
         let changed = false;
         meals.forEach((m, i) => {
             if (lockedMealsMap[i] || m.eaten || m.isCustom || m.isExtra) return;
@@ -436,7 +436,7 @@ export function optimizeDayMealsForMacros(dayIdx, dist, dayT, slotCandidates, lo
         : Math.max(150, Math.round(availableKcal * slot.share / Math.max(0.01, freeShare))));
     const choices = dist.map((slot, i) => {
         if (lockedMealsMap[i]) return [];
-        return (slotCandidates[i] || []).slice(0, 22).map((recipe, rank) => ({
+        return (slotCandidates[i] || []).map((recipe, rank) => ({
             meal: scaleMasterRecipeToMeal(recipe, slot.name, slot.slot, `day_${dayIdx}_meal_${i + 1}`, slotKcals[i]), rank
         }));
     });
@@ -465,25 +465,36 @@ export function optimizeDayMealsForMacros(dayIdx, dist, dayT, slotCandidates, lo
         });
         return cost;
     };
-    let bestScore = score(selected);
-    // Ограниченный поиск по слотам и порциям: быстро и предсказуемо на мобильных устройствах.
-    for (let pass = 0; pass < 3; pass++) {
-        let changed = false;
-        for (let i = 0; i < dist.length; i++) {
-            if (lockedMealsMap[i]) continue;
-            const previous = selected[i];
-            let best = previous;
-            for (const candidate of choices[i]) {
-                selected[i] = candidate;
-                const candidateScore = score(selected);
-                if (candidateScore < bestScore - 1e-9) { best = candidate; bestScore = candidateScore; }
+    // Несколько детерминированных стартов уменьшают риск локального минимума.
+    let winningSelection = selected.slice();
+    let winningScore = score(winningSelection);
+    for (let restart = 0; restart < 3; restart++) {
+        const working = selected.map((entry, i) => {
+            if (lockedMealsMap[i] || restart === 0) return entry;
+            const options = choices[i];
+            const index = (restart * 11 + i * 7 + dayIdx * 3 + Math.abs(seed)) % options.length;
+            return options[index];
+        });
+        let bestScore = score(working);
+        for (let pass = 0; pass < 4; pass++) {
+            let changed = false;
+            for (let i = 0; i < dist.length; i++) {
+                if (lockedMealsMap[i]) continue;
+                const previous = working[i];
+                let best = previous;
+                for (const candidate of choices[i]) {
+                    working[i] = candidate;
+                    const candidateScore = score(working);
+                    if (candidateScore < bestScore - 1e-9) { best = candidate; bestScore = candidateScore; }
+                }
+                working[i] = best;
+                if (best !== previous) changed = true;
             }
-            selected[i] = best;
-            if (best !== previous) changed = true;
+            if (!changed) break;
         }
-        if (!changed) break;
+        if (bestScore < winningScore - 1e-9) { winningScore = bestScore; winningSelection = working.slice(); }
     }
-    return balanceDayMealPortions(selected.map(x => x.meal), dayT, lockedMealsMap, otherMeals);
+    return balanceDayMealPortions(winningSelection.map(x => x.meal), dayT, lockedMealsMap, otherMeals);
 }
 
 /* =========================================================================
@@ -597,6 +608,28 @@ export function rankRecipesOnce(recipes, scoreFn) {
         .map(item => item.recipe);
 }
 
+// В пуле сохраняем лучшие по предпочтениям блюда и добавляем разнообразные
+// по составу кандидаты из ближайших результатов, не обходя ограничения пользователя.
+export function diversifyMacroCandidates(ranked) {
+    const pool = ranked.slice(0, 800);
+    const selected = pool.slice(0, 22);
+    const seen = new Set(selected.map(r => r.recipe_id));
+    const add = r => { if (!seen.has(r.recipe_id)) { selected.push(r); seen.add(r.recipe_id); } };
+    const metrics = [
+        r => Number(r.nutrition?.serving_protein_g) / Math.max(1, Number(r.nutrition?.serving_kcal)),
+        r => Number(r.nutrition?.serving_fat_g) / Math.max(1, Number(r.nutrition?.serving_kcal)),
+        r => Number(r.nutrition?.serving_carbs_g) / Math.max(1, Number(r.nutrition?.serving_kcal)),
+        r => Number(r.nutrition?.serving_kcal)
+    ];
+    for (const metric of metrics) {
+        const sorted = pool.map((r, index) => ({ r, index, value: metric(r) }))
+            .filter(x => Number.isFinite(x.value)).sort((a, b) => a.value - b.value || a.index - b.index);
+        sorted.slice(0, 8).forEach(x => add(x.r));
+        sorted.slice(-8).reverse().forEach(x => add(x.r));
+    }
+    return selected;
+}
+
 export function buildMealsForOneDay(dayIdx, seed = 0) {
     const user = appState.user;
     const dist = getMealDistribution(Number(user.mealsCount) || 4);
@@ -655,11 +688,11 @@ export function buildMealsForOneDay(dayIdx, seed = 0) {
             scoreRecipeWithModeAndOverlap(recipe, user, anchor, usedWeek, prevDayIds, weekProteinCounts, todayProteins, seed * 17 + dayIdx + mIdx)
             + (isPro ? scoreRecipeMicronutrientBonus(recipe, weekMicroHits, Math.max(1, (appState.weekPlan || []).length)) : 0)
         );
-        return pool.slice(0, Math.min(pool.length, 22));
+        return diversifyMacroCandidates(pool);
     });
 
     const extras = existingMeals.filter(m => m.isOffPlan || m.isExtra || (m.eaten && !preservedEaten.has(m)));
-    const meals = optimizeDayMealsForMacros(dayIdx, dist, dayT, slotCandidates, lockedMealsMap, seed, usedWeek, extras.filter(m => !m.isOffPlan || m.eaten));
+    const meals = optimizeDayMealsForMacros(dayIdx, dist, dayT, slotCandidates, lockedMealsMap, seed, usedWeek, extras.filter(m => !m.isOffPlan && !m.isExtra));
     if (appState.weekPlan?.[dayIdx]) appState.weekPlan[dayIdx].planTarget = isPro ? { dayType: dayT.dayType, dailyKcal: dayT.dailyKcal, protein: dayT.protein, fat: dayT.fat, carbs: dayT.carbs } : null;
     return meals.concat(extras);
 }
@@ -730,12 +763,12 @@ export function generateWeeklyPlanOptimized() {
                 scoreRecipeWithModeAndOverlap(recipe, user, windowAnchors[winIdx], usedWeek, prevDayIds, weekProteinCounts, todayProteins, seedHash)
                 + (isPro ? scoreRecipeMicronutrientBonus(recipe, weekMicroHits, dayIdx + 1) : 0)
             );
-            return pool.slice(0, Math.max(1, Math.min(pool.length, 22)));
+            return diversifyMacroCandidates(pool);
         });
 
         const unmatchedEaten = existingMeals.filter(m => m.eaten && !m.isOffPlan && !m.isExtra && !preservedEaten.has(m))
             .map((m, idx) => ({ ...m, id: `day_${dayIdx}_preserved_${idx}` }));
-        const fixedExtra = extraToKeep.filter(m => !m.isOffPlan || m.eaten).concat(unmatchedEaten);
+        const fixedExtra = unmatchedEaten;
         const meals = optimizeDayMealsForMacros(dayIdx, dist, dayT, slotCandidates, lockedMealsMap, store.variationSeed, usedWeek, fixedExtra);
         meals.forEach(m => {
             if (m.recipeId) usedWeek.add(m.recipeId);

@@ -540,7 +540,7 @@ export function getDayNutritionStats(dayIdx) {
     }, { kcal: 0, protein: 0, fat: 0, carbs: 0 });
 
     const eatenMeals = meals.filter(m => m.eaten);
-    const plannedMeals = meals.filter(m => !m.isOffPlan || m.eaten);
+    const plannedMeals = meals.filter(m => !m.isOffPlan && !m.isExtra);
     const eaten = sum(eatenMeals);
     const planned = sum(plannedMeals);
 
@@ -556,10 +556,6 @@ export function getDayNutritionStats(dayIdx) {
     const overKcal = isOver ? diffKcal : 0;
     const remainingKcal = isOver ? 0 : Math.abs(diffKcal);
     const rawPctKcal = Math.round((eaten.kcal / goal.kcal) * 100);
-    // Цель и составленный рацион — разные значения. Съеденное вне плана
-    // входит в рацион дня, чтобы учёт не терял записи пользователя.
-    const planRemainingKcal = Math.max(0, planned.kcal - eaten.kcal);
-    const planPctKcal = planned.kcal > 0 ? Math.min(100, Math.max(0, Math.round(eaten.kcal / planned.kcal * 100))) : 0;
 
     return {
         dayType: dayT.dayType || "rest",
@@ -570,8 +566,6 @@ export function getDayNutritionStats(dayIdx) {
         isOver,
         overKcal,
         remainingKcal,
-        planRemainingKcal,
-        planPctKcal,
         rawPctKcal,
         pctKcal: Math.min(100, rawPctKcal)
     };

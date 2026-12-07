@@ -615,6 +615,12 @@ export function runProAutopilotRebalance() {
     return appState.proAutopilotLog || { updatedAt: Date.now(), notes: ["Рацион недели авто-сбалансирован по БЖУ и 6 микронутриентам"] };
 }
 
+export function rankRecipesOnce(recipes, scoreFn) {
+    return recipes.map((recipe, index) => ({ recipe, index, score: scoreFn(recipe) }))
+        .sort((a, b) => (b.score - a.score) || (a.index - b.index))
+        .map(item => item.recipe);
+}
+
 export function buildMealsForOneDay(dayIdx, seed = 0) {
     const user = appState.user;
     const dist = getMealDistribution(Number(user.mealsCount) || 4);
@@ -660,11 +666,10 @@ export function buildMealsForOneDay(dayIdx, seed = 0) {
                 return [];
             }
         }
-        const pool = filterMasterRecipesForUser(slotObj.slot, user)
-            .sort((a, b) =>
-                (scoreRecipeWithModeAndOverlap(b, user, anchor, usedWeek, prevDayIds, weekProteinCounts, todayProteins, seed * 17 + dayIdx + mIdx) + (isPro ? scoreRecipeMicronutrientBonus(b, weekMicroHits, Math.max(1, (appState.weekPlan || []).length)) : 0)) -
-                (scoreRecipeWithModeAndOverlap(a, user, anchor, usedWeek, prevDayIds, weekProteinCounts, todayProteins, seed * 17 + dayIdx + mIdx) + (isPro ? scoreRecipeMicronutrientBonus(a, weekMicroHits, Math.max(1, (appState.weekPlan || []).length)) : 0))
-            );
+        const pool = rankRecipesOnce(filterMasterRecipesForUser(slotObj.slot, user), recipe =>
+            scoreRecipeWithModeAndOverlap(recipe, user, anchor, usedWeek, prevDayIds, weekProteinCounts, todayProteins, seed * 17 + dayIdx + mIdx)
+            + (isPro ? scoreRecipeMicronutrientBonus(recipe, weekMicroHits, Math.max(1, (appState.weekPlan || []).length)) : 0)
+        );
         return pool.slice(0, Math.min(pool.length, 22));
     });
 
@@ -733,11 +738,10 @@ export function generateWeeklyPlanOptimized() {
             }
 
             const seedHash = (store.variationSeed + 1) * 37 + dayIdx * 13 + mIdx * 7;
-            const pool = filterMasterRecipesForUser(slotObj.slot, user)
-                .sort((a, b) =>
-                    (scoreRecipeWithModeAndOverlap(b, user, windowAnchors[winIdx], usedWeek, prevDayIds, weekProteinCounts, todayProteins, seedHash) + (isPro ? scoreRecipeMicronutrientBonus(b, weekMicroHits, dayIdx + 1) : 0)) -
-                    (scoreRecipeWithModeAndOverlap(a, user, windowAnchors[winIdx], usedWeek, prevDayIds, weekProteinCounts, todayProteins, seedHash) + (isPro ? scoreRecipeMicronutrientBonus(a, weekMicroHits, dayIdx + 1) : 0))
-                );
+            const pool = rankRecipesOnce(filterMasterRecipesForUser(slotObj.slot, user), recipe =>
+                scoreRecipeWithModeAndOverlap(recipe, user, windowAnchors[winIdx], usedWeek, prevDayIds, weekProteinCounts, todayProteins, seedHash)
+                + (isPro ? scoreRecipeMicronutrientBonus(recipe, weekMicroHits, dayIdx + 1) : 0)
+            );
             return pool.slice(0, Math.max(1, Math.min(pool.length, 22)));
         });
 

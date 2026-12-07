@@ -842,14 +842,12 @@ export const CloudSync = {
             lu: appState.lastUpdated,
             vs: store.variationSeed,
             mc: appState.mascot || { seenTours: {}, muted: false },
-            ps: Object.fromEntries(
-                Object.entries(appState.pinnedSlots || {}).map(([slotName, pin]) => [
-                    slotName,
-                    pin.isCustom
-                        ? [1, (pin.dishTitle || "").slice(0, 42), pin.kcal, pin.protein, pin.fat, pin.carbs, pin.weight || 250]
-                        : [0, pin.recipeId]
-                ])
-            )
+            ps: Object.entries(appState.pinnedSlots || {}).reduce((result, [slotName, pin]) => {
+                result[slotName] = pin.isCustom
+                    ? [1, (pin.dishTitle || "").slice(0, 42), pin.kcal, pin.protein, pin.fat, pin.carbs, pin.weight || 250]
+                    : [0, pin.recipeId];
+                return result;
+            }, {})
         };
 
         const compactWeek = (appState.weekPlan || []).map(d =>
@@ -1177,29 +1175,15 @@ export function fallbackEstimateFood(desc) {
 
 export async function calculateFoodWithAI(foodDescription) {
     const url = getWorkerUrl().replace(/\/$/, "");
+    let res;
     try {
-        const ctrl = new AbortController();
-        const timer = setTimeout(() => ctrl.abort(), 9000);
-        const res = await fetchWithTimeout(url, {
-            method: "POST",
-            headers: getWorkerHeaders(true),
-            body: JSON.stringify({ food_description: foodDescription }),
-            signal: ctrl.signal
-        });
-        clearTimeout(timer);
-        if (res.ok) {
-            const data = await res.json();
-            if (data && Number(data.kcal) > 0) {
-                return {
-                    kcal: Math.round(Number(data.kcal)),
-                    protein: Math.round(Number(data.protein) || 12),
-                    fat: Math.round(Number(data.fat) || 10),
-                    carbs: Math.round(Number(data.carbs) || 30)
-                };
-            }
-        }
-    } catch (e) {}
-    return fallbackEstimateFood(foodDescription);
+        res = await fetchWithTimeout(url, { method: "POST", headers: getWorkerHeaders(true),
+            body: JSON.stringify({ food_description: foodDescription }) }, 18000);
+    } catch (_) { throw new Error("AI недоступен. Проверьте сеть или введите КБЖУ вручную."); }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || "Не удалось получить оценку AI. Введите КБЖУ вручную.");
+    if (!(Number(data.kcal) > 0) || ["protein", "fat", "carbs"].some(k => !Number.isFinite(Number(data[k])) || Number(data[k]) < 0)) throw new Error("AI вернул некорректный результат.");
+    return { kcal: Math.round(Number(data.kcal)), protein: Math.round(Number(data.protein)), fat: Math.round(Number(data.fat)), carbs: Math.round(Number(data.carbs)) };
 }
 
 export async function searchOpenFoodFactsByBrand(productName, brand, weightG) {
@@ -1247,7 +1231,7 @@ export async function calculateAccurateProductNutrition(productName, brand = "",
     }
     const desc = [productName, brand ? `(производитель: ${brand})` : "", weightG ? `${weightG} г` : ""].filter(Boolean).join(" ");
     const ai = await calculateFoodWithAI(desc);
-    return Object.assign({ source: "ai", matchedLabel: brand ? `AI учёл бренд «${brand}»` : "AI-расчёт" }, ai);
+    return Object.assign({ source: "ai", matchedLabel: "Оценка AI — проверь КБЖУ" }, ai);
 }
 
 export function sendTelemetryHeartbeat() {
@@ -1321,15 +1305,11 @@ export async function analyzeFoodPhotoWithAI(imageBase64, hint = "") {
     const url = getWorkerUrl().replace(/\/$/, "");
     if (!url) return { error: "AI Worker URL не настроен" };
     try {
-        const ctrl = new AbortController();
-        const timer = setTimeout(() => ctrl.abort(), 18000);
         const res = await fetchWithTimeout(`${url}/ai/photo`, {
             method: "POST",
             headers: getWorkerHeaders(true),
-            body: JSON.stringify({ image_base64: imageBase64, hint: String(hint || "").slice(0, 160) }),
-            signal: ctrl.signal
-        });
-        clearTimeout(timer);
+            body: JSON.stringify({ image_base64: imageBase64, hint: String(hint || "").slice(0, 160), external_ai_confirmed: true })
+        }, 20000);
         const data = await res.json().catch(() => ({}));
         if (!res.ok) return { error: data.error || `Ошибка AI (${res.status})`, code: data.code || "" };
         return data;
@@ -1367,21 +1347,18 @@ export async function analyzeCafeMenuPhotoWithAI(imageBase64, remaining = {}) {
     const url = getWorkerUrl().replace(/\/$/, "");
     if (!url) return { ok: false, error: "Сервер AI не настроен" };
     try {
-        const ctrl = new AbortController();
-        const timer = setTimeout(() => ctrl.abort(), 24000);
         const res = await fetchWithTimeout(`${url}/ai/menu-pick`, {
             method: "POST",
             headers: getWorkerHeaders(true),
             body: JSON.stringify({
                 image_base64: imageBase64,
+                external_ai_confirmed: true,
                 remKcal: remaining.kcal ?? 650,
                 remProtein: remaining.protein ?? 45,
                 remFat: remaining.fat ?? 22,
                 remCarbs: remaining.carbs ?? 65
-            }),
-            signal: ctrl.signal
-        });
-        clearTimeout(timer);
+            })
+        }, 28000);
         const data = await res.json().catch(() => ({}));
         if (!res.ok) return { ok: false, error: data.error || "Ошибка анализа меню", code: data.code || "" };
         return { ok: true, picks: Array.isArray(data.picks) ? data.picks : [] };

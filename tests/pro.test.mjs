@@ -786,3 +786,36 @@ test('Admin PRO access: authenticated global and individual grants do not overwr
     assert.equal((await status(222)).isPro, false);
     assert.equal((await status(333)).proUntil, paidUntil);
 });
+
+test('public AI routes: auth, photo confirmation, safety checks and provider calls', async () => {
+    const db = makeStatefulMockDb({ user_subscriptions: { 888: {pro_until: Date.now()+86400000, source:'paid'} } });
+    const env = makeEnv(db);
+    const init = makeSignedInitData({id:888});
+    const headers = {Origin:'https://xionix69.github.io','X-Telegram-Init-Data':init,'Content-Type':'application/json'};
+    const jpeg = 'data:image/jpeg;base64,' + Buffer.concat([Buffer.from([0xff,0xd8,0xff,0xe0,0,16,0x4a,0x46,0x49,0x46,0,1]), Buffer.alloc(64), Buffer.from([0xff,0xd9])]).toString('base64');
+    const req = (path, body, h = headers) => new Request('https://nutrix.workers.dev'+path, {method:'POST',headers:h,body:JSON.stringify(body)});
+    const realFetch = globalThis.fetch;
+    const sent = [];
+    globalThis.fetch = async (_url, options) => {
+        const body = JSON.parse(options.body); sent.push(body);
+        const text = body.messages[1].content;
+        const result = Array.isArray(text) ? (text[0].text.includes('ТОП-3')
+            ? {picks:[{title:'Салат',reason:'Подходит',kcal:200,protein:10,fat:8,carbs:20,matchPct:80}]}
+            : {title:'Омлет',grams:200,kcal:300,protein:20,fat:10,carbs:5,items:[],confidence:'medium'})
+            : {kcal:120,protein:0,fat:0,carbs:30};
+        return new Response(JSON.stringify({choices:[{message:{content:JSON.stringify(result)}}]}),{status:200});
+    };
+    try {
+        assert.equal((await worker.fetch(req('/', {food_description:'яблоко'}, {'Content-Type':'application/json'}),env)).status,401);
+        assert.equal((await worker.fetch(req('/ai/photo', {image_base64:jpeg}),env)).status,400);
+        assert.equal((await worker.fetch(req('/', {food_description:'у меня болезнь, назначь диету'}),env)).status,400);
+        const text = await worker.fetch(req('/', {food_description:'яблоко 200 г'}),env);
+        assert.equal(text.status,200);
+        assert.equal((await text.json()).protein,0);
+        assert.equal((await worker.fetch(req('/ai/photo', {image_base64:jpeg,external_ai_confirmed:true}),env)).status,200);
+        assert.equal((await worker.fetch(req('/ai/menu-pick', {image_base64:jpeg,external_ai_confirmed:true}),env)).status,200);
+        assert.equal(sent.length,3);
+        assert.ok(sent.every(payload => JSON.stringify(payload).includes('323-ФЗ')));
+        assert.ok(sent.every(payload => !JSON.stringify(payload).includes(init)));
+    } finally { globalThis.fetch = realFetch; }
+});

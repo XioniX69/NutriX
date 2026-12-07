@@ -29,10 +29,11 @@ test('mocked Telegram: onboarding, core interactions and responsive layouts', { 
       await page.goto(`${base}/?demo=1`, {waitUntil:'domcontentloaded'});
       await page.locator('#nav-meal-settings').waitFor({state:'visible',timeout:30000});
       await page.locator('#nav-meal-settings').click();
-      assert.equal(await page.locator('#menu-settings-modal .modal-title').textContent(), 'Моё питание');
+      assert.equal(await page.locator('#tab-meal-settings h1').textContent(), 'Моё питание');
+      assert.ok(await page.locator('#nav-meal-settings').evaluate(el => el.classList.contains('active')));
       assert.ok(await page.locator('#pref-favorites').isVisible());
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-      await page.evaluate(() => closeModal('menu-settings-modal'));
+      await page.evaluate(() => switchTab('nutrition'));
       await page.evaluate(() => openProModal());
       assert.match(await page.locator('#nx-pro-modal').innerText(), /доступна позже/);
       const checkbox = page.locator('#nx-pay-consent-chk');
@@ -121,7 +122,7 @@ test('mocked Telegram: onboarding, core interactions and responsive layouts', { 
         for (const theme of ['daylight','obsidian']) {
           await page.evaluate(theme => window.applyTheme(theme, false), theme);
           assert.ok(await page.locator('html').getAttribute('data-theme'));
-          for (const tab of ['home','nutrition','progress','profile']) {
+          for (const tab of ['home','nutrition','meal-settings','progress','profile']) {
             await page.evaluate(tab => window.switchTab(tab), tab);
             const dim = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, iw: innerWidth }));
             assert.ok(dim.sw <= dim.iw, `${width}x${height} ${theme} ${tab}: ${dim.sw} > ${dim.iw}`);
@@ -145,7 +146,7 @@ test('mocked Telegram: onboarding, core interactions and responsive layouts', { 
       await page.locator('#meal-pref-save').click();
       await page.waitForTimeout(1200);
       assert.equal(await page.locator('#meal-pref-error').textContent(), '');
-      await page.locator('#menu-settings-modal').waitFor({state:'hidden', timeout:3000});
+      assert.ok(await page.locator('#tab-meal-settings').isVisible());
       const saved = await page.evaluate(async () => {
         const state = JSON.parse(localStorage.getItem('nutrix_v8_state'));
         const { CloudSync } = await import('/src/storage.js');
@@ -158,7 +159,7 @@ test('mocked Telegram: onboarding, core interactions and responsive layouts', { 
       assert.ok(!saved.cloud.nx_p.includes('favoriteFoods'));
       await page.evaluate(() => openMenuSettingsModal());
       assert.equal(await page.locator('#pref-favorites').inputValue(), 'гречка, яблоко');
-      await page.evaluate(() => closeModal('menu-settings-modal'));
+      await page.evaluate(() => switchTab('nutrition'));
       await page.locator('#meals-container .nx-meal-card-lg [data-act="swap"]').first().click();
       await page.evaluate(() => { switchNutritionSubtab('recipes'); debouncedCatalogSearch(''); });
       for (const query of ['протеин', 'несуществующийпродукт', '']) {

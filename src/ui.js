@@ -1016,13 +1016,14 @@ function syncTelegramBackButton(show) {
 export function switchTab(tabName) {
     currentTab = tabName;
     syncTelegramBackButton(false);
-    ["home", "nutrition", "progress", "profile"].forEach(t => {
+    ["home", "nutrition", "meal-settings", "progress", "profile"].forEach(t => {
         document.getElementById(`tab-${t}`)?.classList.toggle("hidden", t !== tabName);
         document.getElementById(`nav-${t}`)?.classList.toggle("active", t === tabName);
     });
     document.getElementById("tab-meal-detail")?.classList.add("hidden");
 
     if (tabName === "home") renderHomeOverview();
+    else if (tabName === "meal-settings") syncMenuSettingsSheetState();
     else if (tabName === "nutrition") {
         if (currentNutritionSubtab === "diary") { renderNutritionDiary(); maybeShowNikoHint("diary"); }
         else if (currentNutritionSubtab === "groceries") { renderGroceriesList(); maybeShowNikoHint("groceries"); }
@@ -1032,7 +1033,7 @@ export function switchTab(tabName) {
 
     syncFamilyGroceryLivePolling();
     NutriXMotion.staggerScreen(`tab-${tabName}`);
-    window.scrollTo({ top: 0, behavior: "instant" });
+    window.scrollTo(0, 0);
     hapticSelect();
 }
 
@@ -1553,9 +1554,7 @@ export function renderHomeOverview() {
    ВКЛАДКА «ПИТАНИЕ» + ШТОРКА НАСТРОЕК МЕНЮ
    ========================================================================= */
 export function openMenuSettingsModal() {
-    syncMenuSettingsSheetState();
-    document.getElementById("menu-settings-modal")?.classList.remove("hidden");
-    haptic("light");
+    switchTab("meal-settings");
 }
 
 function syncMenuSettingsSheetState(resetForm = true) {
@@ -1615,7 +1614,7 @@ export async function saveMealPreferences() {
             generateWeeklyPlanOptimized();
             renderApp();
         });
-        closeModal("menu-settings-modal");
+        syncMenuSettingsSheetState();
         showToast("Предпочтения сохранены, меню обновлено");
         haptic("medium");
     } catch (e) {
@@ -2202,7 +2201,7 @@ export function openMealDetail(mealId) {
     const dayStats = getDayNutritionStats(store.selectedDayIndex);
     document.getElementById("detail-science-tip").innerText = generateNutriXAdvice(meal, dayStats, appState.user, mpInfo);
 
-    window.scrollTo({ top: 0, behavior: "instant" });
+    window.scrollTo(0, 0);
     maybeShowNikoHint("detail");
     haptic("light");
 }
@@ -3531,7 +3530,9 @@ export async function runAccurateProductLookup() {
     btn.disabled = true;
     btn.innerText = brand ? `Ищем «${brand}»…` : "Точный расчёт КБЖУ…";
 
-    const res = await calculateAccurateProductNutrition(name, brand, weight);
+    let res;
+    try { res = await calculateAccurateProductNutrition(name, brand, weight); }
+    catch (e) { btn.disabled = false; btn.innerText = "Пересчитать КБЖУ"; showToast(e.message); return; }
     document.getElementById("manual-kcal").value = res.kcal;
     document.getElementById("manual-p").value = res.protein;
     document.getElementById("manual-f").value = res.fat;
@@ -3621,7 +3622,8 @@ export async function submitZeroGuilt() {
             carbs: Math.round((manualKcal * 0.50) / 4)
         };
     } else {
-        est = await calculateAccurateProductNutrition(food, brand, weight);
+        try { est = await calculateAccurateProductNutrition(food, brand, weight); }
+        catch (e) { btn.disabled = false; btn.innerText = "Добавить"; showToast(e.message); return; }
     }
 
     const todayIdx = getTodayDayIndex();
@@ -3995,7 +3997,9 @@ export async function runAddMealLookup() {
     const badge = document.getElementById("add-source-badge");
     if (btn) { btn.disabled = true; btn.innerText = "Ищем точное КБЖУ…"; }
 
-    const res = await calculateAccurateProductNutrition(title, brand, weight);
+    let res;
+    try { res = await calculateAccurateProductNutrition(title, brand, weight); }
+    catch (e) { if (btn) { btn.disabled = false; btn.innerText = "Найти КБЖУ"; } showToast(e.message); return; }
     document.getElementById("add-kcal").value = res.kcal;
     document.getElementById("add-p").value = res.protein;
     document.getElementById("add-f").value = res.fat;
@@ -4027,7 +4031,9 @@ export async function submitAddMeal() {
     const submitBtn = document.getElementById("add-meal-submit-btn");
     if (kcal <= 0) {
         if (submitBtn) { submitBtn.disabled = true; submitBtn.innerText = "Считаем КБЖУ…"; }
-        const res = await calculateAccurateProductNutrition(title, brand, weight);
+        let res;
+        try { res = await calculateAccurateProductNutrition(title, brand, weight); }
+        catch (e) { if (submitBtn) { submitBtn.disabled = false; submitBtn.innerText = "Добавить в день"; } showToast(e.message); return; }
         kcal = res.kcal; protein = res.protein; fat = res.fat; carbs = res.carbs;
         if (submitBtn) { submitBtn.disabled = false; submitBtn.innerText = "Добавить в день"; }
     }

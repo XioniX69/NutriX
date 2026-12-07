@@ -82,3 +82,13 @@ test('taste scores favor matching ingredients, disfavor dislikes and respect exc
     assert.deepEqual(filterMasterRecipesForUser('lunch', {...user, preferencesText:'курица'}).map(r => r.recipe_id), ['fish']);
   } finally { store.MASTER_RECIPES_DB = old; }
 });
+
+test('ranking computes each recipe score once and preserves tie order', async () => {
+  globalThis.window ||= {};
+  const { rankRecipesOnce } = await import('../src/planner.js');
+  const items = [{id:'a',score:2},{id:'b',score:5},{id:'c',score:2}];
+  let calls = 0;
+  const ranked = rankRecipesOnce(items, r => { calls++; return r.score; });
+  assert.equal(calls, items.length);
+  assert.deepEqual(ranked.map(r => r.id), ['b','a','c']);
+});

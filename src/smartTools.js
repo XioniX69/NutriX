@@ -1498,6 +1498,7 @@ export function openVoiceFoodModal() {
             <textarea id="nx-voice-textarea" class="nx-excl-textarea" rows="3" placeholder="Например: два яйца всмятку, кусок бородинского с сыром и латте без сахара"></textarea>
         </label>
 
+        <p class="nx-smart-copy">Текст отправляется внешнему AI-сервису. Укажите только еду и порцию, без имён, контактов и сведений о здоровье. Результат приблизительный.</p>
         <button type="button" id="nx-voice-analyze-btn" class="nx-scan-submit" style="margin-top:8px;" onclick="analyzeVoiceFoodInput()">
             ${renderIcon("sparkles", 17)}<span>Разобрать КБЖУ за 3 секунды</span>
         </button>
@@ -1582,9 +1583,9 @@ export async function analyzeVoiceFoodInput() {
         _voiceParsedResult = {
             title: text.length > 52 ? text.slice(0, 50) + "…" : text,
             kcal: Math.max(10, Math.round(Number(res.kcal) || 320)),
-            protein: Math.max(0, Math.round(Number(res.protein) || 15)),
-            fat: Math.max(0, Math.round(Number(res.fat) || 12)),
-            carbs: Math.max(0, Math.round(Number(res.carbs) || 32))
+            protein: Math.max(0, Math.round(Number(res.protein) || 0)),
+            fat: Math.max(0, Math.round(Number(res.fat) || 0)),
+            carbs: Math.max(0, Math.round(Number(res.carbs) || 0))
         };
 
         if (box) {
@@ -1604,7 +1605,7 @@ export async function analyzeVoiceFoodInput() {
             `;
         }
     } catch (e) {
-        if (box) box.innerHTML = `<div class="nx-smart-copy">Ошибка расчёта. Попробуй ещё раз.</div>`;
+        if (box) box.innerHTML = `<div class="nx-smart-copy">${escapeHtml(e.message || "Ошибка расчёта. Попробуй ещё раз.")}</div>`;
     } finally {
         if (btn) btn.disabled = false;
     }
@@ -2109,6 +2110,8 @@ export function openCafeMenuModal() {
             <span id="nx-cafe-upload-label">${renderIcon("camera", 18)}<span>Сфотографировать или выбрать меню</span></span>
         </label>
 
+        <p class="nx-smart-copy">Фото и остаток КБЖУ отправляются внешнему AI-сервису. Не загружайте личные документы, лица или сведения о здоровье. Результат приблизительный.</p>
+        <label class="nx-consent-row"><input type="checkbox" id="nx-cafe-ai-confirm"><span>Согласен отправить это фото для анализа</span></label>
         <img id="nx-cafe-preview" class="nx-cafe-preview hidden" alt="Превью меню">
 
         <button type="button" id="nx-cafe-run-btn" class="nx-scan-submit hidden" style="margin-top:10px;" onclick="runCafeMenuAnalysis()">
@@ -2143,13 +2146,16 @@ export function handleCafeMenuPhotoChange(input) {
             if (prev) { prev.src = _cafeMenuDataUrl; prev.classList.remove("hidden"); }
             if (btn) btn.classList.remove("hidden");
         };
+        img.onerror = () => _hooks.onShowToast("Не удалось открыть фото. Выберите JPEG или PNG.");
         img.src = String(reader.result || "");
     };
+    reader.onerror = () => _hooks.onShowToast("Не удалось прочитать фото.");
     reader.readAsDataURL(file);
 }
 
 export async function runCafeMenuAnalysis() {
     if (!_cafeMenuDataUrl) return;
+    if (!document.getElementById("nx-cafe-ai-confirm")?.checked) { _hooks.onShowToast("Подтвердите отправку фото для анализа"); return; }
     const btn = document.getElementById("nx-cafe-run-btn");
     const box = document.getElementById("nx-cafe-picks-box");
     const rem = getTodayRemainingMacros();

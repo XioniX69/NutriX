@@ -10,6 +10,6 @@ export default defineConfig({
         outDir: "dist",
         assetsDir: "assets",
         sourcemap: false,
-        target: "es2020"
+        target: "es2018"
     }
 });

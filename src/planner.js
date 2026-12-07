@@ -456,22 +456,25 @@ export function optimizeDayMealsForMacros(dayIdx, dist, dayT, slotCandidates, lo
         const meals = selection.map(x => x.meal);
         const fit = fitPortionFactors(meals, dayT, lockedMealsMap, otherMeals);
         // Питательные показатели имеют приоритет; мягкий штраф сохраняет вкус и разнообразие.
-        let cost = fit.error;
+        let preferenceCost = 0;
         const ids = new Set(), proteins = new Set();
         selection.forEach((choice, i) => {
             const m = choice.meal;
             if (!lockedMealsMap[i]) {
-                cost += choice.rank * 0.00012;
-                if (usedWeek?.has(m.recipeId)) cost += 0.001;
+                preferenceCost += choice.rank * 0.00012;
+                if (usedWeek?.has(m.recipeId)) preferenceCost += 0.001;
             }
-            if (m.recipeId && ids.has(m.recipeId)) cost += 0.01;
+            if (m.recipeId && ids.has(m.recipeId)) preferenceCost += 0.01;
             if (m.recipeId) ids.add(m.recipeId);
             const protein = extractMainProteinKey(m);
-            if (protein !== "other" && proteins.has(protein)) cost += 0.001;
+            if (protein !== "other" && proteins.has(protein)) preferenceCost += 0.001;
             proteins.add(protein);
         });
-        return cost;
+        return { error: fit.error, preferenceCost };
     };
+    // КБЖУ важнее предпочтений: они разрешают только практически равные варианты.
+    const isBetter = (a, b) => a.error < b.error - 1e-10 ||
+        (Math.abs(a.error - b.error) <= 1e-10 && a.preferenceCost < b.preferenceCost - 1e-9);
     // Несколько детерминированных стартов уменьшают риск локального минимума.
     let winningSelection = selected.slice();
     let winningScore = score(winningSelection);
@@ -492,14 +495,14 @@ export function optimizeDayMealsForMacros(dayIdx, dist, dayT, slotCandidates, lo
                 for (const candidate of choices[i]) {
                     working[i] = candidate;
                     const candidateScore = score(working);
-                    if (candidateScore < bestScore - 1e-9) { best = candidate; bestScore = candidateScore; }
+                    if (isBetter(candidateScore, bestScore)) { best = candidate; bestScore = candidateScore; }
                 }
                 working[i] = best;
                 if (best !== previous) changed = true;
             }
             if (!changed) break;
         }
-        if (bestScore < winningScore - 1e-9) { winningScore = bestScore; winningSelection = working.slice(); }
+        if (isBetter(bestScore, winningScore)) { winningScore = bestScore; winningSelection = working.slice(); }
     }
     return balanceDayMealPortions(winningSelection.map(x => x.meal), dayT, lockedMealsMap, otherMeals);
 }

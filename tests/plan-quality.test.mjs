@@ -155,3 +155,13 @@ test('joint recipe and portion selection fits remaining nutrients without rewrit
   assert.deepEqual([selected.kcal,selected.protein,selected.fat,selected.carbs],[400,30,10,40]);
   assert.deepEqual(other,before);
 });
+
+test('nutrition fit takes priority over recipe rank even for a small difference', async () => {
+  globalThis.window ||= {};
+  const { optimizeDayMealsForMacros } = await import('../src/planner.js');
+  const make = (id, protein) => ({recipe_id:id,title_ru:id,ingredients:[{name:'Рис',amount_g:100}],nutrition:{serving_kcal:400,serving_protein_g:protein,serving_fat_g:10,serving_carbs_g:50}});
+  const target = {dailyKcal:400,protein:100,fat:10,carbs:50};
+  const result = optimizeDayMealsForMacros(0,[{name:'Обед',slot:'lunch',share:1}],target,[[make('near',99),make('exact',100)]]);
+  assert.equal(result[0].recipeId,'exact');
+  assert.deepEqual([result[0].kcal,result[0].protein,result[0].fat,result[0].carbs],[400,100,10,50]);
+});

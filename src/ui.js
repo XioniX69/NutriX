@@ -1454,7 +1454,7 @@ function formatPlanTargetSummary(stats) {
     const status = exact ? "По расчётным данным рацион совпадает с целью."
         : small ? "Небольшие отклонения возможны из-за подбора блюд и округления. Каждый день подбирается отдельно."
         : "Рацион заметно отличается от цели. Попробуйте обновить меню или изменить настройки; съеденное сохраняется.";
-    return `${status} Рацион: ${planned.kcal} ккал · Б ${planned.protein} / Ж ${planned.fat} / У ${planned.carbs} г. Отличие: ${delta(planned.kcal, goal.kcal)} ккал · Б ${delta(planned.protein, goal.protein)} / Ж ${delta(planned.fat, goal.fat)} / У ${delta(planned.carbs, goal.carbs)} г. Значения продуктов приблизительные.`;
+    return `${status} Рацион: ${planned.kcal} ккал · Б ${planned.protein} / Ж ${planned.fat} / У ${planned.carbs} г. Отличие: ${delta(planned.kcal, goal.kcal)} ккал · Б ${delta(planned.protein, goal.protein)} / Ж ${delta(planned.fat, goal.fat)} / У ${delta(planned.carbs, goal.carbs)} г. Значения продуктов и расчётная потребность приблизительные; состав рецептов пока не подтверждён по проверенным источникам.`;
 }
 
 export function renderHomeOverview() {

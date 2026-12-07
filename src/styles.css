@@ -8732,3 +8732,4 @@ html.nx-low-power .nav-item::before {
 @media (prefers-reduced-motion: reduce) { .nx-water-crest { animation: none; } .nx-water-bg { transition: none; } }
 
 .nx-plan-summary { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--nx-border); color: var(--nx-text-muted); font-size: 12px; line-height: 1.5; }
+#main-view .nx-hero-card .nx-plan-summary { grid-column: 1 / -1; }

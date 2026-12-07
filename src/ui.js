@@ -1445,6 +1445,12 @@ export function toggleCompleteWholeDay(dayIdx) {
     }
 }
 
+function formatPlanTargetSummary(stats) {
+    const { planned, goal } = stats;
+    const delta = (v, t) => `${v - t > 0 ? "+" : ""}${v - t}`;
+    return `Расчётная цель: ${goal.kcal} ккал · Б ${goal.protein} / Ж ${goal.fat} / У ${goal.carbs} г. Рацион относительно цели: ${delta(planned.kcal, goal.kcal)} ккал · Б ${delta(planned.protein, goal.protein)} / Ж ${delta(planned.fat, goal.fat)} / У ${delta(planned.carbs, goal.carbs)} г. Данные продуктов приблизительные.`;
+}
+
 export function renderHomeOverview() {
     if (!appState.user) return;
     const todayIdx = getTodayDayIndex();
@@ -1485,59 +1491,32 @@ export function renderHomeOverview() {
         el.innerText = Number(value).toLocaleString("ru-RU") + suffix;
     };
 
-    if (stats.isOver) {
-        const overRatio = stats.overKcal / Math.max(1, stats.goal.kcal);
-        const overColor = overRatio > 0.15 ? "var(--nx-danger)" : "var(--nx-warning)";
-        ringArc.style.stroke = overColor;
-        ringArc.style.strokeDashoffset = "0";
-        if (ringSub) {
-            ringSub.innerText = "ккал сверх плана";
-            ringSub.style.color = overColor;
-        }
-        if (pctLabel) {
-            pctLabel.innerText = `+${stats.overKcal} ккал (${stats.rawPctKcal}%)`;
-            pctLabel.style.color = overColor;
-        }
-        if (remEl) {
-            remEl.dataset.val = String(stats.overKcal);
-            remEl.innerText = `+${stats.overKcal.toLocaleString("ru-RU")}`;
-        }
-    } else {
-        ringArc.style.stroke = "url(#nx-ring-grad)";
-        ringArc.style.strokeDashoffset = (515.22 * (1 - stats.pctKcal / 100)).toFixed(2);
-        const ringMode = store.heroRingMode || "rem";
-        if (ringMode === "pct") {
-            if (ringSub) {
-                ringSub.innerText = "выполнено сегодня";
-                ringSub.style.color = "var(--nx-mint)";
-            }
-            if (remEl) {
-                setMetric(remEl, stats.pctKcal, "%");
-            }
-        } else {
-            if (ringSub) {
-                ringSub.innerText = "ккал осталось";
-                ringSub.style.color = "var(--nx-text-muted)";
-            }
-            setMetric(remEl, stats.remainingKcal);
-        }
-        if (pctLabel) {
-            pctLabel.innerText = `${stats.pctKcal}% от плана`;
-            pctLabel.style.color = stats.pctKcal >= 85 ? "var(--nx-mint)" : "var(--nx-text-muted)";
-        }
+    const planPct = stats.planPctKcal;
+    ringArc.style.stroke = "url(#nx-ring-grad)";
+    ringArc.style.strokeDashoffset = (515.22 * (1 - planPct / 100)).toFixed(2);
+    const ringMode = store.heroRingMode || "rem";
+    if (ringSub) {
+        ringSub.innerText = ringMode === "pct" ? "рациона съедено" : "ккал осталось в рационе";
+        ringSub.style.color = "var(--nx-text-muted)";
     }
-
+    setMetric(remEl, ringMode === "pct" ? planPct : stats.planRemainingKcal, ringMode === "pct" ? "%" : "");
+    if (pctLabel) {
+        pctLabel.innerText = stats.planned.kcal > 0 ? `${planPct}% рациона` : "Рацион пуст";
+        pctLabel.style.color = planPct >= 85 ? "var(--nx-mint)" : "var(--nx-text-muted)";
+    }
     setMetric(document.getElementById("home-kcal-eaten"), stats.eaten.kcal);
-    document.getElementById("home-kcal-goal").innerText = stats.goal.kcal.toLocaleString("ru-RU");
+    setMetric(document.getElementById("home-kcal-goal"), stats.planned.kcal);
 
-    const setMacro = (key, cur, goal) => {
+    const setMacro = (key, cur, planned) => {
         document.getElementById(`home-${key}-val`).innerText = `${cur} г`;
-        document.getElementById(`home-${key}-of`).innerText = `из ${goal} г`;
-        document.getElementById(`home-${key}-bar`).style.width = `${Math.min(100, Math.round((cur / Math.max(1, goal)) * 100))}%`;
+        document.getElementById(`home-${key}-of`).innerText = `из ${planned} г рациона`;
+        document.getElementById(`home-${key}-bar`).style.width = `${planned > 0 ? Math.min(100, Math.round((cur / planned) * 100)) : 0}%`;
     };
-    setMacro("p", stats.eaten.protein, stats.goal.protein);
-    setMacro("f", stats.eaten.fat, stats.goal.fat);
-    setMacro("c", stats.eaten.carbs, stats.goal.carbs);
+    setMacro("p", stats.eaten.protein, stats.planned.protein);
+    setMacro("f", stats.eaten.fat, stats.planned.fat);
+    setMacro("c", stats.eaten.carbs, stats.planned.carbs);
+    const targetSummary = document.getElementById("home-target-summary");
+    if (targetSummary) targetSummary.textContent = formatPlanTargetSummary(stats);
 
     updateHomeBanners();
     updateCompleteDayButton();
@@ -1704,12 +1683,7 @@ function renderWeekStrip() {
 }
 
 export function selectDay(dayIdx) {
-    if (dayIdx === store.selectedDayIndex) {
-        if (getAvailableDayTypesForUser(appState.user).length > 0) {
-            cycleSelectedDayTrainingType();
-        }
-        return;
-    }
+    if (dayIdx === store.selectedDayIndex) return;
     store.selectedDayIndex = dayIdx;
     syncSelectedDayMeals();
     renderNutritionDiary();
@@ -1894,28 +1868,18 @@ export function renderNutritionDiary() {
     const nutLeftEl = document.getElementById("nut-kcal-left");
     const nutBarEl = document.getElementById("nut-kcal-bar");
 
-    if (stats.isOver) {
-        const overColor = (stats.overKcal / Math.max(1, stats.goal.kcal)) > 0.15 ? "var(--nx-danger)" : "var(--nx-warning)";
-        nutLeftEl.innerText = `+${stats.overKcal} ккал сверх плана`;
-        nutLeftEl.style.color = overColor;
-        nutBarEl.style.width = "100%";
-        nutBarEl.style.background = overColor;
-    } else {
-        nutLeftEl.innerText = `${stats.remainingKcal} осталось`;
-        nutLeftEl.style.color = "var(--nx-mint)";
-        nutBarEl.style.width = `${stats.pctKcal}%`;
-        nutBarEl.style.background = "var(--nx-protein)";
-    }
+    nutLeftEl.innerText = stats.planned.kcal > 0 ? `${stats.planRemainingKcal} ккал в рационе осталось` : "Рацион пуст";
+    nutLeftEl.style.color = "var(--nx-mint)";
+    nutBarEl.style.width = `${stats.planPctKcal}%`;
+    nutBarEl.style.background = "var(--nx-protein)";
 
     document.getElementById("nut-kcal-eaten").innerText = stats.eaten.kcal.toLocaleString("ru-RU");
-    document.getElementById("nut-kcal-goal").innerText = `/ ${stats.goal.kcal.toLocaleString("ru-RU")} ккал`;
-    document.getElementById("nut-p-val").innerText = `${stats.eaten.protein} / ${stats.goal.protein} г`;
-    document.getElementById("nut-f-val").innerText = `${stats.eaten.fat} / ${stats.goal.fat} г`;
-    document.getElementById("nut-c-val").innerText = `${stats.eaten.carbs} / ${stats.goal.carbs} г`;
-    const planned = stats.planned, goal = stats.goal;
-    const delta = (value, target, unit) => `${value - target > 0 ? "+" : ""}${value - target} ${unit}`;
+    document.getElementById("nut-kcal-goal").innerText = `/ ${stats.planned.kcal.toLocaleString("ru-RU")} ккал рациона`;
+    document.getElementById("nut-p-val").innerText = `${stats.eaten.protein} / ${stats.planned.protein} г`;
+    document.getElementById("nut-f-val").innerText = `${stats.eaten.fat} / ${stats.planned.fat} г`;
+    document.getElementById("nut-c-val").innerText = `${stats.eaten.carbs} / ${stats.planned.carbs} г`;
     const planSummary = document.getElementById("nut-plan-summary");
-    if (planSummary) planSummary.textContent = `Рацион с учётом съеденного: ${planned.kcal} ккал · Б ${planned.protein} / Ж ${planned.fat} / У ${planned.carbs} г. Отличие от цели: ${delta(planned.kcal, goal.kcal, "ккал")}, Б ${delta(planned.protein, goal.protein, "г")}, Ж ${delta(planned.fat, goal.fat, "г")}, У ${delta(planned.carbs, goal.carbs, "г")}. Показатели продуктов приблизительные.`;
+    if (planSummary) planSummary.textContent = formatPlanTargetSummary(stats);
     document.getElementById("meals-section-title").innerText = dayName;
 
     const box = document.getElementById("meals-container");

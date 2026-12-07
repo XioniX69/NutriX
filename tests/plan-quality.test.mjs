@@ -76,6 +76,8 @@ test('daily totals include consumed off-plan food and use the generated PRO targ
     assert.deepEqual(s.planned, {kcal:600,protein:33,fat:17,carbs:65});
     assert.equal(s.goal.kcal,800);
     assert.equal(s.remainingKcal,400);
+    assert.equal(s.planRemainingKcal,200);
+    assert.equal(s.planPctKcal,67);
   } finally { Object.assign(appState,previous); }
 });
 

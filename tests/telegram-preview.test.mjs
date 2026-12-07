@@ -87,6 +87,42 @@ test('isolated Telegram test mode keeps user identity, cloud and backend out of 
     assert.ok(afterConflict.weekPlan[0].meals.some(m => m.id === 'test-extra' && m.eaten));
     assert.equal(afterConflict.pinnedSlots['Обед'].dishTitle, 'Кабачок');
     assert.ok(!afterConflict.weekPlan.flatMap(day => day.meals).some(m => !m.eaten && m.isPinned && m.dishTitle === 'Кабачок'));
+    // Прогресс рациона основан на реальных карточках, цель показана отдельно.
+    await page.evaluate(async () => {
+      const {appState, store, syncSelectedDayMeals} = await import('/src/storage.js');
+      const {getTodayDayIndex} = await import('/src/math.js');
+      const ui = await import('/src/ui.js');
+      const day = appState.weekPlan[getTodayDayIndex()];
+      day.planTarget = {dailyKcal:3649,protein:145,fat:69,carbs:612};
+      day.meals = [
+        {id:'a',name:'Обед',dishTitle:'Тест',slotKey:'lunch',kcal:2013,protein:150,fat:75,carbs:200,eaten:true,ingredients:[]},
+        {id:'b',name:'Перекус',dishTitle:'Тест',slotKey:'snack',kcal:500,protein:23,fat:10,carbs:85,eaten:true,isOffPlan:true,ingredients:[]}
+      ];
+      ui.renderHomeOverview();
+      store.selectedDayIndex = getTodayDayIndex();
+      syncSelectedDayMeals();
+      window.switchTab('nutrition');
+      ui.selectDay(getTodayDayIndex());
+      ui.renderNutritionDiary();
+    });
+    assert.equal((await page.locator('#home-kcal-goal').innerText()).replace(/\s/g,''),'2513');
+    assert.equal(await page.locator('#home-kcal-rem').innerText(),'0');
+    assert.equal(await page.locator('#home-goal-pct').innerText(),'100% рациона');
+    assert.match(await page.locator('#home-target-summary').innerText(),/Расчётная цель: 3649 ккал/);
+    assert.match(await page.locator('#home-target-summary').innerText(),/-1136 ккал/);
+    assert.equal(await page.locator('#home-p-of').innerText(),'из 173 г рациона');
+    assert.match((await page.locator('#nut-kcal-goal').innerText()).replace(/\s/g,''),/2513ккалрациона/);
+    assert.equal(await page.locator('#nut-p-val').innerText(),'173 / 173 г');
+    assert.match(await page.locator('#nut-plan-summary').innerText(),/Расчётная цель: 3649 ккал/);
+    // После снятия отметки остаток равен исключительно несъеденному блюду.
+    await page.evaluate(async () => {
+      const {appState} = await import('/src/storage.js');
+      const {getTodayDayIndex} = await import('/src/math.js');
+      appState.weekPlan[getTodayDayIndex()].meals[0].eaten = false;
+      const ui = await import('/src/ui.js'); ui.renderHomeOverview(); ui.renderNutritionDiary();
+    });
+    assert.equal((await page.locator('#home-kcal-rem').innerText()).replace(/\s/g,''),'2013');
+    assert.match(await page.locator('#nut-kcal-left').innerText(),/2013 ккал/);
     await context.close();
   } finally {
     if (browser) await browser.close();

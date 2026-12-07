@@ -6,9 +6,9 @@
 
 :root,
 [data-theme="obsidian"] {
-    --nx-bg: #080B10;
-    --nx-surface: #111620;
-    --nx-surface-2: #18202D;
+    --nx-bg: #0F0F0F;
+    --nx-surface: #191B1A;
+    --nx-surface-2: #252A27;
     --nx-surface-tint: #0E2320;
     --nx-border: rgba(235, 244, 255, 0.085);
     --nx-border-strong: rgba(235, 244, 255, 0.16);
@@ -16,14 +16,14 @@
     --nx-nav-bg: rgba(10, 14, 21, 0.84);
     --nx-overlay-bg: rgba(4, 7, 12, 0.78);
 
-    --nx-mint: #10E59B;
-    --nx-mint-2: #22D3EE;
+    --nx-mint: #4BD07D;
+    --nx-mint-2: #4BD07D;
     --nx-mint-dim: rgba(16, 229, 155, 0.13);
     --nx-mint-line: rgba(16, 229, 155, 0.34);
     --nx-sage: #1E3A34;
     --nx-on-mint: #04150E;
 
-    --nx-protein: #10E59B;
+    --nx-protein: #4BD07D;
     --nx-carb: #38BDF8;
     --nx-fat: #F5B041;
 
@@ -54,7 +54,7 @@
 }
 
 [data-theme="daylight"] {
-    --nx-bg: #F3F6FA;
+    --nx-bg: #FDFDFD;
     --nx-surface: #FFFFFF;
     --nx-surface-2: #E8EEF5;
     --nx-surface-tint: #E6F8F1;
@@ -64,14 +64,14 @@
     --nx-nav-bg: rgba(243, 246, 250, 0.86);
     --nx-overlay-bg: rgba(15, 23, 42, 0.46);
 
-    --nx-mint: #059669;
-    --nx-mint-2: #0284C7;
+    --nx-mint: #237B45;
+    --nx-mint-2: #237B45;
     --nx-mint-dim: rgba(5, 150, 105, 0.10);
     --nx-mint-line: rgba(5, 150, 105, 0.28);
     --nx-sage: #94B8AB;
     --nx-on-mint: #FFFFFF;
 
-    --nx-protein: #059669;
+    --nx-protein: #237B45;
     --nx-carb: #0284C7;
     --nx-fat: #D97706;
 
@@ -8725,3 +8725,10 @@ html.nx-low-power .nav-item::before {
     #main-view .nx-ring-number { font-size: 29px; }
     #main-view .meal-preferences, #main-view .meal-plan-settings { padding: 16px; }
 }
+
+/* Вода: быстрый стакан и видимый уровень без анимации на длинных списках. */
+.water-glass-btn { margin: 4px 0 6px; }
+.water-glass-hint { color: var(--nx-text-muted); font-size: 12px; line-height: 1.4; margin-bottom: 16px; }
+@media (prefers-reduced-motion: reduce) { .nx-water-crest { animation: none; } .nx-water-bg { transition: none; } }
+
+.nx-plan-summary { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--nx-border); color: var(--nx-text-muted); font-size: 12px; line-height: 1.5; }

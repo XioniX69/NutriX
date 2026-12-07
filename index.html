@@ -352,7 +352,7 @@
                     <div class="nx-mini-content">
                         <div class="nx-bento-top">
                             <span class="nx-bento-chip">вода</span>
-                            <button type="button" class="nx-bento-circle nx-bento-circle--accent" aria-label="Добавить 250 мл воды" onclick="event.stopPropagation(); quickAddWater250();">
+                            <button type="button" class="nx-bento-circle nx-bento-circle--accent" aria-label="Добавить стакан воды, примерно 250 мл" onclick="event.stopPropagation(); quickAddWater250();">
                                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
                             </button>
                         </div>
@@ -362,7 +362,7 @@
                         </div>
                         <div class="nx-bento-foot">
                             <span class="nx-bento-sub">гидратация</span>
-                            <span class="nx-bento-pill-mini">+250 мл</span>
+                            <span class="nx-bento-pill-mini">+ стакан</span>
                         </div>
                     </div>
                 </div>
@@ -395,7 +395,7 @@
             <div class="nx-screen-head"><div><h1 class="nx-h1">Моё питание</h1></div></div>
             <div class="meal-page-sub">Стиль и режимы применяются сразу; вкусы и ограничения — по кнопке сохранения.</div>
             <div class="nx-card meal-preferences">
-                <div class="meal-card-heading"><div><span class="meal-card-kicker">ВАШ РАЦИОН</span><h2>Вкусы и предпочтения</h2></div><span class="meal-card-symbol" aria-hidden="true">✳</span></div>
+                <div class="meal-card-heading"><div><span class="meal-card-kicker">ВАШ РАЦИОН</span><h2>Вкусы и предпочтения</h2></div></div>
                 <label class="form-label" for="pref-favorites">Любимые продукты</label>
                 <input id="pref-favorites" class="meal-pref-input" maxlength="300" placeholder="Например: курица, гречка" autocomplete="off">
                 <div class="meal-pref-hint">Чаще предлагать блюда с этими продуктами, если они есть в базе.</div>
@@ -529,6 +529,7 @@
                         <span class="nx-bm-pill"><i class="nx-bm-dot f"></i>Ж <strong id="nut-f-val">0 / 0 г</strong></span>
                         <span class="nx-bm-pill"><i class="nx-bm-dot c"></i>У <strong id="nut-c-val">0 / 0 г</strong></span>
                     </div>
+                    <div id="nut-plan-summary" class="nx-plan-summary" aria-live="polite"></div>
                 </div>
 
                 <div class="day-header-inline">
@@ -858,6 +859,7 @@
             </div>
             <div class="theme-grid" id="theme-picker-grid" data-nx-stagger></div>
 
+            <div class="section-header"><div class="section-title section-title--sm">Подписка и семья</div></div>
             <button type="button" id="profile-pro-card" class="nx-bento-plate nx-prof-pro-card" onclick="openProModal()" data-nx-stagger>
                 <div class="nx-bento-top nx-mb-8">
                     <span class="nx-bento-chip" id="prof-pro-chip">подписка</span>
@@ -896,6 +898,13 @@
                 </div>
                 <svg class="nx-icon nx-text-muted" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg>
             </div>
+            <div class="nx-bento-pills-stack">
+                <button type="button" class="nx-bento-pill-row" onclick="openSubscriptionManageModal()">
+                    <span>Управление подпиской</span>
+                    <span class="nx-bento-pill-badge">PRO</span>
+                </button>
+            </div>
+            <div class="section-header"><div class="section-title section-title--sm">Данные и настройки</div></div>
             <div id="cloud-status-card" class="cloud-status-card" data-nx-stagger>
                 <div class="cloud-status-left">
                     <div id="cloud-status-icon" class="cloud-status-icon"><svg class="nx-icon nx-icon--active" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="icon-duotone" d="M7.25 18.5h10.25a3.75 3.75 0 0 0 .5-7.46 5.5 5.5 0 0 0-10.65-1.35A4.25 4.25 0 0 0 7.25 18.5Z"/> <path d="M7.25 18.5h10.25a3.75 3.75 0 0 0 .5-7.46 5.5 5.5 0 0 0-10.65-1.35A4.25 4.25 0 0 0 7.25 18.5Z"/><path d="m9.75 13.75 1.75 1.75 3.5-3.5"/></svg></div>
@@ -946,10 +955,9 @@
                         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
                     </span>
                 </button>
-                <button type="button" class="nx-bento-pill-row" onclick="openSubscriptionManageModal()">
-                    <span>Управление подпиской</span>
-                    <span class="nx-bento-pill-badge">PRO</span>
-                </button>
+            </div>
+            <div class="section-header"><div class="section-title section-title--sm">Помощь и информация</div></div>
+            <div class="nx-bento-pills-stack">
                 <button type="button" class="nx-bento-pill-row" onclick="openLegalHubModal()">
                     <span>Правовая информация и данные</span>
                     <span class="nx-bento-pill-badge">152-ФЗ</span>
@@ -1434,7 +1442,9 @@
                 <div id="wm-rem-text" class="cloud-sync-sub">Осталось 2500 мл</div>
             </div>
 
-            <div class="form-label">Добавить объём</div>
+            <button type="button" class="nx-cta-pill water-glass-btn" onclick="quickAddWater250()">Добавить стакан воды</button>
+            <div class="water-glass-hint">Один стакан считается примерно как 250 мл.</div>
+            <div class="form-label">Или выбрать объём</div>
             <div class="water-vol-grid">
                 <button class="water-vol-btn" onclick="logWaterIntake(150)">+150 мл</button>
                 <button class="water-vol-btn" onclick="logWaterIntake(250)">+250 мл</button>

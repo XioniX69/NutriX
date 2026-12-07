@@ -529,7 +529,7 @@ export function getDayTypeTargets(dayIdx) {
 export function getDayNutritionStats(dayIdx) {
     const dayObj = appState.weekPlan?.[dayIdx];
     const meals = dayObj?.meals || [];
-    const dayT = getDayTypeTargets(dayIdx);
+    const dayT = dayObj?.planTarget || getDayTypeTargets(dayIdx);
 
     const sum = (arr) => arr.reduce((a, m) => {
         a.kcal += Number(m.kcal) || 0;
@@ -540,7 +540,7 @@ export function getDayNutritionStats(dayIdx) {
     }, { kcal: 0, protein: 0, fat: 0, carbs: 0 });
 
     const eatenMeals = meals.filter(m => m.eaten);
-    const plannedMeals = meals.filter(m => !m.isOffPlan);
+    const plannedMeals = meals.filter(m => !m.isOffPlan || m.eaten);
     const eaten = sum(eatenMeals);
     const planned = sum(plannedMeals);
 
@@ -779,6 +779,7 @@ export const CloudSync = {
             dayIndex: dIdx,
             short: dm.short,
             full: dm.full,
+            planTarget: this._cloudPlanTargets?.[dIdx] || null,
             meals: (cw[dIdx] || []).map((row, mIdx) => {
                 const mealId = `day_${dIdx}_meal_${mIdx + 1}`;
                 if (row[0] === 1) {
@@ -809,6 +810,9 @@ export const CloudSync = {
                     return null;
                 }
                 const sc = hooks.scaleMasterRecipeToMeal(master, row[1], row[2], mealId, row[4]);
+                if (row.length >= 10 && row.slice(7, 10).every(v => typeof v === "number" && Number.isFinite(v) && v >= 0)) {
+                    sc.kcal = Number(row[4]); sc.protein = Number(row[7]); sc.fat = Number(row[8]); sc.carbs = Number(row[9]);
+                }
                 sc.eaten = Boolean(row[5]);
                 sc.isExtra = Boolean(row[6]);
                 return sc;
@@ -854,6 +858,7 @@ export const CloudSync = {
             lu: appState.lastUpdated,
             vs: store.variationSeed,
             mc: appState.mascot || { seenTours: {}, muted: false },
+            pt: (appState.weekPlan || []).map(d => d.planTarget || null),
             ps: Object.entries(appState.pinnedSlots || {}).reduce((result, [slotName, pin]) => {
                 result[slotName] = pin.isCustom
                     ? [1, (pin.dishTitle || "").slice(0, 42), pin.kcal, pin.protein, pin.fat, pin.carbs, pin.weight || 250]
@@ -865,7 +870,7 @@ export const CloudSync = {
         const compactWeek = (appState.weekPlan || []).map(d =>
             (d.meals || []).map(m => m.isCustom
                 ? [1, m.name, (m.dishTitle || "").slice(0, 42), m.kcal, m.protein, m.fat, m.carbs, m.eaten ? 1 : 0, m.isOffPlan ? 1 : 0, m.isExtra ? 1 : 0]
-                : [0, m.name, m.slotKey || "lunch", m.recipeId, m.kcal, m.eaten ? 1 : 0, m.isExtra ? 1 : 0]
+                : [0, m.name, m.slotKey || "lunch", m.recipeId, m.kcal, m.eaten ? 1 : 0, m.isExtra ? 1 : 0, m.protein, m.fat, m.carbs]
             )
         );
 
@@ -1023,6 +1028,7 @@ export const CloudSync = {
                 }
 
                 let degradedWeek = false;
+                this._cloudPlanTargets = Array.isArray(p.pt) ? p.pt : [];
                 if (data.nx_w) {
                     const cw = JSON.parse(data.nx_w);
                     const hyd = this.hydrateCompactWeek(cw);

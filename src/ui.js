@@ -88,6 +88,7 @@ import {
     filterMasterRecipesForUser,
     scoreRecipeForUser,
     scaleMasterRecipeToMeal,
+    optimizeDayMealsForMacros,
     scaleMealPortions,
     isSlotPinned,
     buildPinnedMealForSlot,
@@ -1276,6 +1277,7 @@ export function swapSingleMeal(mealId) {
     const idx = appState.meals.findIndex(m => m.id === mealId);
     if (idx === -1) return;
     const cur = appState.meals[idx];
+    if (cur.eaten) { showToast("Сначала снимите отметку о приёме пищи, чтобы заменить блюдо."); return; }
     const usedIds = new Set();
     (appState.weekPlan || []).forEach(d => (d.meals || []).forEach(m => { if (m.recipeId) usedIds.add(m.recipeId); }));
 
@@ -1286,10 +1288,13 @@ export function swapSingleMeal(mealId) {
             return (scoreRecipeForUser(b, appState.user) + bRep) - (scoreRecipeForUser(a, appState.user) + aRep);
         });
     const top = pool.slice(0, Math.min(pool.length, 10));
-    const nextMaster = top[Math.floor(Math.random() * top.length)];
-    if (!nextMaster) { showToast("Нет подходящей замены. Измените ограничения и попробуйте снова."); return; }
-
-    const replaced = scaleMasterRecipeToMeal(nextMaster, cur.name, cur.slotKey || "lunch", cur.id, cur.kcal);
+    if (!top.length) { showToast("Нет подходящей замены. Измените ограничения и попробуйте снова."); return; }
+    const { goal } = getDayNutritionStats(store.selectedDayIndex);
+    const otherMeals = appState.meals.filter((meal, i) => i !== idx && (!meal.isOffPlan || meal.eaten));
+    const target = { dailyKcal: goal.kcal, protein: goal.protein, fat: goal.fat, carbs: goal.carbs };
+    const [replaced] = optimizeDayMealsForMacros(store.selectedDayIndex,
+        [{ name: cur.name, slot: cur.slotKey || "lunch", share: 1 }], target, [top], {}, store.variationSeed, usedIds, otherMeals);
+    replaced.id = cur.id;
     replaced.eaten = false;
     replaced.isExtra = Boolean(cur.isExtra);
     appState.meals[idx] = replaced;
@@ -1474,6 +1479,11 @@ export function renderHomeOverview() {
     const ringSub = document.querySelector(".nx-ring-sub");
     const pctLabel = document.getElementById("home-goal-pct");
     const remEl = document.getElementById("home-kcal-rem");
+    const setMetric = (el, value, suffix = "") => {
+        if (!el) return;
+        el.dataset.val = String(value);
+        el.innerText = Number(value).toLocaleString("ru-RU") + suffix;
+    };
 
     if (stats.isOver) {
         const overRatio = stats.overKcal / Math.max(1, stats.goal.kcal);
@@ -1502,14 +1512,14 @@ export function renderHomeOverview() {
                 ringSub.style.color = "var(--nx-mint)";
             }
             if (remEl) {
-                NutriXMotion.tweenNumber(remEl, stats.pctKcal, "%");
+                setMetric(remEl, stats.pctKcal, "%");
             }
         } else {
             if (ringSub) {
                 ringSub.innerText = "ккал осталось";
                 ringSub.style.color = "var(--nx-text-muted)";
             }
-            NutriXMotion.tweenNumber(remEl, stats.remainingKcal);
+            setMetric(remEl, stats.remainingKcal);
         }
         if (pctLabel) {
             pctLabel.innerText = `${stats.pctKcal}% от плана`;
@@ -1517,7 +1527,7 @@ export function renderHomeOverview() {
         }
     }
 
-    NutriXMotion.tweenNumber(document.getElementById("home-kcal-eaten"), stats.eaten.kcal);
+    setMetric(document.getElementById("home-kcal-eaten"), stats.eaten.kcal);
     document.getElementById("home-kcal-goal").innerText = stats.goal.kcal.toLocaleString("ru-RU");
 
     const setMacro = (key, cur, goal) => {
@@ -1541,7 +1551,7 @@ export function renderHomeOverview() {
     const goalMl = computeDailyWaterGoalMl();
     const curL = Number(appState.waterLog?.[getTodayStr()] || 0);
     const waterPct = Math.min(100, Math.round(((curL * 1000) / Math.max(1, goalMl)) * 100));
-    document.getElementById("home-water-cur").innerText = curL.toFixed(1);
+    document.getElementById("home-water-cur").innerText = curL.toFixed(2);
     document.getElementById("home-water-goal").innerText = `/ ${(goalMl / 1000).toFixed(1)} л`;
     document.getElementById("home-water-bg").style.setProperty("--water-pct", `${waterPct}%`);
 
@@ -1902,6 +1912,10 @@ export function renderNutritionDiary() {
     document.getElementById("nut-p-val").innerText = `${stats.eaten.protein} / ${stats.goal.protein} г`;
     document.getElementById("nut-f-val").innerText = `${stats.eaten.fat} / ${stats.goal.fat} г`;
     document.getElementById("nut-c-val").innerText = `${stats.eaten.carbs} / ${stats.goal.carbs} г`;
+    const planned = stats.planned, goal = stats.goal;
+    const delta = (value, target, unit) => `${value - target > 0 ? "+" : ""}${value - target} ${unit}`;
+    const planSummary = document.getElementById("nut-plan-summary");
+    if (planSummary) planSummary.textContent = `Рацион с учётом съеденного: ${planned.kcal} ккал · Б ${planned.protein} / Ж ${planned.fat} / У ${planned.carbs} г. Отличие от цели: ${delta(planned.kcal, goal.kcal, "ккал")}, Б ${delta(planned.protein, goal.protein, "г")}, Ж ${delta(planned.fat, goal.fat, "г")}, У ${delta(planned.carbs, goal.carbs, "г")}. Показатели продуктов приблизительные.`;
     document.getElementById("meals-section-title").innerText = dayName;
 
     const box = document.getElementById("meals-container");
@@ -1928,7 +1942,6 @@ export function regenerateFullWeek() {
     return runWithLoader("Пересобираем неделю под БЖУ…", () => {
 
     store.variationSeed++;
-    appState.weekPlan = appState.weekPlan.map(d => ({ ...d, meals: (d.meals || []).filter(m => !m.isOffPlan).map(m => ({ ...m, eaten: false })) }));
     generateWeeklyPlanOptimized();
     renderApp();
     showToast("Недельный план обновлён");
@@ -3181,7 +3194,7 @@ export function computeDailyWaterGoalMl() {
 }
 
 export function quickAddWater250() {
-    logWaterIntake(250);
+    logWaterIntake(250, true);
 }
 
 export function openWaterModal() {
@@ -3190,22 +3203,23 @@ export function openWaterModal() {
     haptic("light");
 }
 
-export function logWaterIntake(ml) {
-    const amountMl = Math.max(50, Math.round(Number(ml) || 0));
-    if (!amountMl) return;
+export function logWaterIntake(ml, isGlass = false) {
+    const amount = Number(ml);
+    if (!Number.isFinite(amount) || amount <= 0) return;
+    const amountMl = Math.max(50, Math.round(amount));
     const today = getTodayStr();
     if (!appState.waterLog) appState.waterLog = {};
     if (!appState.waterHistory) appState.waterHistory = {};
     if (!Array.isArray(appState.waterHistory[today])) appState.waterHistory[today] = [];
 
     const time = new Date().toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
-    appState.waterHistory[today].push({ time, ml: amountMl });
+    appState.waterHistory[today].push({ time, ml: amountMl, ...(isGlass ? { glass: true } : {}) });
     appState.waterLog[today] = Number((Number(appState.waterLog[today] || 0) + amountMl / 1000).toFixed(3));
 
     saveState();
     renderHomeOverview();
     renderWaterModal();
-    showToast(`+${amountMl} мл воды`);
+    showToast(isGlass ? "+ стакан воды (≈250 мл)" : `+${amountMl} мл воды`);
     haptic("medium");
 }
 
@@ -3244,7 +3258,7 @@ export function renderWaterModal() {
     document.getElementById("wm-history-list").innerHTML = hist.length
         ? hist.map(h => {
             const val = Number(h.ml ?? h.effMl) || 0;
-            return `<div class="science-row"><span style="color:var(--nx-text-muted);">${escapeHtml(h.time || "")}</span><strong>+${val} мл</strong></div>`;
+            return `<div class="science-row"><span style="color:var(--nx-text-muted);">${escapeHtml(h.time || "")}</span><strong>${h.glass ? `+ стакан (≈${val} мл)` : `+${val} мл`}</strong></div>`;
         }).join("")
         : `<div style="font-size:12px; color:var(--nx-text-muted); text-align:center; padding:8px 0;">Записей за сегодня пока нет</div>`;
 }
@@ -3393,6 +3407,7 @@ function applyMasterRecipeToMealSlot(mealId, master) {
     const idx = appState.meals.findIndex(m => m.id === mealId);
     if (idx === -1) return;
     const cur = appState.meals[idx];
+    if (cur.eaten) { showToast("Сначала снимите отметку о приёме пищи, чтобы заменить блюдо."); return; }
     appState.meals[idx] = scaleMasterRecipeToMeal(master, cur.name, cur.slotKey || "lunch", cur.id, cur.kcal);
     rebuildGroceryList();
     saveState();

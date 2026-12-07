@@ -49,3 +49,103 @@ test('custom pins obey text constraints when building a meal', async () => {
     assert.ok(buildPinnedMealForSlot({isCustom:true,dishTitle:'Рис'}, 'Обед','lunch','id',400));
   } finally { appState.user = old; }
 });
+
+test('scaled recipe uses one portion factor for calories, macros and ingredients, including zero values', async () => {
+  globalThis.window ||= {};
+  const { scaleMasterRecipeToMeal } = await import('../src/planner.js');
+  const r = {...recipe('x','Тест',[]), nutrition:{serving_kcal:400,serving_protein_g:20,serving_fat_g:0,serving_carbs_g:60}, ingredients:[{name:'Рис',amount_g:100}]};
+  const meal = scaleMasterRecipeToMeal(r,'Обед','lunch','id',600);
+  assert.deepEqual([meal.kcal,meal.protein,meal.fat,meal.carbs,meal.ingredients[0].weight], [600,30,0,90,150]);
+  const capped = scaleMasterRecipeToMeal(r,'Обед','lunch','id',2000);
+  assert.equal(capped.kcal, 960);
+});
+
+test('daily totals include consumed off-plan food and use the generated PRO target', async () => {
+  globalThis.window ||= {};
+  const {appState, getDayNutritionStats} = await import('../src/storage.js');
+  const previous = {weekPlan:appState.weekPlan, user:appState.user};
+  try {
+    appState.user = {sportTypes:['none']};
+    appState.weekPlan = [{ planTarget:{dailyKcal:800,protein:50,fat:20,carbs:100}, meals:[
+      {kcal:300,protein:20,fat:10,carbs:30,eaten:true},
+      {kcal:200,protein:10,fat:5,carbs:20,eaten:false},
+      {kcal:100,protein:3,fat:2,carbs:15,eaten:true,isOffPlan:true}
+    ]}];
+    const s = getDayNutritionStats(0);
+    assert.deepEqual(s.eaten, {kcal:400,protein:23,fat:12,carbs:45});
+    assert.deepEqual(s.planned, {kcal:600,protein:33,fat:17,carbs:65});
+    assert.equal(s.goal.kcal,800);
+    assert.equal(s.remainingKcal,400);
+  } finally { Object.assign(appState,previous); }
+});
+
+test('compact cloud week round trip preserves meal values and PRO day target', async () => {
+  globalThis.window ||= {};
+  const {appState,store,CloudSync,registerStorageHooks} = await import('../src/storage.js');
+  const {scaleMasterRecipeToMeal} = await import('../src/planner.js');
+  const before = {weekPlan:appState.weekPlan,user:appState.user,db:store.MASTER_RECIPES_DB,targets:CloudSync._cloudPlanTargets};
+  try {
+    const r = {...recipe('roundtrip','Рис',[]), nutrition:{serving_kcal:400,serving_protein_g:20,serving_fat_g:10,serving_carbs_g:50},ingredients:[{name:'Рис',amount_g:100}]};
+    store.MASTER_RECIPES_DB = [r];
+    registerStorageHooks({scaleMasterRecipeToMeal});
+    appState.user = {};
+    appState.weekPlan = Array.from({length:7}, (_,i)=>({planTarget:i===0?{dailyKcal:900,protein:50,fat:20,carbs:100}:null,meals:[]}));
+    const m = scaleMasterRecipeToMeal(r,'Обед','lunch','id',600); m.eaten = true;
+    appState.weekPlan[0].meals.push(m);
+    const packed=CloudSync.packState();
+    CloudSync._cloudPlanTargets=JSON.parse(packed.nx_p).pt;
+    const result=CloudSync.hydrateCompactWeek(JSON.parse(packed.nx_w));
+    assert.equal(result.hydrated,true);
+    assert.deepEqual(result.weekPlan[0].planTarget,appState.weekPlan[0].planTarget);
+    for (const key of ['kcal','protein','fat','carbs','eaten']) assert.equal(result.weekPlan[0].meals[0][key],m[key]);
+  } finally {appState.weekPlan=before.weekPlan;appState.user=before.user;store.MASTER_RECIPES_DB=before.db;CloudSync._cloudPlanTargets=before.targets;}
+});
+
+test('real recipe corpus: weekly arithmetic, preferences, and preservation of consumed meals', {timeout:30000}, async () => {
+  globalThis.window ||= {};
+  globalThis.localStorage ||= {getItem: () => null, setItem: () => {}};
+  const {readFileSync} = await import('node:fs');
+  const {appState,store,parseLiteMasterJson,getDayNutritionStats} = await import('../src/storage.js');
+  const {calculateTargets,recipeMatchesUserConstraints} = await import('../src/math.js');
+  const {generateWeeklyPlanOptimized} = await import('../src/planner.js');
+  const snapshot = {...appState}; const oldDb=store.MASTER_RECIPES_DB, oldPro=store.proStatus;
+  try {
+    store.MASTER_RECIPES_DB = parseLiteMasterJson(JSON.parse(readFileSync(new URL('../public/nutrix_db_lite_5500.json',import.meta.url),'utf8')));
+    store.proStatus = {isPro:false};
+    const cases = [
+      {gender:'female',age:30,height:170,weight:65,goal:'maintain',activityScore:4,mealsCount:4,sportTypes:['fitness'],preferencesText:''},
+      {gender:'male',age:35,height:180,weight:80,goal:'maintain',activityScore:5,mealsCount:3,sportTypes:['none'],preferencesText:'рыба'},
+      {gender:'female',age:25,height:165,weight:60,goal:'healthy',activityScore:3,mealsCount:5,sportTypes:['none'],isVegan:true,preferencesText:''}
+    ];
+    for (const user of cases) {
+      appState.user = user; appState.activeTargets=appState.targets=calculateTargets(user); appState.weekPlan=[]; appState.pinnedSlots={};
+      generateWeeklyPlanOptimized();
+      assert.equal(appState.weekPlan.length,7);
+      for(let i=0;i<7;i++) {
+        const meals = appState.weekPlan[i].meals, stats = getDayNutritionStats(i);
+        const sums = meals.reduce((a,m)=>{for(const k of ['kcal','protein','fat','carbs']) a[k]+=m[k]||0;return a;},{kcal:0,protein:0,fat:0,carbs:0});
+        assert.deepEqual(stats.planned,sums);
+        assert.ok(meals.every(m=>Number.isFinite(m.kcal) && m.kcal>0));
+        assert.ok(meals.every(m=>recipeMatchesUserConstraints(store.MASTER_RECIPES_DB.find(r=>r.recipe_id===m.recipeId),user)));
+      }
+      const eaten=appState.weekPlan[0].meals[0]; eaten.eaten=true;
+      const saved=JSON.stringify(eaten);
+      generateWeeklyPlanOptimized();
+      assert.ok(appState.weekPlan[0].meals.some(m=>JSON.stringify(m)===saved));
+    }
+  } finally {Object.assign(appState,snapshot);store.MASTER_RECIPES_DB=oldDb;store.proStatus=oldPro;}
+});
+
+test('joint recipe and portion selection fits remaining nutrients without rewriting locked food', async () => {
+  globalThis.window ||= {};
+  const { optimizeDayMealsForMacros } = await import('../src/planner.js');
+  const make = (id, protein, fat, carbs) => ({ recipe_id:id,title_ru:id,ingredients:[{name:'Рис',amount_g:100}],nutrition:{serving_kcal:400,serving_protein_g:protein,serving_fat_g:fat,serving_carbs_g:carbs} });
+  const poor = make('poor',10,30,10), good=make('good',30,10,40);
+  const other = {kcal:400,protein:20,fat:10,carbs:40,eaten:true};
+  const target={dailyKcal:800,protein:50,fat:20,carbs:80};
+  const before=structuredClone(other);
+  const [selected]=optimizeDayMealsForMacros(0,[{name:'Обед',slot:'lunch',share:1}],target,[[poor,good]],{},0,null,[other]);
+  assert.equal(selected.recipeId,'good');
+  assert.deepEqual([selected.kcal,selected.protein,selected.fat,selected.carbs],[400,30,10,40]);
+  assert.deepEqual(other,before);
+});

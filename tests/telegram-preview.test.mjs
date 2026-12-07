@@ -34,6 +34,13 @@ test('isolated Telegram test mode keeps user identity, cloud and backend out of 
     await page.goto(base,{waitUntil:'domcontentloaded'});
     await page.locator('#nav-meal-settings').waitFor({state:'visible',timeout:30000});
     assert.match(await page.locator('.nx-demo-banner').innerText(),/ТЕСТ/);
+    await page.evaluate(() => window.openWaterModal());
+    await page.locator('.water-glass-btn').click();
+    assert.equal(await page.locator('#wm-cur-l').innerText(), '0.25');
+    assert.match(await page.locator('#wm-history-list').innerText(), /стакан/);
+    await page.evaluate(() => window.undoLastWater());
+    assert.equal(await page.locator('#wm-cur-l').innerText(), '0.00');
+    await page.evaluate(() => window.closeModal('water-modal'));
     await page.locator('#nav-meal-settings').click();
     await page.locator('#pref-favorites').fill('гречка');
     await page.locator('#meal-pref-save').click();

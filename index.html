@@ -1267,18 +1267,25 @@
             </div>
 
             <div class="form-group">
-                <label class="form-label">Найти рецепт в базе (2 000 блюд)</label>
+                <label class="form-label">Найти рецепт в базе</label>
                 <input type="text" id="add-recipe-search-input" class="form-input" placeholder="Курица, творог, гречка…" oninput="searchRecipesInAddModal(this.value)">
                 <div id="add-recipe-search-results" class="db-search-results hidden"></div>
             </div>
 
             <div class="form-group">
+                <label class="form-label">Справочные продукты USDA</label>
+                <div class="meal-pref-hint">Сначала укажите ниже вес в граммах, затем выберите точное название. Значения на массу сырого продукта, без соусов и масла. Это усреднённые данные США, не состав конкретного бренда; готовый вес может отличаться.</div>
+                <div id="usda-reference-list" class="db-search-results"></div>
+                <div class="meal-pref-hint">Источник: <a href="https://fdc.nal.usda.gov/" target="_blank" rel="noopener noreferrer">USDA FoodData Central</a> · Foundation Foods, апрель 2026 · CC0.</div>
+            </div>
+
+            <div class="form-group">
                 <label class="form-label">Или введи свой продукт / блюдо</label>
-                <input type="text" id="add-meal-title" class="form-input" placeholder="Например: Протеиновый батончик, творог 5%">
+                <input type="text" id="add-meal-title" oninput="invalidateAddSource()" class="form-input" placeholder="Например: Протеиновый батончик, творог 5%">
                 <div class="meal-pref-hint">При расчёте название и порция могут отправляться внешнему AI-сервису. Не указывайте личные и медицинские данные; результат приблизительный.</div>
                 <div class="brand-weight-grid">
-                    <input type="text" id="add-meal-brand" class="form-input" placeholder="Бренд (необязательно)">
-                    <input type="number" id="add-meal-weight" class="form-input" placeholder="Вес (г)">
+                    <input type="text" id="add-meal-brand" oninput="invalidateAddSource()" class="form-input" placeholder="Бренд (необязательно)">
+                    <input type="number" id="add-meal-weight" oninput="invalidateAddSource()" class="form-input" placeholder="Вес (г)">
                 </div>
                 <button type="button" id="add-ai-btn" class="btn-ai-spark" onclick="runAddMealLookup()">
                     <svg class="nx-icon nx-icon--active" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="icon-duotone" d="m12 3 1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7L12 3Z"/> <path d="m12 3 1.65 5.1L18.75 9.75l-5.1 1.65L12 16.5l-1.65-5.1-5.1-1.65 5.1-1.65L12 3Z"/><path d="M18.5 15.5v3"/><path d="M17 17h3"/><path d="M5.5 16v2.5"/><path d="M4.25 17.25h2.5"/></svg>
@@ -1290,10 +1297,10 @@
             <div class="form-group">
                 <label class="form-label">КБЖУ порции</label>
                 <div class="manual-macros-grid">
-                    <div class="mini-inp-wrap"><label>Ккал</label><input type="number" id="add-kcal" class="mini-inp" placeholder="280"></div>
-                    <div class="mini-inp-wrap"><label>Белки</label><input type="number" id="add-p" class="mini-inp" placeholder="20"></div>
-                    <div class="mini-inp-wrap"><label>Жиры</label><input type="number" id="add-f" class="mini-inp" placeholder="10"></div>
-                    <div class="mini-inp-wrap"><label>Углеводы</label><input type="number" id="add-c" class="mini-inp" placeholder="28"></div>
+                    <div class="mini-inp-wrap"><label>Ккал</label><input type="number" id="add-kcal" oninput="invalidateAddSource()" class="mini-inp" placeholder="280"></div>
+                    <div class="mini-inp-wrap"><label>Белки</label><input type="number" id="add-p" oninput="invalidateAddSource()" class="mini-inp" placeholder="20"></div>
+                    <div class="mini-inp-wrap"><label>Жиры</label><input type="number" id="add-f" oninput="invalidateAddSource()" class="mini-inp" placeholder="10"></div>
+                    <div class="mini-inp-wrap"><label>Углеводы</label><input type="number" id="add-c" oninput="invalidateAddSource()" class="mini-inp" placeholder="28"></div>
                 </div>
             </div>
 

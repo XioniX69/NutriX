@@ -184,6 +184,44 @@ test('isolated Telegram test mode keeps user identity, cloud and backend out of 
     assert.equal(scanned.protein,0);
     assert.equal(scanned.kcal,100);
     assert.equal(scanned.eaten,true);
+    await page.evaluate(() => window.openAddMealModal());
+    await page.locator('#add-meal-weight').fill('150');
+    await page.evaluate(() => window.selectUsdaReference('2512381'));
+    assert.equal(await page.locator('#add-kcal').inputValue(),'538');
+    assert.match(await page.locator('#add-source-badge').innerText(),/USDA FDC 2512381/);
+    for (const width of [320,390]) {
+      await page.setViewportSize({width,height:844});
+      for (const theme of ['obsidian','daylight']) {
+        await page.evaluate(theme => window.applyTheme(theme),theme);
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+        assert.ok(await page.locator('#add-meal-modal .modal-sheet').evaluate(el => el.scrollWidth <= el.clientWidth));
+      }
+    }
+    await page.evaluate(() => window.submitAddMeal());
+    const reference = await page.evaluate(async () => {
+      const {appState,store,CloudSync}=await import('/src/storage.js');
+      const meal=appState.weekPlan[store.selectedDayIndex].meals.at(-1);
+      const packed=JSON.parse(CloudSync.packState().nx_w);
+      const only=Array.from({length:7},()=>[]); only[store.selectedDayIndex]=[packed[store.selectedDayIndex].at(-1)];
+      const row=CloudSync.hydrateCompactWeek(only).weekPlan[store.selectedDayIndex].meals[0];
+      const saved=appState.savedCustomMeals[0];
+      window.openMealDetail(meal.id);
+      return {meal,row,saved};
+    });
+    assert.deepEqual(reference.meal.nutritionProvenance,{kind:'usda',fdcId:'2512381'});
+    assert.deepEqual(reference.row.nutritionProvenance,{kind:'usda',fdcId:'2512381'});
+    assert.equal(reference.row.rawWeightG,150);
+    assert.deepEqual(reference.saved.nutritionProvenance,{kind:'usda',fdcId:'2512381'});
+    assert.match(await page.locator('#detail-weights').innerText(),/готовый вес неизвестен/);
+    assert.equal(await page.locator('#detail-fiber').innerText(),'Нет данных');
+    await page.evaluate(() => window.openAddMealModal());
+    await page.locator('#add-meal-weight').fill('100');
+    await page.evaluate(() => window.selectUsdaReference('2512381'));
+    await page.locator('#add-p').fill('8');
+    assert.ok(await page.locator('#add-source-badge').evaluate(el=>el.classList.contains('hidden')));
+    await page.evaluate(() => window.submitAddMeal());
+    const changed = await page.evaluate(async () => {const {appState,store}=await import('/src/storage.js'); return appState.weekPlan[store.selectedDayIndex].meals.at(-1);});
+    assert.equal(changed.nutritionProvenance,null);
     assert.deepEqual(errors,[]);
     await context.close();
   } finally {

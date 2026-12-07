@@ -490,7 +490,9 @@ export function optimizeDayMealsForMacros(dayIdx, dist, dayT, slotCandidates, lo
     // Несколько детерминированных стартов уменьшают риск локального минимума.
     let winningSelection = selected.slice();
     let winningScore = score(winningSelection);
-    for (let restart = 0; restart < 3; restart++) {
+    // Дополнительные попытки нужны лишь для заметно неточного подбора;
+    // обычные дни сохраняют прежнее время работы.
+    for (let restart = 0; restart < 3 || (restart < 8 && winningScore.error > 0.0025); restart++) {
         const working = selected.map((entry, i) => {
             if (lockedMealsMap[i] || restart === 0) return entry;
             const options = choices[i];
@@ -873,7 +875,8 @@ export function saveCustomMealToLibrary(entry) {
         protein: Number(entry.protein),
         fat: Number(entry.fat),
         carbs: Number(entry.carbs),
-        weight: Number(entry.weight)
+        weight: Number(entry.weight),
+        nutritionProvenance: entry.nutritionProvenance || null
     });
 
     if (appState.savedCustomMeals.length > MAX_SAVED_CUSTOM_MEALS) {

@@ -8733,3 +8733,17 @@ html.nx-low-power .nav-item::before {
 
 .nx-plan-summary { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--nx-border); color: var(--nx-text-muted); font-size: 12px; line-height: 1.5; }
 #main-view .nx-hero-card .nx-plan-summary { grid-column: 1 / -1; }
+
+/* Reference foods use ordinary, keyboard-accessible buttons in the existing list. */
+#usda-reference-list .db-search-item {
+    width: 100%;
+    border: 0;
+    border-bottom: 1px solid var(--nx-border);
+    background: transparent;
+    color: var(--nx-text);
+    font: inherit;
+    text-align: left;
+    overflow-wrap: anywhere;
+}
+#usda-reference-list .db-search-item:last-child { border-bottom: 0; }
+#add-source-badge, #edit-source-badge { max-width: 100%; flex-wrap: wrap; overflow-wrap: anywhere; }

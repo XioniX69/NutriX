@@ -763,6 +763,18 @@ function setCloudStatus(status) {
     hooks.onCloudStatusChanged?.();
 }
 
+function encodeNutritionProvenance(source) {
+    if (source?.kind === "openfoodfacts" && /^\d{6,14}$/.test(source.barcode || "")) return `o${source.barcode}`;
+    if (source?.kind === "usda" && /^\d{1,10}$/.test(source.fdcId || "")) return `u${source.fdcId}`;
+    return source?.kind === "ai_photo" ? "a" : null;
+}
+function decodeNutritionProvenance(source) {
+    if (typeof source !== "string") return null;
+    if (/^o\d{6,14}$/.test(source)) return {kind:"openfoodfacts",barcode:source.slice(1)};
+    if (/^u\d{1,10}$/.test(source)) return {kind:"usda",fdcId:source.slice(1)};
+    return source === "a" ? {kind:"ai_photo"} : null;
+}
+
 export const CloudSync = {
     _pendingCompactWeek: null,
     MAX_VALUE_BYTES: 4000,
@@ -782,6 +794,8 @@ export const CloudSync = {
             meals: (cw[dIdx] || []).map((row, mIdx) => {
                 const mealId = `day_${dIdx}_meal_${mIdx + 1}`;
                 if (row[0] === 1) {
+                    const weight = typeof row[10] === "number" && Number.isFinite(row[10]) && row[10] > 0 ? row[10] : null;
+                    const provenance = decodeNutritionProvenance(row[11]);
                     return {
                         id: mealId,
                         name: row[1],
@@ -797,9 +811,10 @@ export const CloudSync = {
                         recipeId: row[8] ? "AI-ZG" : "CUSTOM",
                         slotKey: "snack",
                         prepTime: "Своё",
-                        rawWeightG: 200,
-                        cookedWeightG: 200,
-                        ingredients: [{ name: row[2], weight: 200, dept: "Собственные блюда", state: "готовый", yieldFactor: 1.0 }],
+                        rawWeightG: weight,
+                        cookedWeightG: provenance?.kind === "usda" ? null : weight,
+                        nutritionProvenance: provenance,
+                        ingredients: weight && provenance?.kind !== "usda" ? [{ name: row[2], weight, dept: "Собственные блюда", state: "готовый", yieldFactor: 1.0 }] : [],
                         stepsStructured: []
                     };
                 }
@@ -868,7 +883,9 @@ export const CloudSync = {
 
         const compactWeek = (appState.weekPlan || []).map(d =>
             (d.meals || []).map(m => m.isCustom
-                ? [1, m.name, (m.dishTitle || "").slice(0, 42), m.kcal, m.protein, m.fat, m.carbs, m.eaten ? 1 : 0, m.isOffPlan ? 1 : 0, m.isExtra ? 1 : 0]
+                ? [1, m.name, (m.dishTitle || "").slice(0, 42), m.kcal, m.protein, m.fat, m.carbs, m.eaten ? 1 : 0, m.isOffPlan ? 1 : 0, m.isExtra ? 1 : 0,
+                    Number(m.rawWeightG) > 0 ? Number(m.rawWeightG) : null,
+                    encodeNutritionProvenance(m.nutritionProvenance)]
                 : [0, m.name, m.slotKey || "lunch", m.recipeId, m.kcal, m.eaten ? 1 : 0, m.isExtra ? 1 : 0, m.protein, m.fat, m.carbs]
             )
         );
@@ -900,7 +917,7 @@ export const CloudSync = {
                 ci: (appState.checkIns || []).slice(-checkInsLimit),
                 dh: recentH,
                 sm: (appState.savedCustomMeals || []).slice(0, savedLimit).map(s => [
-                    (s.title || "").slice(0, 42), s.kcal, s.protein, s.fat, s.carbs, s.weight || 250
+                    (s.title || "").slice(0, 42), s.kcal, s.protein, s.fat, s.carbs, s.weight || 250, encodeNutritionProvenance(s.nutritionProvenance)
                 ])
             });
         };
@@ -1021,7 +1038,7 @@ export const CloudSync = {
                     if (Array.isArray(m.sm)) {
                         appState.savedCustomMeals = m.sm.slice(0, MAX_SAVED_CUSTOM_MEALS).map((row, idx) => ({
                             id: `scm_cloud_${idx}_${Date.now()}`,
-                            title: row[0], kcal: row[1], protein: row[2], fat: row[3], carbs: row[4], weight: row[5] || 250
+                            title: row[0], kcal: row[1], protein: row[2], fat: row[3], carbs: row[4], weight: row[5] || 250, nutritionProvenance: decodeNutritionProvenance(row[6])
                         }));
                     }
                 }

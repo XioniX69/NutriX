@@ -70,3 +70,41 @@ test('recipe scaling refuses missing nutrition rather than inventing values', as
  assert.equal(scaleMasterRecipeToMeal(recipe,'Перекус','snack','id',100).fiber,null);
  assert.throws(()=>scaleMasterRecipeToMeal({...recipe,nutrition:{...recipe.nutrition,serving_protein_g:null}},'Перекус','snack','id',100),/отсутствуют данные/);
 });
+
+test('USDA reference records retain source precision, state and are scaled without guessing', async () => {
+ const {USDA_REFERENCE,scaleUsdaReference}=await import('../src/usda-reference.js');
+ assert.equal(USDA_REFERENCE.license,'CC0-1.0');
+ assert.equal(USDA_REFERENCE.version,'2026-04-30');
+ assert.equal(USDA_REFERENCE.records.length,3);
+ const rice=USDA_REFERENCE.records.find(f=>f.fdcId==='2512381');
+ assert.equal(rice.state,'сырой');
+ assert.equal(rice.nutrients.kcal.nutrientId,2047);
+ assert.equal(rice.nutrients.kcal.value,358.705);
+ assert.equal(rice.nutrients.carbs.value,80.31315);
+ assert.deepEqual((({kcal,protein,fat,carbs})=>({kcal,protein,fat,carbs}))(scaleUsdaReference('2512381',150)),{kcal:538,protein:11,fat:2,carbs:120});
+ assert.equal(scaleUsdaReference('2512381',0),null);
+ assert.equal(scaleUsdaReference('fake',100),null);
+});
+
+test('cloud round-trip preserves product source, mass and legacy unknowns', async () => {
+ globalThis.window ||= {};
+ const {appState,store,CloudSync}=await import('../src/storage.js');
+ const old={weekPlan:appState.weekPlan,user:appState.user,targets:CloudSync._cloudPlanTargets};
+ try {
+  appState.user={}; appState.weekPlan=Array.from({length:7},()=>({meals:[]}));
+  appState.weekPlan[0].meals=[
+   {isCustom:true,isExtra:true,name:'Перекус',dishTitle:'Рис',kcal:359,protein:7,fat:1,carbs:80,rawWeightG:100,cookedWeightG:null,nutritionProvenance:{kind:'usda',fdcId:'2512381'}},
+   {isCustom:true,isExtra:true,name:'Перекус',dishTitle:'Продукт',kcal:50,protein:0,fat:1,carbs:2,rawWeightG:60,nutritionProvenance:{kind:'openfoodfacts',barcode:'12345678'}}];
+  const payload=CloudSync.packState(), parsed=JSON.parse(payload.nx_w);
+  assert.ok(Buffer.byteLength(payload.nx_w,'utf8') <= CloudSync.MAX_VALUE_BYTES);
+  CloudSync._cloudPlanTargets=[];
+  const restored=CloudSync.hydrateCompactWeek(parsed).weekPlan[0].meals;
+  assert.deepEqual(restored[0].nutritionProvenance,{kind:'usda',fdcId:'2512381'});
+  assert.equal(restored[0].rawWeightG,100); assert.equal(restored[0].cookedWeightG,null);
+  assert.deepEqual(restored[1].nutritionProvenance,{kind:'openfoodfacts',barcode:'12345678'});
+  assert.equal(restored[1].rawWeightG,60);
+  const legacy=Array.from({length:7},()=>[]); legacy[0].push([1,'Перекус','Старый',100,2,3,4,1,0,1]);
+  const older=CloudSync.hydrateCompactWeek(legacy).weekPlan[0].meals[0];
+  assert.equal(older.rawWeightG,null); assert.equal(older.nutritionProvenance,null);
+ } finally {appState.weekPlan=old.weekPlan;appState.user=old.user;CloudSync._cloudPlanTargets=old.targets;}
+});

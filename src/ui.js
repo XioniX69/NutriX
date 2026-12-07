@@ -1,3 +1,4 @@
+import { USDA_REFERENCE, scaleUsdaReference } from "./usda-reference.js";
 import { findPlanConflicts } from "./plan-conflicts.js";
 import { parseTasteList } from "./taste.js";
 import { fetchWithTimeout } from "./network.js";
@@ -2125,18 +2126,20 @@ function renderDetailCookingSteps(meal) {
                 <div class="step-text">${escapeHtml(st.instruction)}</div>
             </div>
         </div>`;
-    }).join("") : `<div class="hint-ref-box">Соедини ингредиенты согласно порциям и подавай к столу.</div>`;
+    }).join("") : `<div class="hint-ref-box">${meal.isCustom ? "Этапы приготовления не указаны." : "Соедини ингредиенты согласно порциям и подавай к столу."}</div>`;
 }
 
 function updateDetailWeightsAndIngredients(meal) {
     const mult = getEffectiveDetailMult(meal);
-    const rawW = Math.round((meal.rawWeightG || 340) * mult);
-    const cookedW = Math.round((meal.cookedWeightG || 310) * mult);
+    const rawW = Number(meal.rawWeightG) > 0 ? Math.round(meal.rawWeightG * mult) : null;
+    const cookedW = Number(meal.cookedWeightG) > 0 ? Math.round(meal.cookedWeightG * mult) : null;
     const suffixParts = [];
     if (store.detailFamilyMode && isSlotSharedInFamily(meal.slotKey)) suffixParts.push("семья");
     if (store.detailPortionMult === 2) suffixParts.push("×2");
     const suffix = suffixParts.length ? ` (${suffixParts.join(", ")})` : "";
-    document.getElementById("detail-weights").innerText = `${rawW} г → ${cookedW} г${suffix}`;
+    document.getElementById("detail-weights").innerText = meal.nutritionProvenance?.kind === "usda"
+        ? `${rawW ?? "?"} г сырого продукта; готовый вес неизвестен${suffix}`
+        : `${rawW == null ? "?" : rawW} г → ${cookedW == null ? "?" : cookedW} г${suffix}`;
 
     const hint = document.getElementById("detail-yield-hint");
     if (hint) {
@@ -2145,7 +2148,9 @@ function updateDetailWeightsAndIngredients(meal) {
             : (store.detailWeightMode === "raw"
                 ? "Показан сырой вес для взвешивания до готовки."
                 : "Показан готовый вес ингредиентов на тарелке.");
-        if (store.detailFamilyMode && isSlotSharedInFamily(meal.slotKey)) {
+        if (meal.nutritionProvenance?.kind === "usda") {
+            hint.innerText = "Это вес сырого продукта. Готовый вес и потери при приготовлении неизвестны; масло и соусы не включены.";
+        } else if (store.detailFamilyMode && isSlotSharedInFamily(meal.slotKey)) {
             hint.innerText = `${baseText} Граммовки пересчитаны на общую кастрюлю семьи — раскладка по тарелкам ниже.`;
         } else {
             hint.innerText = store.detailPortionMult === 2
@@ -2190,7 +2195,7 @@ export function openMealDetail(mealId) {
     document.getElementById("detail-p").innerText = `${meal.protein} г`;
     document.getElementById("detail-f").innerText = `${meal.fat} г`;
     document.getElementById("detail-c").innerText = `${meal.carbs} г`;
-    document.getElementById("detail-fiber").innerText = `${meal.fiber || 5} г`;
+    document.getElementById("detail-fiber").innerText = meal.fiber != null && Number.isFinite(Number(meal.fiber)) ? `${meal.fiber} г` : "Нет данных";
 
     document.getElementById("detail-time-breakdown").innerText = meal.prepTime || "15 мин";
     document.getElementById("detail-temp").innerText = meal.cookingTempC && meal.cookingTempC > 30 ? `${meal.cookingTempC} °C` : "Без нагрева";
@@ -2241,6 +2246,8 @@ export function openMealDetail(mealId) {
         const provenance = meal.nutritionProvenance;
         if (provenance?.kind === "openfoodfacts" && /^\d{6,14}$/.test(provenance.barcode || "")) {
             sourceEl.innerHTML = `КБЖУ: <a href="https://world.openfoodfacts.org/product/${provenance.barcode}" target="_blank" rel="noopener noreferrer">Open Food Facts</a> · <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener noreferrer">ODbL</a>. Данные могут быть устаревшими; сверьте с упаковкой.`;
+        } else if (provenance?.kind === "usda" && /^\d{1,10}$/.test(provenance.fdcId || "")) {
+            sourceEl.innerHTML = `Расчёт по сырому продукту: <a href="https://fdc.nal.usda.gov/food-details/${provenance.fdcId}/nutrients" target="_blank" rel="noopener noreferrer">USDA FoodData Central</a>, Foundation Foods, апрель 2026 · CC0. Это справочная оценка, не этикетка и не готовый вес.`;
         } else {
             sourceEl.textContent = provenance?.kind === "ai_photo" ? "КБЖУ: оценка AI по фото, проверьте значения." : meal.isCustom ? "КБЖУ: пользовательский ввод или оценка; источник не подтверждён." : "КБЖУ: текущая база рецептов; состав и источник пока не подтверждены.";
         }
@@ -3483,11 +3490,11 @@ export function applySavedCustomMealToSlot(savedId) {
     meal.fat = saved.fat;
     meal.carbs = saved.carbs;
     meal.isCustom = true;
-    meal.nutritionProvenance = null;
+    meal.nutritionProvenance = saved.nutritionProvenance || null;
     meal.recipeId = "CUSTOM";
-    meal.cookedWeightG = saved.weight || 250;
+    meal.cookedWeightG = saved.nutritionProvenance?.kind === "usda" ? null : (saved.weight || 250);
     meal.rawWeightG = saved.weight || 250;
-    meal.ingredients = [{ name: saved.title, weight: saved.weight || 250, state: "готовый", dept: "Собственные блюда", yieldFactor: 1.0 }];
+    meal.ingredients = saved.nutritionProvenance?.kind === "usda" ? [] : [{ name: saved.title, weight: saved.weight || 250, state: "готовый", dept: "Собственные блюда", yieldFactor: 1.0 }];
     meal.stepsStructured = [];
 
     rebuildGroceryList();
@@ -3889,6 +3896,7 @@ export function resetAllAppStateAdmin() {
 /* =========================================================================
    ДОБАВЛЕНИЕ ДОПОЛНИТЕЛЬНОГО ПРИЁМА ПИЩИ В ДЕНЬ (ПУНКТ 13)
    ========================================================================= */
+let selectedUsdaReference = null;
 let addMealBalanceMode = "fit"; // "fit" | "extra"
 
 export function selectAddMealSlotName(label, btnEl) {
@@ -3926,7 +3934,29 @@ function renderSavedMealsInAddModal() {
         </div>`).join("");
 }
 
+export function invalidateAddSource() {
+    selectedUsdaReference = null;
+    document.getElementById("add-source-badge")?.classList.add("hidden");
+}
+
+export function selectUsdaReference(fdcId) {
+    const raw = document.getElementById("add-meal-weight")?.value.trim() || "";
+    const result = scaleUsdaReference(fdcId, Number(raw));
+    if (!raw || !result) { showToast("Сначала укажите вес сырого продукта в граммах"); return; }
+    const {food, weightG, kcal, protein, fat, carbs} = result;
+    document.getElementById("add-meal-title").value = food.nameRu;
+    document.getElementById("add-meal-brand").value = "";
+    for (const [id, value] of [["add-kcal",kcal],["add-p",protein],["add-f",fat],["add-c",carbs]]) document.getElementById(id).value = value;
+    selectedUsdaReference = {fdcId: food.fdcId, title: food.nameRu, weightG, kcal, protein, fat, carbs};
+    const badge = document.getElementById("add-source-badge");
+    badge.innerHTML = `Справочный состав сырого продукта · <a href="https://fdc.nal.usda.gov/food-details/${food.fdcId}/nutrients" target="_blank" rel="noopener noreferrer">USDA FDC ${food.fdcId}</a> · апрель 2026. Не является этикеткой; после приготовления состав может измениться.`;
+    badge.classList.remove("hidden");
+}
+
 export function openAddMealModal() {
+    selectedUsdaReference = null;
+    const referenceList = document.getElementById("usda-reference-list");
+    if (referenceList) referenceList.innerHTML = USDA_REFERENCE.records.map(food => `<button type="button" class="db-search-item" onclick="selectUsdaReference('${food.fdcId}')"><span>${escapeHtml(food.nameRu)}</span></button>`).join("");
     addMealBalanceMode = "fit";
     document.getElementById("add-mode-fit")?.classList.add("active");
     document.getElementById("add-mode-extra")?.classList.remove("active");
@@ -3964,6 +3994,7 @@ export function addSavedCustomMealAsNew(savedId) {
     if (!item) return;
     const slotName = (document.getElementById("add-meal-slot-name")?.value || "Перекус").trim() || "Перекус";
     const w = Number(item.weight) || 220;
+    const usda = item.nutritionProvenance?.kind === "usda";
     insertExtraMealIntoSelectedDay({
         id: `extra_${Date.now()}`,
         name: slotName,
@@ -3979,14 +4010,15 @@ export function addSavedCustomMealAsNew(savedId) {
         fat: Number(item.fat),
         carbs: Number(item.carbs),
         fiber: null,
+        nutritionProvenance: item.nutritionProvenance || null,
         rawWeightG: w,
-        cookedWeightG: w,
+        cookedWeightG: usda ? null : w,
         shelfLifeHours: 24,
         eaten: false,
         isCustom: true,
         isOffPlan: false,
         isExtra: true,
-        ingredients: [{ name: item.title, weight: w, state: "готовый", dept: "Собственные блюда", yieldFactor: 1.0 }],
+        ingredients: usda ? [] : [{ name: item.title, weight: w, state: "готовый", dept: "Собственные блюда", yieldFactor: 1.0 }],
         stepsStructured: []
     });
 }
@@ -4035,6 +4067,7 @@ export function addMasterRecipeAsNew(recipeId) {
 }
 
 export async function runAddMealLookup() {
+    invalidateAddSource();
     const title = (document.getElementById("add-meal-title")?.value || "").trim();
     const brand = (document.getElementById("add-meal-brand")?.value || "").trim();
     const weight = Number(document.getElementById("add-meal-weight")?.value);
@@ -4074,8 +4107,11 @@ export async function submitAddMeal() {
     const {weight, kcal, protein, fat, carbs} = input;
 
     const fullTitle = brand ? `${title} (${brand})` : title;
+    const selected = selectedUsdaReference;
+    const sourceStillMatches = Boolean(selected && !brand && title === selected.title && weight === selected.weightG &&
+        kcal === selected.kcal && protein === selected.protein && fat === selected.fat && carbs === selected.carbs);
     if (document.getElementById("add-save-to-my-meals-cb")?.checked) {
-        saveCustomMealToLibrary({ title: fullTitle, kcal, protein, fat, carbs, weight });
+        saveCustomMealToLibrary({ title: fullTitle, kcal, protein, fat, carbs, weight, nutritionProvenance: sourceStillMatches ? {kind:"usda", fdcId:selected.fdcId} : null });
     }
 
     insertExtraMealIntoSelectedDay({
@@ -4093,14 +4129,15 @@ export async function submitAddMeal() {
         fat: Math.round(fat),
         carbs: Math.round(carbs),
         fiber: null,
+        nutritionProvenance: sourceStillMatches ? {kind:"usda", fdcId:selected.fdcId} : null,
         rawWeightG: weight,
-        cookedWeightG: weight,
+        cookedWeightG: sourceStillMatches ? null : weight,
         shelfLifeHours: 24,
         eaten: false,
         isCustom: true,
         isOffPlan: false,
         isExtra: true,
-        ingredients: [{ name: fullTitle, weight, state: "готовый", dept: "Собственные блюда", yieldFactor: 1.0 }],
+        ingredients: sourceStillMatches ? [] : [{ name: fullTitle, weight, state: "готовый", dept: "Собственные блюда", yieldFactor: 1.0 }],
         stepsStructured: []
     });
 }

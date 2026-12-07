@@ -87,6 +87,35 @@ test('isolated Telegram test mode keeps user identity, cloud and backend out of 
     assert.ok(afterConflict.weekPlan[0].meals.some(m => m.id === 'test-extra' && m.eaten));
     assert.equal(afterConflict.pinnedSlots['Обед'].dishTitle, 'Кабачок');
     assert.ok(!afterConflict.weekPlan.flatMap(day => day.meals).some(m => !m.eaten && m.isPinned && m.dishTitle === 'Кабачок'));
+    // Бюджет находится в настройках питания, а не в покупках; используется общий планировщик.
+    assert.equal(await page.locator('#tab-meal-settings .nx-budget-launch').count(), 1);
+    assert.equal(await page.locator('#subtab-groceries .nx-budget-launch').count(), 0);
+    assert.equal(await page.locator('#tab-home [onclick="toggleTrainingDayMode()"]').count(), 0);
+    await page.evaluate(async () => {
+      const {store} = await import('/src/storage.js'); store.proStatus = {isPro:true};
+      document.querySelector('#nx-niko-stage-close')?.click();
+      document.querySelector('#nx-niko-coach-close')?.click();
+    });
+    await page.evaluate(() => window.openBudgetPlannerModal());
+    assert.match(await page.locator('#nx-budget-save-msg').innerText(), /не гарантируются/);
+    await page.evaluate(() => window.selectBudgetPreset(3500, 5000, true));
+    assert.match(await page.locator('#nx-budget-apply-label').innerText(), /3\s?500/);
+    await page.evaluate(() => window.applyBudgetMenuPlan());
+    assert.ok(await page.locator('#plan-mode-grid [data-mode="budget"]').evaluate(el => el.classList.contains('active')));
+    const budgetState = await page.evaluate(() => JSON.parse(localStorage.getItem('nutrix_telegram_test_state')));
+    assert.equal(budgetState.weeklyBudgetRub, 3500);
+    assert.ok(budgetState.user.planModes.includes('budget'));
+    assert.ok(budgetState.weekPlan[0].meals.some(m => m.id === 'test-extra' && m.eaten));
+    assert.equal(budgetState.pinnedSlots['Обед'].dishTitle, 'Кабачок');
+    const budgetMismatches = await page.evaluate(async () => {
+      const {store,appState} = await import('/src/storage.js');
+      const {recipeMatchesUserConstraints} = await import('/src/math.js');
+      return appState.weekPlan.flatMap(d => d.meals).filter(m => !m.eaten && !m.isCustom).filter(m => {
+        const r = store.MASTER_RECIPES_DB.find(item => item.recipe_id === m.recipeId);
+        return !r || !recipeMatchesUserConstraints(r, appState.user);
+      }).length;
+    });
+    assert.equal(budgetMismatches, 0);
     // Цель неизменна, отдельное съеденное блюдо учитывается в трекере, но не в меню.
     await page.evaluate(async () => {
       const {appState, store, syncSelectedDayMeals} = await import('/src/storage.js');

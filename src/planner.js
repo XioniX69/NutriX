@@ -195,6 +195,13 @@ export function scoreRecipeWithModeAndOverlap(
         else if (pTier === 2) score -= 34;
         score += BUDGET_KEYWORDS.filter(k => text.includes(k)).length * 4;
         score -= PREMIUM_KEYWORDS.filter(k => text.includes(k)).length * 12;
+        // Условная оценка по категории цены: ориентир, не расчёт фактической стоимости.
+        const weekly = Number(appState.weeklyBudgetRub);
+        if (Number.isFinite(weekly) && weekly > 0) {
+            const perMeal = weekly / (7 * ([3, 4, 5].includes(Number(user?.mealsCount)) ? Number(user.mealsCount) : 4));
+            const tierEstimate = [80, 130, 220][Math.max(0, Math.min(2, Math.round(Number.isFinite(pTier) ? pTier : 1)))];
+            score -= Math.min(60, Math.max(0, (tierEstimate - perMeal) * 0.3));
+        }
     }
 
     if (modes.includes("mealprep")) {

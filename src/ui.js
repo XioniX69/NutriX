@@ -1069,6 +1069,7 @@ export function renderApp() {
     renderGroceriesList();
     renderProgressTab();
     renderProfileTab();
+    if (currentTab === "meal-settings") syncMenuSettingsSheetState(false);
 }
 
 /* =========================================================================
@@ -1449,7 +1450,10 @@ function formatPlanTargetSummary(stats) {
     const { planned, goal } = stats;
     const delta = (v, t) => `${v - t > 0 ? "+" : ""}${v - t}`;
     const exact = ["kcal", "protein", "fat", "carbs"].every(key => planned[key] === goal[key]);
-    const status = exact ? "По расчётным данным рацион совпадает с целью." : "Точного совпадения с целью пока нет.";
+    const small = ["kcal", "protein", "fat", "carbs"].every(key => Math.abs(planned[key] - goal[key]) <= Math.max(1, goal[key] * 0.05));
+    const status = exact ? "По расчётным данным рацион совпадает с целью."
+        : small ? "Небольшие отклонения возможны из-за подбора блюд и округления. Каждый день подбирается отдельно."
+        : "Рацион заметно отличается от цели. Попробуйте обновить меню или изменить настройки; съеденное сохраняется.";
     return `${status} Рацион: ${planned.kcal} ккал · Б ${planned.protein} / Ж ${planned.fat} / У ${planned.carbs} г. Отличие: ${delta(planned.kcal, goal.kcal)} ккал · Б ${delta(planned.protein, goal.protein)} / Ж ${delta(planned.fat, goal.fat)} / У ${delta(planned.carbs, goal.carbs)} г. Значения продуктов приблизительные.`;
 }
 

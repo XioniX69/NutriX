@@ -619,21 +619,25 @@ test("13. Admin PRO toggle (/admin/pro-toggle): 404 for regular user, toggles PR
     assert.equal(offData.isPro, false);
 });
 
-test("14. Macro-first calibration aligns daily meals sum exactly to target P/F/C", async () => {
-    const { calibrateDayMealsToExactMacros } = await import("../src/planner.js");
+test("14. Portion balancing preserves recipe proportions and locked meals", async () => {
+    const { balanceDayMealPortions } = await import("../src/planner.js");
     const meals = [
-        { id: "m1", kcal: 500, protein: 25, fat: 20, carbs: 55, eaten: false, ingredients: [{ name: "Овсянка", weight: 80 }] },
-        { id: "m2", kcal: 650, protein: 40, fat: 22, carbs: 70, eaten: false, ingredients: [{ name: "Курица", weight: 150 }] },
-        { id: "m3", kcal: 550, protein: 35, fat: 18, carbs: 60, eaten: false, ingredients: [{ name: "Гречка", weight: 100 }] }
+        { id: "m1", kcal: 500, protein: 25, fat: 20, carbs: 55, ingredients: [{ name: "Овсянка", weight: 80 }] },
+        { id: "m2", kcal: 650, protein: 40, fat: 22, carbs: 70, eaten: true, ingredients: [{ name: "Курица", weight: 150 }] },
+        { id: "m3", kcal: 550, protein: 35, fat: 18, carbs: 60, ingredients: [{ name: "Гречка", weight: 100 }] }
     ];
+    const before = structuredClone(meals);
     const target = { dailyKcal: 2100, protein: 150, fat: 65, carbs: 228 };
-    const out = calibrateDayMealsToExactMacros(meals, target, {});
-    const sumP = out.reduce((a, b) => a + b.protein, 0);
-    const sumF = out.reduce((a, b) => a + b.fat, 0);
-    const sumC = out.reduce((a, b) => a + b.carbs, 0);
-    assert.equal(sumP, 150);
-    assert.equal(sumF, 65);
-    assert.equal(sumC, 228);
+    const out = balanceDayMealPortions(meals, target, {});
+    assert.deepEqual(out[1], before[1]);
+    for (const i of [0, 2]) {
+        const ratio = out[i].kcal / before[i].kcal;
+        assert.ok(ratio >= .69 && ratio <= 1.31);
+        for (const key of ['protein','fat','carbs']) assert.ok(Math.abs(out[i][key] - before[i][key]*ratio) <= 1);
+        assert.ok(Math.abs(out[i].ingredients[0].weight - before[i].ingredients[0].weight * ratio) <= 1);
+    }
+    // These recipes cannot meet all four targets merely by scaling portions.
+    assert.notEqual(out.reduce((sum, meal) => sum + meal.protein, 0), target.protein);
 });
 
 test("15. PRO Autopilot auto-compensates yesterday's protein shortfall & calorie surplus", async () => {

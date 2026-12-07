@@ -12,7 +12,6 @@ import {
     getTodayDayIndex,
     getWeekStartDateStr,
     getDateStrForWeekDay,
-    reconcileMealMacros,
     inferYieldFactor,
     toRawStoreGrams,
     toCookedPlateGrams,
@@ -245,14 +244,17 @@ export function scoreRecipeWithModeAndOverlap(
 
 export function scaleMasterRecipeToMeal(master, slotName, slotKey, mealId, targetKcal) {
     const n = master.nutrition || {};
-    const baseKcal = Math.max(120, Number(n.serving_kcal) || 400);
+    const rawKcal = Number(n.serving_kcal);
+    const baseKcal = Number.isFinite(rawKcal) && rawKcal > 0 ? rawKcal : 400;
     const scale = Math.max(0.45, Math.min(2.4, targetKcal / baseKcal));
-    const exact = reconcileMealMacros(
-        targetKcal,
-        (n.serving_protein_g || 25) * scale,
-        (n.serving_fat_g || 12) * scale,
-        (n.serving_carbs_g || 40) * scale
-    );
+    // Одна порция масштабируется целиком: нельзя подгонять БЖУ отдельно от состава.
+    const nutrient = (value, fallback) => Number.isFinite(Number(value)) && Number(value) >= 0 ? Number(value) : fallback;
+    const exact = {
+        kcal: Math.round(baseKcal * scale),
+        protein: Math.round(nutrient(n.serving_protein_g, 25) * scale),
+        fat: Math.round(nutrient(n.serving_fat_g, 12) * scale),
+        carbs: Math.round(nutrient(n.serving_carbs_g, 40) * scale)
+    };
 
     const ingredients = (master.ingredients || []).map(i => ({
         name: i.name,
@@ -270,6 +272,7 @@ export function scaleMasterRecipeToMeal(master, slotName, slotKey, mealId, targe
         name: slotName,
         slotKey,
         recipeId: master.recipe_id,
+        portionScale: scale,
         dishTitle: master.title_ru,
         shortDescription: master.short_description || "",
         primaryCategory: master.primary_category_ru || "Сбалансированное питание",
@@ -301,9 +304,9 @@ export function scaleMasterRecipeToMeal(master, slotName, slotKey, mealId, targe
 
 export function scaleMealPortions(meal, factor) {
     const f = Math.max(0.45, Math.min(1.6, factor));
-    const nextKcal = Math.max(100, Math.round(meal.kcal * f));
-    const ex = reconcileMealMacros(nextKcal, meal.protein * f, meal.fat * f, meal.carbs * f);
-    Object.assign(meal, ex);
+    const nextKcal = Math.max(0, Math.round((Number(meal.kcal) || 0) * f));
+    meal.kcal = nextKcal;
+    for (const key of ["protein", "fat", "carbs"]) meal[key] = Math.max(0, Math.round((Number(meal[key]) || 0) * f));
     (meal.ingredients || []).forEach(i => { i.weight = Math.max(5, Math.round(i.weight * f)); });
     const w = computeMealWeightsFromIngredients(meal.ingredients);
     meal.rawWeightG = w.rawWeightG || Math.round((meal.rawWeightG || 300) * f);
@@ -373,145 +376,115 @@ export function evaluateDayMacroPenalty(meals, dayT) {
     return (pErr * 5.5) + (fErr * 4.5) + (cErr * 3.5) + pExcess + fExcess + cExcess;
 }
 
-export function calibrateDayMealsToExactMacros(meals, dayT, lockedMealsMap = {}) {
-    if (!Array.isArray(meals) || !meals.length || !dayT) return meals;
-
-    let lockedP = 0, lockedF = 0, lockedC = 0;
-    const freeIndices = [];
-    meals.forEach((m, idx) => {
-        if (!m) return;
-        if (lockedMealsMap[idx] || m.eaten || m.isCustom || m.isExtra) {
-            lockedP += Number(m.protein) || 0;
-            lockedF += Number(m.fat) || 0;
-            lockedC += Number(m.carbs) || 0;
-        } else {
-            freeIndices.push(idx);
-        }
-    });
-    if (!freeIndices.length) return meals;
-
-    const targetP = Math.max(20, Math.round(Number(dayT.protein) || 130) - lockedP);
-    const targetF = Math.max(10, Math.round(Number(dayT.fat) || 60) - lockedF);
-    const targetC = Math.max(20, Math.round(Number(dayT.carbs) || 180) - lockedC);
-
-    let sumP = 0, sumF = 0, sumC = 0;
-    for (const idx of freeIndices) {
-        sumP += Math.max(1, Number(meals[idx].protein) || 1);
-        sumF += Math.max(1, Number(meals[idx].fat) || 1);
-        sumC += Math.max(1, Number(meals[idx].carbs) || 1);
+// Числовая оценка опирается на четыре показателя рецепта и фиксированные записи.
+// Корректируются только порции целиком, без искусственного изменения пропорций БЖУ.
+function fitPortionFactors(meals, dayT, lockedMealsMap = {}, otherMeals = []) {
+    const keys = ["kcal", "protein", "fat", "carbs"];
+    const goals = [dayT.dailyKcal, dayT.protein, dayT.fat, dayT.carbs].map(x => Math.max(1, Number(x) || 1));
+    const vectors = meals.map(m => keys.map((key, k) => (Number(m[key]) || 0) / goals[k]));
+    const totals = keys.map((key, k) => otherMeals.reduce((sum, m) => sum + (Number(m[key]) || 0) / goals[k], 0));
+    const factors = meals.map(() => 1);
+    vectors.forEach(v => v.forEach((n, k) => { totals[k] += n; }));
+    for (let pass = 0; pass < 10; pass++) {
+        let changed = false;
+        meals.forEach((m, i) => {
+            if (lockedMealsMap[i] || m.eaten || m.isCustom || m.isExtra) return;
+            const v = vectors[i];
+            const denominator = v.reduce((sum, n) => sum + n * n, 0);
+            if (!denominator) return;
+            const old = factors[i];
+            const gradient = v.reduce((sum, n, k) => sum + n * (totals[k] - 1), 0);
+            // Ограничения на изменение относительно уже выбранной порции и на саму порцию.
+            const portion = Number(m.portionScale) || 1;
+            const low = Math.max(0.7, 0.45 / portion);
+            const high = Math.min(1.3, 2.4 / portion);
+            const next = Math.max(low, Math.min(high, old - gradient / denominator));
+            if (Math.abs(next - old) < 0.00001) return;
+            factors[i] = next;
+            v.forEach((n, k) => { totals[k] += n * (next - old); });
+            changed = true;
+        });
+        if (!changed) break;
     }
+    return { factors, error: totals.reduce((sum, n) => sum + (n - 1) ** 2, 0) };
+}
 
-    const rP = targetP / Math.max(1, sumP);
-    const rF = targetF / Math.max(1, sumF);
-    const rC = targetC / Math.max(1, sumC);
-
-    let accP = 0, accF = 0, accC = 0;
-    freeIndices.forEach((idx, pos) => {
-        const m = meals[idx];
-        const isLast = pos === freeIndices.length - 1;
-        const oldKcal = Math.max(100, Number(m.kcal) || 400);
-
-        const newP = isLast ? Math.max(1, targetP - accP) : Math.max(1, Math.round((Number(m.protein) || 1) * rP));
-        const newF = isLast ? Math.max(1, targetF - accF) : Math.max(1, Math.round((Number(m.fat) || 1) * rF));
-        const newC = isLast ? Math.max(1, targetC - accC) : Math.max(1, Math.round((Number(m.carbs) || 1) * rC));
-        accP += newP;
-        accF += newF;
-        accC += newC;
-
-        const newKcal = Math.round(newP * 4 + newF * 9 + newC * 4);
-        const weightFactor = Math.max(0.6, Math.min(1.65, newKcal / oldKcal));
-
-        m.protein = newP;
-        m.fat = newF;
-        m.carbs = newC;
-        m.kcal = newKcal;
-        if (Array.isArray(m.ingredients) && Math.abs(weightFactor - 1) > 0.04) {
-            m.ingredients = m.ingredients.map(ing => ({
-                ...ing,
-                weight: Math.max(5, Math.round((Number(ing.weight) || 50) * weightFactor))
-            }));
-            const w = computeMealWeightsFromIngredients(m.ingredients);
-            if (w.rawWeightG) m.rawWeightG = w.rawWeightG;
-            if (w.cookedWeightG) m.cookedWeightG = w.cookedWeightG;
+export function balanceDayMealPortions(meals, dayT, lockedMealsMap = {}, otherMeals = []) {
+    if (!Array.isArray(meals) || !meals.length || !dayT) return meals;
+    const { factors } = fitPortionFactors(meals, dayT, lockedMealsMap, otherMeals);
+    meals.forEach((meal, i) => {
+        if (lockedMealsMap[i] || meal.eaten || meal.isCustom || meal.isExtra) return;
+        const factor = factors[i];
+        for (const key of ["kcal", "protein", "fat", "carbs", "fiber"]) {
+            if (meal[key] != null) meal[key] = Math.max(0, Math.round((Number(meal[key]) || 0) * factor));
         }
+        if (meal.portionScale) meal.portionScale *= factor;
+        meal.ingredients = (meal.ingredients || []).map(ing => ({ ...ing, weight: Math.max(1, Math.round((Number(ing.weight) || 0) * factor)) }));
+        const weights = computeMealWeightsFromIngredients(meal.ingredients);
+        if (weights.rawWeightG) meal.rawWeightG = weights.rawWeightG;
+        if (weights.cookedWeightG) meal.cookedWeightG = weights.cookedWeightG;
     });
-
     return meals;
 }
 
-export function optimizeDayMealsForMacros(
-    dayIdx,
-    dist,
-    dayT,
-    slotCandidates,
-    lockedMealsMap = {},
-    seed = 0,
-    usedWeek = null
-) {
-    let acc = 0;
-    const slotKcals = dist.map((slotObj, mIdx) => {
-        if (lockedMealsMap[mIdx]) {
-            acc += lockedMealsMap[mIdx].kcal;
-            return lockedMealsMap[mIdx].kcal;
-        }
-        const isLast = mIdx === dist.length - 1;
-        const k = isLast ? Math.max(150, dayT.dailyKcal - acc) : Math.round(dayT.dailyKcal * slotObj.share);
-        acc += k;
-        return k;
+export function optimizeDayMealsForMacros(dayIdx, dist, dayT, slotCandidates, lockedMealsMap = {}, seed = 0, usedWeek = null, otherMeals = []) {
+    const fixedKcal = Object.values(lockedMealsMap).reduce((sum, m) => sum + (Number(m.kcal) || 0), 0)
+        + otherMeals.reduce((sum, m) => sum + (Number(m.kcal) || 0), 0);
+    const freeShare = dist.reduce((sum, slot, i) => sum + (lockedMealsMap[i] ? 0 : slot.share), 0);
+    const availableKcal = Math.max(0, Number(dayT.dailyKcal) - fixedKcal);
+    const slotKcals = dist.map((slot, i) => lockedMealsMap[i] ? lockedMealsMap[i].kcal
+        : Math.max(150, Math.round(availableKcal * slot.share / Math.max(0.01, freeShare))));
+    const choices = dist.map((slot, i) => {
+        if (lockedMealsMap[i]) return [];
+        return (slotCandidates[i] || []).slice(0, 22).map((recipe, rank) => ({
+            meal: scaleMasterRecipeToMeal(recipe, slot.name, slot.slot, `day_${dayIdx}_meal_${i + 1}`, slotKcals[i]), rank
+        }));
     });
-
-    const chosenInDayIds = new Set(Object.values(lockedMealsMap).map(m => m.recipeId).filter(Boolean));
-    const chosenInDayProteins = new Set(Object.values(lockedMealsMap).map(m => extractMainProteinKey(m)));
-
-    const currentMeals = dist.map((slotObj, mIdx) => {
-        if (lockedMealsMap[mIdx]) return lockedMealsMap[mIdx];
-        const cands = slotCandidates[mIdx] || [];
-        // Выбираем первого кандидата, который не повторяется в этом дне и по возможности имеет другой белок
-        let pick = cands.find(c => !chosenInDayIds.has(c.recipe_id) && !chosenInDayProteins.has(extractMainProteinKey(c)))
-            || cands.find(c => !chosenInDayIds.has(c.recipe_id))
-            || cands[(dayIdx + mIdx + seed) % Math.max(1, cands.length)];
-        if (!pick) throw new Error("Нет блюд, подходящих под выбранные ограничения. Измените исключения и попробуйте снова.");
-        chosenInDayIds.add(pick.recipe_id);
-        chosenInDayProteins.add(extractMainProteinKey(pick));
-        return scaleMasterRecipeToMeal(pick, slotObj.name, slotObj.slot, `day_${dayIdx}_meal_${mIdx + 1}`, slotKcals[mIdx]);
+    const selected = dist.map((_, i) => {
+        if (lockedMealsMap[i]) return { meal: lockedMealsMap[i], rank: 0 };
+        if (!choices[i].length) throw new Error("Нет блюд, подходящих под выбранные ограничения. Измените исключения и попробуйте снова.");
+        return choices[i][0];
     });
-
-    let bestPenalty = evaluateDayMacroPenalty(currentMeals, dayT);
-
-    for (let pass = 0; pass < 3; pass++) {
-        if (bestPenalty <= 0.08) break;
-        for (let mIdx = 0; mIdx < dist.length; mIdx++) {
-            if (lockedMealsMap[mIdx]) continue;
-            const cands = slotCandidates[mIdx] || [];
-            const usedInDay = new Set(currentMeals.filter((_, i) => i !== mIdx).map(m => m.recipeId));
-            const otherProteins = new Set(currentMeals.filter((_, i) => i !== mIdx).map(m => extractMainProteinKey(m)));
-            let localBestMeal = currentMeals[mIdx];
-            let localBestScore = bestPenalty;
-
-            for (let cIdx = 0; cIdx < Math.min(cands.length, 18); cIdx++) {
-                const cand = cands[cIdx];
-                if (usedInDay.has(cand.recipe_id)) continue;
-                const trialMeal = scaleMasterRecipeToMeal(cand, dist[mIdx].name, dist[mIdx].slot, `day_${dayIdx}_meal_${mIdx + 1}`, slotKcals[mIdx]);
-                const trialMeals = currentMeals.slice();
-                trialMeals[mIdx] = trialMeal;
-                const macroPen = evaluateDayMacroPenalty(trialMeals, dayT);
-                const weekRepeatPen = (usedWeek && usedWeek.has(cand.recipe_id)) ? 0.55 : 0;
-                const sameProtKey = extractMainProteinKey(cand);
-                const protPen = (otherProteins.has(sameProtKey) && sameProtKey !== "dairy" && sameProtKey !== "other") ? 0.25 : 0;
-                const totalScore = macroPen + weekRepeatPen + protPen + cIdx * 0.04;
-                if (totalScore < localBestScore) {
-                    localBestScore = totalScore;
-                    localBestMeal = trialMeal;
-                }
+    const score = selection => {
+        const meals = selection.map(x => x.meal);
+        const fit = fitPortionFactors(meals, dayT, lockedMealsMap, otherMeals);
+        // Питательные показатели имеют приоритет; мягкий штраф сохраняет вкус и разнообразие.
+        let cost = fit.error;
+        const ids = new Set(), proteins = new Set();
+        selection.forEach((choice, i) => {
+            const m = choice.meal;
+            if (!lockedMealsMap[i]) {
+                cost += choice.rank * 0.00012;
+                if (usedWeek?.has(m.recipeId)) cost += 0.001;
             }
-            currentMeals[mIdx] = localBestMeal;
-            bestPenalty = evaluateDayMacroPenalty(currentMeals, dayT);
+            if (m.recipeId && ids.has(m.recipeId)) cost += 0.01;
+            if (m.recipeId) ids.add(m.recipeId);
+            const protein = extractMainProteinKey(m);
+            if (protein !== "other" && proteins.has(protein)) cost += 0.001;
+            proteins.add(protein);
+        });
+        return cost;
+    };
+    let bestScore = score(selected);
+    // Ограниченный поиск по слотам и порциям: быстро и предсказуемо на мобильных устройствах.
+    for (let pass = 0; pass < 3; pass++) {
+        let changed = false;
+        for (let i = 0; i < dist.length; i++) {
+            if (lockedMealsMap[i]) continue;
+            const previous = selected[i];
+            let best = previous;
+            for (const candidate of choices[i]) {
+                selected[i] = candidate;
+                const candidateScore = score(selected);
+                if (candidateScore < bestScore - 1e-9) { best = candidate; bestScore = candidateScore; }
+            }
+            selected[i] = best;
+            if (best !== previous) changed = true;
         }
+        if (!changed) break;
     }
-
-    return calibrateDayMealsToExactMacros(currentMeals, dayT, lockedMealsMap);
+    return balanceDayMealPortions(selected.map(x => x.meal), dayT, lockedMealsMap, otherMeals);
 }
-
 
 /* =========================================================================
    NUTRIX PRO АВТОПИЛОТ v1.0:
@@ -655,8 +628,17 @@ export function buildMealsForOneDay(dayIdx, seed = 0) {
 
     const lockedMealsMap = {};
     const todayProteins = new Set();
+    const existingMeals = appState.weekPlan?.[dayIdx]?.meals || [];
+    const preservedEaten = new Set();
 
     const slotCandidates = dist.map((slotObj, mIdx) => {
+        const existing = existingMeals.find(m => m.eaten && !m.isOffPlan && !m.isExtra && m.slotKey === slotObj.slot && !preservedEaten.has(m));
+        if (existing) {
+            preservedEaten.add(existing);
+            lockedMealsMap[mIdx] = existing;
+            todayProteins.add(extractMainProteinKey(existing));
+            return [];
+        }
         const pinSpec = appState.pinnedSlots?.[slotObj.name];
         if (pinSpec) {
             const mKcal = Math.max(150, Math.round(dayT.dailyKcal * slotObj.share));
@@ -676,7 +658,10 @@ export function buildMealsForOneDay(dayIdx, seed = 0) {
         return pool.slice(0, Math.min(pool.length, 22));
     });
 
-    return optimizeDayMealsForMacros(dayIdx, dist, dayT, slotCandidates, lockedMealsMap, seed, usedWeek);
+    const extras = existingMeals.filter(m => m.isOffPlan || m.isExtra || (m.eaten && !preservedEaten.has(m)));
+    const meals = optimizeDayMealsForMacros(dayIdx, dist, dayT, slotCandidates, lockedMealsMap, seed, usedWeek, extras.filter(m => !m.isOffPlan || m.eaten));
+    if (appState.weekPlan?.[dayIdx]) appState.weekPlan[dayIdx].planTarget = isPro ? { dayType: dayT.dayType, dailyKcal: dayT.dailyKcal, protein: dayT.protein, fat: dayT.fat, carbs: dayT.carbs } : null;
+    return meals.concat(extras);
 }
 
 export function generateWeeklyPlanOptimized() {
@@ -748,7 +733,10 @@ export function generateWeeklyPlanOptimized() {
             return pool.slice(0, Math.max(1, Math.min(pool.length, 22)));
         });
 
-        const meals = optimizeDayMealsForMacros(dayIdx, dist, dayT, slotCandidates, lockedMealsMap, store.variationSeed, usedWeek);
+        const unmatchedEaten = existingMeals.filter(m => m.eaten && !m.isOffPlan && !m.isExtra && !preservedEaten.has(m))
+            .map((m, idx) => ({ ...m, id: `day_${dayIdx}_preserved_${idx}` }));
+        const fixedExtra = extraToKeep.filter(m => !m.isOffPlan || m.eaten).concat(unmatchedEaten);
+        const meals = optimizeDayMealsForMacros(dayIdx, dist, dayT, slotCandidates, lockedMealsMap, store.variationSeed, usedWeek, fixedExtra);
         meals.forEach(m => {
             if (m.recipeId) usedWeek.add(m.recipeId);
             const pk = extractMainProteinKey(m);
@@ -757,13 +745,12 @@ export function generateWeeklyPlanOptimized() {
             (m.ingredients || []).forEach(i => windowAnchors[winIdx].add(normalizeIngRoot(i.name)));
         });
 
-        const unmatchedEaten = existingMeals.filter(m => m.eaten && !m.isOffPlan && !m.isExtra && !preservedEaten.has(m))
-            .map((m, idx) => ({ ...m, id: `day_${dayIdx}_preserved_${idx}` }));
         newWeek.push({
             dayIndex: dayIdx,
             short: WEEK_DAYS[dayIdx].short,
             full: WEEK_DAYS[dayIdx].full,
             dayType: dayT.dayType,
+            planTarget: isPro ? { dayType: dayT.dayType, dailyKcal: dayT.dailyKcal, protein: dayT.protein, fat: dayT.fat, carbs: dayT.carbs } : null,
             meals: meals.concat(extraToKeep, unmatchedEaten)
         });
     }

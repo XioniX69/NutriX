@@ -9,6 +9,8 @@ import "./styles.css";
 import { getTodayDayIndex, calculateTargets } from "./math.js";
 import {
     tg,
+    TELEGRAM_TEST_MODE,
+    STORAGE_KEY,
     appState,
     haptic,
     hapticSelect,
@@ -622,10 +624,10 @@ function registerOfflineServiceWorker() {
 }
 
 async function bootstrapDemo() {
-    // Только локальный Vite preview, без Telegram, согласий и удалённого backend.
-    if (tg?.initData) { document.body.textContent = "Демо доступно только вне Telegram."; return; }
+    // Отдельная тестовая сборка допускает Telegram WebView, но не отправляет его данные серверу.
+    if (!TELEGRAM_TEST_MODE && tg?.initData) { document.body.textContent = "Демо доступно только вне Telegram."; return; }
     let old = null;
-    try { old = JSON.parse(localStorage.getItem("nutrix_v8_state") || "null"); } catch (_) {}
+    try { old = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null"); } catch (_) {}
     if (old?.user && !old.demoOnly) {
         document.body.textContent = "Демо не заменяет существующий профиль. Откройте предпросмотр в приватном окне.";
         return;
@@ -633,7 +635,8 @@ async function bootstrapDemo() {
     const originalFetch = window.fetch.bind(window);
     window.fetch = (input, init) => {
         const url = new URL(typeof input === "string" ? input : input.url, location.href);
-        if (url.origin !== location.origin) return Promise.reject(new Error("Демо: удалённые сервисы отключены"));
+        const method = String(init?.method || (typeof input === "object" && input.method) || "GET").toUpperCase();
+        if (url.origin !== location.origin || method !== "GET") return Promise.reject(new Error("Тестовый режим: серверные запросы отключены"));
         return originalFetch(input, init);
     };
     NutriXPerf.init();
@@ -653,14 +656,16 @@ async function bootstrapDemo() {
     document.getElementById("bottom-nav").classList.remove("hidden");
     const banner = document.createElement("div");
     banner.className = "nx-demo-banner";
-    banner.textContent = "ДЕМО · вымышленные данные · сервер отключён";
+    banner.textContent = TELEGRAM_TEST_MODE
+        ? "ТЕСТ · только вымышленные данные · сервер и AI отключены"
+        : "ДЕМО · вымышленные данные · сервер отключён";
     document.body.appendChild(banner);
     renderApp();
     switchTab("home");
 }
 
 function bootstrapNutriX() {
-    if (import.meta.env.DEV && new URLSearchParams(location.search).has("demo")) {
+    if (TELEGRAM_TEST_MODE || (import.meta.env.DEV && new URLSearchParams(location.search).has("demo"))) {
         bootstrapDemo().catch(err => { document.body.textContent = "Не удалось запустить демо: " + err.message; });
         return;
     }

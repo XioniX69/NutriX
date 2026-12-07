@@ -24,16 +24,26 @@ import {
     computeMealWeightsFromIngredients
 } from "./math.js";
 
-export const tg = window.Telegram?.WebApp || null;
+// Отдельная тестовая сборка не получает идентификаторы и CloudStorage от Telegram.
+export const TELEGRAM_TEST_MODE = import.meta.env?.VITE_NUTRIX_TEST_MODE === "true";
+const realTelegram = window.Telegram?.WebApp || null;
+export const tg = TELEGRAM_TEST_MODE && realTelegram ? new Proxy(realTelegram, {
+    get(target, key) {
+        if (key === "initData") return "";
+        if (key === "initDataUnsafe") return {};
+        if (key === "CloudStorage") return null;
+        const value = Reflect.get(target, key, target);
+        return typeof value === "function" ? value.bind(target) : value;
+    }
+}) : realTelegram;
 if (tg) {
     try { tg.ready(); tg.expand(); } catch (e) {}
 }
-
 export const ADMIN_TG_IDS = [1696224717];
 export const DEFAULT_WORKER_URL = "https://nutrix.zaharshitov222.workers.dev";
-export const STORAGE_KEY = "nutrix_v8_state";
+export const STORAGE_KEY = TELEGRAM_TEST_MODE ? "nutrix_telegram_test_state" : "nutrix_v8_state";
 export const WORKER_STORAGE_KEY = "nutrix_worker_url";
-export const IDB_NAME = "NutriX_MasterDB_v5";
+export const IDB_NAME = TELEGRAM_TEST_MODE ? "NutriX_Test_MasterDB_v1" : "NutriX_MasterDB_v5";
 export const IDB_STORE = "recipes";
 
 export const store = {
@@ -142,24 +152,26 @@ export const NutriXPerf = {
 };
 
 export function getWorkerUrl() {
+    if (TELEGRAM_TEST_MODE) return "";
     try { return (localStorage.getItem(WORKER_STORAGE_KEY) || DEFAULT_WORKER_URL).trim(); }
     catch (e) { return DEFAULT_WORKER_URL; }
 }
 
 export function setWorkerUrl(val) {
+    if (TELEGRAM_TEST_MODE) return;
     if (val) {
         try { localStorage.setItem(WORKER_STORAGE_KEY, val.trim()); } catch (e) {}
     }
 }
 
 export function getWorkerHeaders(withJson = true) {
-    const headers = { "X-Telegram-Init-Data": tg?.initData || "" };
+    const headers = { "X-Telegram-Init-Data": TELEGRAM_TEST_MODE ? "" : (tg?.initData || "") };
     if (withJson) headers["Content-Type"] = "application/json";
     return headers;
 }
 
 export function getCurrentTgUserId() {
-    return tg?.initDataUnsafe?.user?.id || null;
+    return TELEGRAM_TEST_MODE ? null : (tg?.initDataUnsafe?.user?.id || null);
 }
 
 export function isOwnerAdmin() {
@@ -757,7 +769,7 @@ export const CloudSync = {
     MAX_VALUE_BYTES: 4000,
 
     isSupported() {
-        return Boolean(tg?.initData && tg?.CloudStorage && typeof tg.CloudStorage.getItems === "function");
+        return Boolean(!TELEGRAM_TEST_MODE && tg?.initData && tg?.CloudStorage && typeof tg.CloudStorage.getItems === "function");
     },
 
     hydrateCompactWeek(cw) {

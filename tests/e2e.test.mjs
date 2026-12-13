@@ -1,25 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'vite';
-import { chromium as playwright } from 'playwright-core';
-import chromium, { inflate } from '@sparticuz/chromium';
-import { existsSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { launchBrowser } from './browser.mjs';
 
 // No external service is contacted and no real Telegram/user data is used.
 test('mocked Telegram: onboarding, core interactions and responsive layouts', { timeout: 120000 }, async () => {
-  const server = await createServer({ configFile: false, server: { host: '127.0.0.1', port: 0 }, appType: 'spa' });
+  const server = await createServer({ configFile: false, optimizeDeps: { noDiscovery: true }, server: { host: '127.0.0.1', port: 0 }, appType: 'spa' });
   await server.listen();
   const port = server.httpServer.address().port;
   const base = `http://127.0.0.1:${port}`;
   let browser;
   try {
-  const bin = await chromium.executablePath();
-  if (!existsSync('/tmp/al2023/lib/libnss3.so')) {
-    await inflate(resolve('node_modules/@sparticuz/chromium/bin/al2023.tar.br'));
-  }
-  browser = await playwright.launch({ executablePath: bin, args: chromium.args, headless: true,
-    env: { ...process.env, LD_LIBRARY_PATH: `/tmp/al2023/lib:${process.env.LD_LIBRARY_PATH || ''}` } });
+    browser = await launchBrowser();
     {
       const ctx = await browser.newContext({viewport:{width:320,height:700}, serviceWorkers:'block'});
       const page = await ctx.newPage();
@@ -108,6 +100,15 @@ test('mocked Telegram: onboarding, core interactions and responsive layouts', { 
       assert.equal(state.user.isVegan, vegan);
       assert.equal(state.weekPlan.length, 7);
       assert.ok(state.weekPlan.every(day => day.meals.length > 0));
+      await page.evaluate(() => openStoreMode());
+      const bought = await page.evaluate(() => {
+        const row = document.querySelector('#store-items-list .store-item-row');
+        const name = row.querySelector('.store-item-title').firstChild.textContent;
+        row.click();
+        closeStoreMode();
+        return JSON.parse(localStorage.getItem('nutrix_v8_state')).checkedGroceries[name];
+      });
+      assert.equal(bought, true, 'exiting immediately after a tap must preserve the purchase');
       const mismatches = await page.evaluate(async () => {
         const { store, appState } = await import('/src/storage.js');
         const { recipeMatchesUserConstraints } = await import('/src/math.js');

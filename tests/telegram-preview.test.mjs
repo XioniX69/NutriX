@@ -1,22 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'vite';
-import { chromium as playwright } from 'playwright-core';
-import chromium, { inflate } from '@sparticuz/chromium';
-import { existsSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { launchBrowser } from './browser.mjs';
 
 test('isolated Telegram test mode keeps user identity, cloud and backend out of demo', {timeout:90000}, async () => {
   const saved = process.env.VITE_NUTRIX_TEST_MODE;
   process.env.VITE_NUTRIX_TEST_MODE = 'true';
-  const server = await createServer({configFile:false, server:{host:'127.0.0.1', port:0}, appType:'spa'});
+  const server = await createServer({configFile:false, optimizeDeps: { noDiscovery: true }, server:{host:'127.0.0.1', port:0}, appType:'spa'});
   await server.listen();
   const base = `http://127.0.0.1:${server.httpServer.address().port}`;
   let browser;
   try {
-    const bin = await chromium.executablePath();
-    if (!existsSync('/tmp/al2023/lib/libnss3.so')) await inflate(resolve('node_modules/@sparticuz/chromium/bin/al2023.tar.br'));
-    browser = await playwright.launch({executablePath:bin,args:chromium.args,headless:true,env:{...process.env,LD_LIBRARY_PATH:`/tmp/al2023/lib:${process.env.LD_LIBRARY_PATH || ''}`}});
+    browser = await launchBrowser();
     const context = await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block'});
     const page = await context.newPage();
     const errors = [];

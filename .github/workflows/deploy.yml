@@ -23,13 +23,17 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
       - name: Install dependencies
-        run: npm ci || npm install
+        run: npm ci
+      - name: Run unit and Chrome browser tests
+        run: npm test
       - name: Build with Vite
         run: npm run build
       - name: Check Mini App bundle budget
         run: npm run check:bundle
+      - name: Check offline Pages startup
+        run: node scripts/check-offline.mjs
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:

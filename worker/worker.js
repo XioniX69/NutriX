@@ -2147,12 +2147,14 @@ ${text}
                 if (body.addUrgent && body.name) {
                     const name = String(body.name).trim().slice(0, 80);
                     const note = String(body.note || "").trim().slice(0, 100);
-                    await db.prepare(`
+                    const itemId = /^[0-9a-f-]{36}$/i.test(body.requestId || "")
+                        ? `${myFam.id}:${tgUser.id}:${body.requestId}` : crypto.randomUUID();
+                    const inserted = await db.prepare(`
                         INSERT INTO family_grocery_urgent (id, family_id, name, note, added_by_tg_id, added_by_name, checked, created_at, updated_at)
-                        VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)
-                    `).bind(crypto.randomUUID(), myFam.id, name, note, tgUser.id, tgUser.first_name, now, now).run();
+                        VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?) ON CONFLICT(id) DO NOTHING
+                    `).bind(itemId, myFam.id, name, note, tgUser.id, tgUser.first_name, now, now).run();
 
-                    const shoppers = await db.prepare(`
+                    const shoppers = inserted.meta?.changes === 0 ? { results: [] } : await db.prepare(`
                         SELECT tg_id FROM family_members
                         WHERE family_id = ? AND tg_id != ? AND in_store_since > ?
                     `).bind(myFam.id, tgUser.id, now - 3 * 3600 * 1000).all();

@@ -536,10 +536,11 @@ export async function syncFamilyGroceryCheckApi(itemKey, checked) {
     return handleFamilySnapshotResponse(res, true);
 }
 
-export async function addFamilyUrgentItemApi(name, note = "") {
+export async function addFamilyUrgentItemApi(name, note = "", requestId) {
     if (!isFamilyActive()) return false;
     const res = await familyApiRequest("/family/grocery/sync", "POST", {
         addUrgent: true,
+        requestId,
         name,
         note
     });

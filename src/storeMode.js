@@ -64,13 +64,13 @@ export function registerStoreModeHooks(partial) {
 let _wakeLockSentinel = null;
 let _undoPayload = null;
 let _undoTimer = null;
-let _pendingCheckTimers = new Map();
 let _activeActionItem = null;
 let _storeCompletedSummary = null;
 let _prevFamilyChecksSnap = null;
 let _prevFamilyUrgentIds = null;
 let _storeBackBound = false;
 let _offlineQueue = [];
+let _flushingQueue = false;
 
 function loadOfflineQueue() {
     try {
@@ -89,26 +89,31 @@ function saveOfflineQueue() {
 }
 
 function enqueueOfflineOp(op) {
-    _offlineQueue.push(Object.assign({ ts: Date.now() }, op));
+    _offlineQueue.push({ ...op, ts: Date.now(), requestId: crypto.randomUUID(), familyId: familyStore.family.id, userId: getCurrentTgUserId() });
     saveOfflineQueue();
 }
 
 export async function flushStoreOfflineQueue() {
-    if (!navigator.onLine || !_offlineQueue.length || !isFamilyActive()) return;
-    const queue = _offlineQueue.slice();
-    _offlineQueue = [];
-    saveOfflineQueue();
-
-    for (const op of queue) {
-        if (op.type === "check") {
-            await syncFamilyGroceryCheckApi(op.itemKey, op.checked);
-        } else if (op.type === "urgent_add") {
-            await addFamilyUrgentItemApi(op.name, op.note || "");
-        } else if (op.type === "urgent_toggle") {
-            await toggleFamilyUrgentItemApi(op.id, op.checked);
+    if (_flushingQueue || !navigator.onLine || !isFamilyActive()) return;
+    let synced = false;
+    _flushingQueue = true;
+    try {
+        while (navigator.onLine && isFamilyActive()) {
+            const op = _offlineQueue.find(item => item?.familyId === familyStore.family.id && item.userId === getCurrentTgUserId());
+            if (!op) break;
+            let ok = false;
+            if (op.type === "check") ok = await syncFamilyGroceryCheckApi(op.itemKey, op.checked);
+            if (op.type === "urgent_add") ok = await addFamilyUrgentItemApi(op.name, op.note, op.requestId);
+            if (op.type === "urgent_toggle") ok = await toggleFamilyUrgentItemApi(op.id, op.checked);
+            if (!ok) return;
+            _offlineQueue.splice(_offlineQueue.indexOf(op), 1);
+            synced = true;
+            saveOfflineQueue();
         }
+    } finally {
+        _flushingQueue = false;
     }
-    if (store.inStoreFullscreen) {
+    if (synced && store.inStoreFullscreen) {
         updateStoreNetworkBadge();
         smHooks.onToast?.("Офлайн-изменения синхронизированы");
         renderStoreModeView();
@@ -339,6 +344,7 @@ export function openStoreMode() {
 
     if (isFamilyActive() && store.groceryScope === "family") {
         snapshotFamilyStoreDiffBase();
+        flushStoreOfflineQueue();
         const me = getMyFamilyMember();
         if (!me?.inStore && navigator.onLine) {
             toggleFamilyInStoreApi(true);
@@ -362,8 +368,6 @@ export function openStoreMode() {
 }
 
 export function closeStoreMode(markFinished = false) {
-    _pendingCheckTimers.forEach(t => clearTimeout(t));
-    _pendingCheckTimers.clear();
     hideStoreUndoBar();
 
     store.inStoreFullscreen = false;
@@ -391,8 +395,6 @@ export function closeStoreMode(markFinished = false) {
 }
 
 export async function finishStoreTrip() {
-    _pendingCheckTimers.forEach(t => clearTimeout(t));
-    _pendingCheckTimers.clear();
     hideStoreUndoBar();
 
     const stats = collectStoreStats();
@@ -728,7 +730,7 @@ export function renderStoreModeView() {
                             openStoreItemActions(encName, encAlt);
                             return;
                         }
-                        storeTapItem(encName, row);
+                        storeTapItem(encName);
                     });
 
                     attachStoreRowSwipe(row, item.name, item.alt);
@@ -850,48 +852,31 @@ export function toggleStoreDeferredAccordion() {
     hapticSelect();
 }
 
-export function storeTapItem(encName, rowEl) {
+export function storeTapItem(encName) {
     const name = decodeURIComponent(encName);
-    if (_pendingCheckTimers.has(name)) return;
-
     haptic("medium");
-    if (rowEl) {
-        rowEl.classList.add("checking");
-        const dot = rowEl.querySelector(".store-check-circle");
-        if (dot) {
-            dot.classList.add("checked");
-            dot.innerHTML = renderIcon("check", { size: 14, strokeWidth: 2.4 });
-        }
+    if (!appState.checkedGroceries) appState.checkedGroceries = {};
+    appState.checkedGroceries[name] = true;
+    delete appState.deferredGroceries?.[name];
+
+    const isFam = store.groceryScope === "family" && isFamilyActive();
+    if (isFam && familyStore.family) {
+        if (!familyStore.family.groceryChecks) familyStore.family.groceryChecks = {};
+        familyStore.family.groceryChecks[name] = {
+            checked: true,
+            actorTgId: Number(familyStore.family.myTgId || getCurrentTgUserId()),
+            actorName: tg?.initDataUnsafe?.user?.first_name || "Ты",
+            updatedAt: Date.now()
+        };
+        if (navigator.onLine) syncFamilyGroceryCheckApi(name, true);
+        else enqueueOfflineOp({ type: "check", itemKey: name, checked: true });
     }
 
-    const commitCheck = () => {
-        _pendingCheckTimers.delete(name);
-        if (!appState.checkedGroceries) appState.checkedGroceries = {};
-        appState.checkedGroceries[name] = true;
-        delete appState.deferredGroceries?.[name];
-
-        const isFam = store.groceryScope === "family" && isFamilyActive();
-        if (isFam && familyStore.family) {
-            if (!familyStore.family.groceryChecks) familyStore.family.groceryChecks = {};
-            familyStore.family.groceryChecks[name] = {
-                checked: true,
-                actorTgId: Number(familyStore.family.myTgId || getCurrentTgUserId()),
-                actorName: tg?.initDataUnsafe?.user?.first_name || "Ты",
-                updatedAt: Date.now()
-            };
-            if (navigator.onLine) syncFamilyGroceryCheckApi(name, true);
-            else enqueueOfflineOp({ type: "check", itemKey: name, checked: true });
-        }
-
-        rebuildGroceryList();
-        saveState();
-        showStoreUndoBar(`В тележке: ${name}`, { kind: "check", name, prevChecked: false });
-        renderStoreModeView();
-        smHooks.onGroceriesChanged?.();
-    };
-
-    const timer = setTimeout(commitCheck, 360);
-    _pendingCheckTimers.set(name, timer);
+    rebuildGroceryList();
+    saveState();
+    showStoreUndoBar(`В тележке: ${name}`, { kind: "check", name, prevChecked: false });
+    renderStoreModeView();
+    smHooks.onGroceriesChanged?.();
 }
 
 export function storeUncheckItem(encName) {
@@ -913,26 +898,16 @@ export function storeUncheckItem(encName) {
     hapticSelect();
 }
 
-export function storeTapUrgentItem(urgentId, rowEl) {
+export function storeTapUrgentItem(urgentId) {
     haptic("medium");
-    if (rowEl) {
-        rowEl.classList.add("checking");
-        const dot = rowEl.querySelector(".store-check-circle");
-        if (dot) {
-            dot.classList.add("checked");
-            dot.innerHTML = renderIcon("check", { size: 14, strokeWidth: 2.4 });
-        }
-    }
-    setTimeout(() => {
-        const u = familyStore.family?.urgentItems?.find(x => x.id === urgentId);
-        if (!u) return;
-        u.checked = true;
-        if (navigator.onLine) toggleFamilyUrgentItemApi(urgentId, true);
-        else enqueueOfflineOp({ type: "urgent_toggle", id: urgentId, checked: true });
-        showStoreUndoBar(`В тележке: ${u.name}`, { kind: "urgent", id: urgentId, prevChecked: false });
-        renderStoreModeView();
-        smHooks.onGroceriesChanged?.();
-    }, 340);
+    const u = familyStore.family?.urgentItems?.find(x => x.id === urgentId);
+    if (!u) return;
+    u.checked = true;
+    if (navigator.onLine) toggleFamilyUrgentItemApi(urgentId, true);
+    else enqueueOfflineOp({ type: "urgent_toggle", id: urgentId, checked: true });
+    showStoreUndoBar(`В тележке: ${u.name}`, { kind: "urgent", id: urgentId, prevChecked: false });
+    renderStoreModeView();
+    smHooks.onGroceriesChanged?.();
 }
 
 export function storeUncheckUrgentItem(urgentId) {
@@ -1053,7 +1028,10 @@ export async function submitStoreQuickAdd() {
     const isFam = store.groceryScope === "family" && isFamilyActive();
     if (isFam && !alreadyInCart) {
         if (navigator.onLine) {
-            await addFamilyUrgentItemApi(name, note);
+            if (!await addFamilyUrgentItemApi(name, note)) {
+                document.getElementById("store-quick-add-modal")?.classList.remove("hidden");
+                return;
+            }
         } else {
             enqueueOfflineOp({ type: "urgent_add", name, note });
             if (!Array.isArray(appState.customGroceries)) appState.customGroceries = [];

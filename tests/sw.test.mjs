@@ -35,3 +35,17 @@ test('service worker prefers fresh scripts and falls back to cache offline', asy
   offline = true;
   assert.equal(await request('app.js', 'script'), 'new');
 });
+
+test('activation preserves caches belonging to other applications', async () => {
+  let activate;
+  const deleted = [];
+  const context = {
+    self: { addEventListener(name, fn) { if (name === 'activate') activate = fn; }, clients: { claim() {} } },
+    caches: { keys: async () => ['nutrix-shell-old', 'other-app'], delete: async key => deleted.push(key) }
+  };
+  vm.runInNewContext(await readFile(new URL('../public/sw.js', import.meta.url), 'utf8'), context);
+  let pending;
+  activate({ waitUntil(value) { pending = value; } });
+  await pending;
+  assert.deepEqual(deleted, ['nutrix-shell-old']);
+});

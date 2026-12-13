@@ -1,5 +1,5 @@
 name = "nutrix"
-main = "worker/worker.js"
+main = "worker.js"
 compatibility_date = "2025-10-01"
 
 # 1. Создай базу D1:

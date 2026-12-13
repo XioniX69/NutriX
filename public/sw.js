@@ -6,11 +6,15 @@
    • Пропуск API-запросов Worker / OpenFoodFacts
    ========================================================================= */
 
-const CACHE_NAME = "nutrix-shell-v1.0-r2";
+const CACHE_NAME = "nutrix-shell-v1.0-r3";
 const PRECACHE_URLS = [
+    /* build assets */
     "./",
     "./index.html",
     "./manifest.json",
+    "./assets/nutrix-icon-dark.svg",
+    "./assets/nutrix-icon-light.svg",
+    "./assets/favicon-32x32.png",
     "./nutrix_db_lite_5500.json",
     "./legal.html",
     "./nutrix_cooking_guides.json",
@@ -27,7 +31,7 @@ const PRECACHE_URLS = [
 self.addEventListener("install", (event) => {
     event.waitUntil(
         caches.open(CACHE_NAME)
-            .then((cache) => cache.addAll(PRECACHE_URLS).catch(() => {}))
+            .then((cache) => cache.addAll(PRECACHE_URLS))
             .then(() => self.skipWaiting())
     );
 });
@@ -36,7 +40,7 @@ self.addEventListener("activate", (event) => {
     event.waitUntil(
         caches.keys()
             .then((keys) => Promise.all(
-                keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))
+                keys.filter((k) => k.startsWith("nutrix-shell-") && k !== CACHE_NAME).map((k) => caches.delete(k))
             ))
             .then(() => self.clients.claim())
     );
@@ -71,17 +75,17 @@ self.addEventListener("fetch", (event) => {
         event.respondWith(fetch(req).then(async (res) => {
             if (res.ok) {
                 const cache = await caches.open(CACHE_NAME);
-                await cache.put(req, res.clone());
+                await cache.put(req, res.clone()).catch(() => {});
             }
             return res;
-        }).catch(async () => (await caches.match(req)) || Response.error()));
+        }).catch(async () => (await (await caches.open(CACHE_NAME)).match(req, { ignoreVary: true })) || Response.error()));
         return;
     }
 
     // Данные и изображения: быстрый кэш с обновлением в фоне.
     const cachePromise = caches.open(CACHE_NAME);
     const network = fetch(req).then(async res => {
-        if (res.ok) await (await cachePromise).put(req, res.clone());
+        if (res.ok) await (await cachePromise).put(req, res.clone()).catch(() => {});
         return res;
     }).catch(() => null);
     event.waitUntil(network);

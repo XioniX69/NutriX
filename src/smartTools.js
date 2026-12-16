@@ -1351,7 +1351,8 @@ export function renderHomeStreakTreeCard() {
 
     const dotsHtml = tree.last7Days.map(d => {
         const cls = d.done ? "is-done" : d.frozen ? "is-frozen" : d.isToday ? "is-today" : "";
-        return `<span class="nx-tree-day ${cls}" title="${d.dateStr}"><i></i><small>${d.label}</small></span>`;
+        const label = d.done ? "Есть запись" : d.frozen ? "Серия защищена" : "Без отметки";
+        return `<span class="nx-tree-day ${cls}" title="${d.dateStr} · ${label}"><i>${d.done ? "✓" : "·"}</i><small>${d.label}</small></span>`;
     }).join("");
 
     const showFreezeBtn = tree.status === "at_risk" || tree.status === "blooming";
@@ -2343,9 +2344,10 @@ export function applyProAutopilotNow(reopenMode = "") {
    16. ПОДДЕРЖКА NUTRIX — ОФОРМЛЕНИЕ ЗАЯВКИ (ТИКЕТА) ДЛЯ МЕНЕДЖЕРА
    ------------------------------------------------------------------------- */
 let _supportTopic = "Оплата и PRO";
-const SUPPORT_TOPICS = ["Оплата и PRO", "Ошибка / баг", "База продуктов", "Предложение", "Другое"];
+const SUPPORT_TOPICS = ["Оплата и PRO", "Персональные данные", "Ошибка / баг", "База продуктов", "Предложение", "Другое"];
 
-export function openSupportModal() {
+export function openSupportModal(topic = _supportTopic) {
+    _supportTopic = SUPPORT_TOPICS.includes(topic) ? topic : SUPPORT_TOPICS[0];
     hapticSelect();
     const chipsHtml = SUPPORT_TOPICS.map(tp => `
         <button type="button" class="nx-sup-chip ${_supportTopic === tp ? "is-active" : ""}" onclick="selectSupportTopic('${tp}')">${tp}</button>
@@ -2355,8 +2357,7 @@ export function openSupportModal() {
         <div class="nx-smart-hero-row">
             <img src="${NIKO_POSES.support}" width="72" height="72" alt="Нико">
             <div>
-                <div class="nx-smart-badge">Заявка менеджеру</div>
-                <p class="nx-smart-copy">Опиши вопрос — оформим тикет и подключим живого менеджера. Ответ придёт прямо в Telegram.</p>
+                <p class="nx-smart-copy">Выбери тему и опиши вопрос. Номер карты, пароли и коды из банка указывать не нужно.</p>
             </div>
         </div>
         <div class="nx-sup-chips" id="nx-sup-chips">${chipsHtml}</div>
@@ -2411,7 +2412,7 @@ export async function submitSupportTicket() {
                 <img src="${NIKO_POSES.celebrate}" width="72" height="72" alt="Нико">
                 <div>
                     <div class="nx-smart-badge">Тикет #${escapeHtml(data.code)}</div>
-                    <p class="nx-smart-copy">Заявка передана менеджеру. Чтобы получить ответ прямо в Telegram, убедись, что запущен бот «NutriX Поддержка».</p>
+                    <p class="nx-smart-copy">Сохрани номер заявки. Для ответа в Telegram запусти бот «NutriX Поддержка».</p>
                 </div>
             </div>
             ${botLink}
@@ -2432,27 +2433,31 @@ export function openLegalHubModal() {
     showSmartSheet("Правовая информация и данные", "shield", `
         <div class="nx-legal-hub-list">
             <a class="nx-legal-hub-row" href="./legal.html#offer" target="_blank" rel="noopener">
-                <span>1. Публичная оферта (v1.0.0)</span>
+                <span>Пользовательское соглашение</span>
                 ${renderIcon("chevronRight", 16)}
             </a>
             <a class="nx-legal-hub-row" href="./legal.html#privacy" target="_blank" rel="noopener">
-                <span>2. Политика обработки ПДн (152-ФЗ)</span>
+                <span>Политика конфиденциальности</span>
                 ${renderIcon("chevronRight", 16)}
             </a>
-            <a class="nx-legal-hub-row" href="./pd-consent.html" target="_blank" rel="noopener">
+            <a class="nx-legal-hub-row" href="./legal.html#pd-consent" target="_blank" rel="noopener">
                 <span>Отдельное согласие на обработку ПДн</span>
                 ${renderIcon("chevronRight", 16)}
             </a>
             <a class="nx-legal-hub-row" href="./legal.html#disclaimer" target="_blank" rel="noopener">
-                <span>3. Медицинский дисклеймер (323-ФЗ)</span>
+                <span>О расчётах КБЖУ</span>
+                ${renderIcon("chevronRight", 16)}
+            </a>
+            <a class="nx-legal-hub-row" href="./legal.html#prices" target="_blank" rel="noopener">
+                <span>Тарифы</span>
                 ${renderIcon("chevronRight", 16)}
             </a>
             <button type="button" class="nx-legal-hub-row" onclick="closeSmartModal(); openSubscriptionManageModal();">
-                <span>4. Управление подпиской и отмена автопродления</span>
+                <span>Управление подпиской</span>
                 ${renderIcon("chevronRight", 16)}
             </button>
             <button type="button" class="nx-legal-hub-row" onclick="closeSmartModal(); openSupportModal();">
-                <span>5. Поддержка (бот «NutriX Поддержка» · [EMAIL_ПОДДЕРЖКИ])</span>
+                <span>Написать в поддержку</span>
                 ${renderIcon("chevronRight", 16)}
             </button>
         </div>
@@ -2464,8 +2469,8 @@ export function openLegalHubModal() {
 
         <p class="nx-med-disclaimer-inline" style="margin-bottom:14px;">Приложение носит исключительно информационно-справочный характер и не является медицинской услугой, диагнозом или индивидуальной врачебной рекомендацией. Перед изменением рациона или приёмом спортивных добавок проконсультируйтесь с врачом. При наличии заболеваний и аллергий учитывайте ограничения самостоятельно.</p>
 
-        <button type="button" id="nx-del-acc-btn" class="nx-btn-danger-outline" onclick="confirmDeleteAccountNow()">
-            Удалить аккаунт и все мои данные (152-ФЗ)
+        <button type="button" id="nx-del-acc-btn" class="nx-btn-danger-outline" onclick="closeSmartModal(); openSupportModal('Персональные данные')">
+            Запросить удаление данных
         </button>
     `);
 }

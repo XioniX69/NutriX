@@ -11,7 +11,10 @@ import { fetchWithTimeout } from "./network.js";
    ========================================================================= */
 
 import { renderIcon } from "./icons.js";
-import { startNikoOnboardingTour, maybeShowNikoHint, showNikoMoment } from "./mascot.js";
+import {
+    startNikoOnboardingTour, maybeShowNikoHint, showNikoMoment, recordFirstMeal,
+    updateHomeNiko, updateRecipeNiko, showNikoReaction, clearNikoReaction
+} from "./mascot.js";
 import { renderHomeStreakTreeCard } from "./smartTools.js";
 import { fetchProStatus } from "./pro.js";
 
@@ -32,7 +35,6 @@ import {
     getTodayDayIndex,
     getWeekStartDateStr,
     getDateStrForWeekDay,
-    getAdaptiveGreeting,
     getUserSportTypes,
     getAvailableDayTypesForUser,
     formatUserSportsShort,
@@ -70,8 +72,8 @@ import {
     saveMasterDbToIndexedDb,
     tryAutoFetchMasterDb,
     getTrainingDaysMap,
-    getDayTypeTargets,
     getDayNutritionStats,
+    recordOnboardingConsents,
     syncSelectedDayMeals,
     recordTodaySnapshot,
     CloudSync,
@@ -89,8 +91,7 @@ import {
     filterMasterRecipesForUser,
     scoreRecipeForUser,
     scaleMasterRecipeToMeal,
-    optimizeDayMealsForMacros,
-    scaleMealPortions,
+    rebalanceEditedDay,
     isSlotPinned,
     buildPinnedMealForSlot,
     buildMealsForOneDay,
@@ -207,6 +208,12 @@ export const NutriXLoader = {
 
 export const NutriXMotion = {
     _tweens: new WeakMap(),
+    _cardObserver: null,
+
+    allowsMotion() {
+        return !document.documentElement.classList.contains("nx-low-power")
+            && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    },
     tweenNumber(el, target, suffix = "", duration = 360) {
         if (!el) return;
         const prev = Number(el.dataset.val ?? (parseFloat(el.innerText.replace(/\s+/g, "")) || 0));
@@ -236,15 +243,35 @@ export const NutriXMotion = {
         setTimeout(() => wave.classList.remove("active"), 780);
     },
 
-    staggerScreen(containerId) {
+    observeScreenCards(containerId) {
+        this._cardObserver?.disconnect();
+        this._cardObserver = null;
         const root = document.getElementById(containerId);
-        if (!root) return;
-        root.querySelectorAll("[data-nx-stagger]").forEach((el, idx) => {
-            el.style.setProperty("--i", String(Math.min(idx, 7)));
-            el.classList.remove("nx-stagger-in");
-            void el.offsetWidth;
-            el.classList.add("nx-stagger-in");
-        });
+        if (!root || !window.IntersectionObserver || !this.allowsMotion()) return;
+
+        // Remember the edge where a card left. Initially visible cards are ready immediately.
+        const entryOffsets = new WeakMap();
+        this._cardObserver = new IntersectionObserver(entries => {
+            for (const entry of entries) {
+                const card = entry.target;
+                if (!entry.isIntersecting) {
+                    if (entry.rootBounds && entry.boundingClientRect.height > 0) {
+                        entryOffsets.set(card,
+                            entry.boundingClientRect.bottom <= entry.rootBounds.top ? -6 : 6);
+                    }
+                    continue;
+                }
+                if (entry.intersectionRatio < 0.12 || !entryOffsets.has(card)) continue;
+                const offset = entryOffsets.get(card);
+                entryOffsets.delete(card);
+                if (!this.allowsMotion() || card.contains(document.activeElement)) continue;
+                card.animate?.(
+                    [{ opacity: 0.86, translate: `0 ${offset}px` }, { opacity: 1, translate: "0 0" }],
+                    { duration: 170, easing: "ease-out" }
+                );
+            }
+        }, { threshold: [0, 0.12] });
+        root.querySelectorAll("[data-nx-stagger], [data-nx-reveal]").forEach(card => this._cardObserver.observe(card));
     },
 
     attachSwipe(cardEl, mealId) {
@@ -290,9 +317,8 @@ export const NutriXMotion = {
 export function applyTheme(themeId, persist = true) {
     const modeId = normalizeThemeId(themeId);
     const effective = resolveEffectiveTheme(modeId);
-    const bgHex = effective === "daylight" ? "#F3F6FA" : "#080B10";
-
     document.documentElement.setAttribute("data-theme", effective);
+    const bgHex = getComputedStyle(document.documentElement).getPropertyValue("--nx-bg").trim();
     try { localStorage.setItem("nutrix_theme", modeId); } catch (e) {}
 
     const metaTheme = document.querySelector('meta[name="theme-color"]');
@@ -864,6 +890,13 @@ export function renderWizardStep() {
         ? "Сохранить изменение"
         : (wizardStepIdx === total - 1 ? "Создать мой рацион" : "Далее");
 
+    if (!appState.user && wizardStepIdx === total - 1) {
+        bodyHtml += `<div class="nx-consent-box">
+            <label class="nx-consent-row"><input type="checkbox" id="wizard-agreement"><span>Принимаю <a href="./legal.html#offer" target="_blank" rel="noopener">пользовательское соглашение</a></span></label>
+            <label class="nx-consent-row"><input type="checkbox" id="wizard-consent"><span>Даю <a href="./legal.html#pd-consent" target="_blank" rel="noopener">согласие на обработку данных</a></span></label>
+            <div role="status" id="wizard-consent-status"></div></div>`;
+    }
+
     const footerHtml = `
         <div style="margin-top:16px;">
             <button class="nx-cta-pill" onclick="wizardNextStep()">${nextLabel}</button>
@@ -898,9 +931,27 @@ export function wizardNextStep() {
     renderWizardStep();
 }
 
-export function finishOnboardingWizard() {
+export async function finishOnboardingWizard() {
     const wasExistingUser = Boolean(appState.user);
     const isSingle = Boolean(wizardSingleEditField);
+
+    if (!wasExistingUser) {
+        const status = document.getElementById("wizard-consent-status");
+        if (!document.getElementById("wizard-agreement")?.checked || !document.getElementById("wizard-consent")?.checked) {
+            if (status) status.textContent = "Для создания профиля нужны обе отметки.";
+            return;
+        }
+        const submit = document.querySelector("#wizard-card-container .nx-cta-pill");
+        if (submit.disabled) return;
+        submit.disabled = true;
+        try {
+            await recordOnboardingConsents();
+        } catch (error) {
+            status.textContent = error.message;
+            submit.disabled = false;
+            return;
+        }
+    }
 
     const cleanUser = {
         ...(appState.user || {}),
@@ -928,6 +979,7 @@ export function finishOnboardingWizard() {
     };
 
     const applyWizardResult = () => {
+        const goalChanged = appState.user?.goal !== cleanUser.goal;
         appState.user = cleanUser;
         const freshIdeal = calculateTargets(cleanUser);
 
@@ -936,7 +988,7 @@ export function finishOnboardingWizard() {
             appState.weekStartDate = getWeekStartDateStr();
             appState.activeTargets = null;
             appState.checkIns = [{ date: appState.startedAt, weight: cleanUser.weight, waist: cleanUser.waistCm, bf: cleanUser.bodyFatPct }];
-            applySmoothTargetTransition(freshIdeal, "Стартовая калибровка");
+            applySmoothTargetTransition(freshIdeal, "Первый расчёт");
             generateWeeklyPlanOptimized();
         } else {
             const adjusted = scaleTargetsToKcal(freshIdeal, freshIdeal.dailyKcal + (appState.adaptiveOffsetKcal || 0));
@@ -952,20 +1004,21 @@ export function finishOnboardingWizard() {
         saveState();
         renderApp();
         switchTab(isSingle ? "profile" : "home");
+        if (wasExistingUser && goalChanged) showNikoReaction("set-goal");
         if (isSingle) showToast("Параметр обновлён");
         if (isFamilyActive()) {
             scheduleFamilyProfileSync(false);
         } else if (familyStore.pendingInviteCode) {
             setTimeout(() => showPendingFamilyInvitePrompt(), 350);
         } else if (!isSingle) {
-            setTimeout(() => startNikoOnboardingTour(false), 420);
+            setTimeout(() => startNikoOnboardingTour(false, !wasExistingUser), 420);
         }
         NutriXPerf.notify("success");
     };
 
     if (!isSingle && !wasExistingUser) {
         NutriXLoader.run([
-            { pct: 45, title: "Калибровка КБЖУ", sub: "Расчёт нормы под параметры и активность…" },
+            { pct: 45, title: "Считаем КБЖУ", sub: "Расчёт нормы под параметры и активность…" },
             { pct: 100, title: "Рацион готов", sub: "Меню на 7 дней и корзина собраны" }
         ], applyWizardResult, 480);
     } else {
@@ -1017,6 +1070,7 @@ function syncTelegramBackButton(show) {
 }
 
 export function switchTab(tabName) {
+    clearNikoReaction();
     currentTab = tabName;
     syncTelegramBackButton(false);
     ["home", "nutrition", "meal-settings", "progress", "profile"].forEach(t => {
@@ -1035,12 +1089,13 @@ export function switchTab(tabName) {
     else if (tabName === "profile") renderProfileTab();
 
     syncFamilyGroceryLivePolling();
-    NutriXMotion.staggerScreen(`tab-${tabName}`);
     window.scrollTo(0, 0);
+    NutriXMotion.observeScreenCards(`tab-${tabName}`);
     hapticSelect();
 }
 
 export function switchNutritionSubtab(sub) {
+    clearNikoReaction();
     currentNutritionSubtab = sub;
     ["diary", "groceries", "recipes"].forEach(s => {
         document.getElementById(`subtab-${s}`)?.classList.toggle("hidden", s !== sub);
@@ -1189,7 +1244,26 @@ export function createMealRowElement(meal, isHomePreview = false) {
                 syncSelectedDayMeals();
             }
             const act = btn.dataset.act;
-            if (act === "eat") toggleMealEaten(meal.id);
+            if (act === "eat") {
+                const animateMark = isHomePreview && !meal.eaten;
+                const restoreFocus = isHomePreview && btn.matches(":focus-visible");
+                toggleMealEaten(meal.id);
+                if (animateMark || restoreFocus) {
+                    const preview = document.getElementById("home-meals-preview");
+                    const nextButton = preview?.querySelector(".mc-eat-toggle, .nx-cta-pill");
+                    if (restoreFocus) nextButton?.focus({ preventScroll: true });
+                    if (animateMark && NutriXMotion.allowsMotion()) {
+                        preview?.firstElementChild?.animate?.(
+                            [{ opacity: 0.68, transform: "translateY(4px)" }, { opacity: 1, transform: "translateY(0)" }],
+                            { duration: 180, easing: "ease-out" }
+                        );
+                        document.getElementById("home-next-count")?.animate?.(
+                            [{ transform: "scale(1)" }, { transform: "scale(1.06)", color: "var(--nx-mint)" }, { transform: "scale(1)" }],
+                            { duration: 230, easing: "ease-out" }
+                        );
+                    }
+                }
+            }
             else if (act === "swap") swapSingleMeal(meal.id);
             else if (act === "pin") togglePinMealForWeek(meal.id);
             else if (act === "delete") deleteExtraMeal(meal.id);
@@ -1247,6 +1321,8 @@ export function toggleMealEaten(mealId) {
     syncSelectedDayMeals();
     const meal = appState.meals.find(m => m.id === mealId);
     if (!meal) return;
+    const firstMeal = !meal.eaten && recordFirstMeal();
+    clearNikoReaction();
     meal.eaten = !meal.eaten;
     rebuildGroceryList();
     saveState();
@@ -1256,6 +1332,7 @@ export function toggleMealEaten(mealId) {
     renderGroceriesList();
     if (store.activeDetailMealId === mealId) openMealDetail(mealId);
     if (meal.eaten) pulseHeroRing();
+    if (firstMeal) showNikoReaction("first-meal");
     haptic("medium");
 }
 
@@ -1289,17 +1366,9 @@ export function swapSingleMeal(mealId) {
             const bRep = usedIds.has(b.recipe_id) ? -60 : 0;
             return (scoreRecipeForUser(b, appState.user) + bRep) - (scoreRecipeForUser(a, appState.user) + aRep);
         });
-    const top = pool.slice(0, Math.min(pool.length, 10));
-    if (!top.length) { showToast("Нет подходящей замены. Измените ограничения и попробуйте снова."); return; }
-    const { goal } = getDayNutritionStats(store.selectedDayIndex);
-    const otherMeals = appState.meals.filter((meal, i) => i !== idx && !meal.isOffPlan && !meal.isExtra);
-    const target = { dailyKcal: goal.kcal, protein: goal.protein, fat: goal.fat, carbs: goal.carbs };
-    const [replaced] = optimizeDayMealsForMacros(store.selectedDayIndex,
-        [{ name: cur.name, slot: cur.slotKey || "lunch", share: 1 }], target, [top], {}, store.variationSeed, usedIds, otherMeals);
-    replaced.id = cur.id;
-    replaced.eaten = false;
-    replaced.isExtra = Boolean(cur.isExtra);
-    appState.meals[idx] = replaced;
+    if (!pool.length) { showToast("Нет подходящей замены. Измените ограничения и попробуйте снова."); return; }
+    rebalanceEditedDay(store.selectedDayIndex, cur.id, pool);
+    const replaced = appState.meals[idx];
 
     rebuildGroceryList();
     saveState();
@@ -1353,7 +1422,7 @@ export function togglePinMealForWeek(mealId) {
 
     const dist = getMealDistribution(Number(appState.user?.mealsCount) || 4);
     (appState.weekPlan || []).forEach((dayObj, dIdx) => {
-        const dayT = getDayTypeTargets(dIdx);
+        const { goal } = getDayNutritionStats(dIdx);
         const slotIdx = (dayObj.meals || []).findIndex(m => !m.isOffPlan && m.name === slotName);
         if (slotIdx === -1) return;
         const targetMeal = dayObj.meals[slotIdx];
@@ -1362,9 +1431,12 @@ export function togglePinMealForWeek(mealId) {
             return;
         }
         const slotShare = dist[slotIdx]?.share || 0.25;
-        const slotKcal = Math.max(150, Math.round(dayT.dailyKcal * slotShare));
+        const slotKcal = targetMeal.kcal || Math.max(150, Math.round(goal.kcal * slotShare));
         const built = buildPinnedMealForSlot(pinSpec, slotName, targetMeal.slotKey || dist[slotIdx]?.slot || "lunch", targetMeal.id, slotKcal);
-        if (built) dayObj.meals[slotIdx] = built;
+        if (built) {
+            dayObj.meals[slotIdx] = built;
+            rebalanceEditedDay(dIdx);
+        }
     });
 
     syncSelectedDayMeals();
@@ -1435,6 +1507,8 @@ export function toggleCompleteWholeDay(dayIdx) {
     const dayObj = appState.weekPlan?.[dayIdx];
     if (!dayObj?.meals?.length) return;
     const allDone = dayObj.meals.every(m => m.eaten);
+    clearNikoReaction();
+    if (!allDone) recordFirstMeal();
     dayObj.meals.forEach(m => { m.eaten = !allDone; });
     rebuildGroceryList();
     saveState();
@@ -1447,20 +1521,15 @@ export function toggleCompleteWholeDay(dayIdx) {
     }
 }
 
-function formatPlanTargetSummary(stats, dayIdx) {
-    const { planned, goal } = stats;
-    const delta = (v, t) => `${v - t > 0 ? "+" : ""}${v - t}`;
-    const exact = ["kcal", "protein", "fat", "carbs"].every(key => planned[key] === goal[key]);
-    const small = ["kcal", "protein", "fat", "carbs"].every(key => Math.abs(planned[key] - goal[key]) <= Math.max(1, goal[key] * 0.05));
-    const status = exact ? "По расчётным данным рацион совпадает с целью."
-        : small ? "Небольшие отклонения возможны из-за подбора блюд и округления. Каждый день подбирается отдельно."
-        : "Рацион заметно отличается от цели. Попробуйте обновить меню или изменить настройки; съеденное сохраняется.";
-    const fixed = (appState.weekPlan?.[dayIdx]?.meals || []).filter(m => !m.isExtra && !m.isOffPlan && (m.eaten || isSlotPinned(m.name)));
-    const exceeded = ["kcal", "protein", "fat", "carbs"].filter(k => fixed.reduce((sum, meal) => sum + (Number(meal[k]) || 0), 0) > goal[k]);
-    const reason = exact ? "" : exceeded.length ? " Съеденные или закреплённые блюда уже превышают цель по одному или нескольким показателям; они сохраняются."
-        : fixed.length ? " Съеденные и закреплённые блюда сохраняются и могут ограничивать подбор."
-        : " Возможные причины: доступные рецепты, ограничения и допустимые размеры порций.";
-    return `${status}${reason} Рацион: ${planned.kcal} ккал · Б ${planned.protein} / Ж ${planned.fat} / У ${planned.carbs} г. Отличие: ${delta(planned.kcal, goal.kcal)} ккал · Б ${delta(planned.protein, goal.protein)} / Ж ${delta(planned.fat, goal.fat)} / У ${delta(planned.carbs, goal.carbs)} г. Значения продуктов и расчётная потребность приблизительные; состав рецептов пока не подтверждён по проверенным источникам.`;
+function formatPlanTargetSummary({ planned, goal }) {
+    const units = { kcal: "ккал", protein: "г белка", fat: "г жиров", carbs: "г углеводов" };
+    const differences = Object.entries(units).filter(([key]) => planned[key] !== goal[key])
+        .map(([key, unit]) => {
+            const delta = planned[key] - goal[key];
+            return `${delta > 0 ? "+" : ""}${delta} ${unit}`;
+        });
+    const menu = `В меню ${planned.kcal} ккал · Б ${planned.protein} / Ж ${planned.fat} / У ${planned.carbs} г.`;
+    return menu + (differences.length ? " Разница с целью "+differences.join(", ")+"." : " Совпадает с целью дня.");
 }
 
 export function renderHomeOverview() {
@@ -1468,19 +1537,16 @@ export function renderHomeOverview() {
     const todayIdx = getTodayDayIndex();
     const stats = getDayNutritionStats(todayIdx);
 
-    const todayMealsForGreet = appState.weekPlan?.[todayIdx]?.meals || [];
-    const nextMealForGreet = todayMealsForGreet.find(m => !m.eaten) || todayMealsForGreet[todayMealsForGreet.length - 1];
     const firstName = tg?.initDataUnsafe?.user?.first_name;
-    const greet = getAdaptiveGreeting(firstName, stats, nextMealForGreet);
-    document.getElementById("home-greeting").innerText = greet.title;
+    document.getElementById("home-greeting").innerText = "Дневник питания";
     const subEl = document.getElementById("home-greeting-sub");
-    if (subEl) subEl.innerText = greet.subtitle || "";
+    if (subEl) subEl.hidden = true;
 
     const avatarBtn = document.getElementById("home-avatar-btn");
     if (avatarBtn && firstName) avatarBtn.innerText = firstName[0].toUpperCase();
 
     const dateStr = new Date().toLocaleDateString("ru-RU", { weekday: "long", day: "numeric", month: "long" });
-    document.getElementById("home-date-label").innerText = dateStr.toUpperCase();
+    document.getElementById("home-date-label").innerText = dateStr;
     const streakLabelEl = document.getElementById("home-streak-label");
     if (streakLabelEl) streakLabelEl.innerText = `Серия: ${formatCountRu(appState.streakDays || 0, "день", "дня", "дней")}`;
     renderHomeStreakTreeCard();
@@ -1513,7 +1579,7 @@ export function renderHomeOverview() {
             ringSub.style.color = overColor;
         }
         if (pctLabel) {
-            pctLabel.innerText = `+${stats.overKcal} ккал (${stats.rawPctKcal}%)`;
+            pctLabel.innerText = `+${stats.overKcal} ккал (${stats.rawPctKcal.toLocaleString("ru-RU")}%)`;
             pctLabel.style.color = overColor;
         }
         if (remEl) {
@@ -1521,7 +1587,7 @@ export function renderHomeOverview() {
             remEl.innerText = `+${stats.overKcal.toLocaleString("ru-RU")}`;
         }
     } else {
-        ringArc.style.stroke = "url(#nx-ring-grad)";
+        ringArc.style.stroke = "var(--nx-mint)";
         ringArc.style.strokeDashoffset = (515.22 * (1 - stats.pctKcal / 100)).toFixed(2);
         const ringMode = store.heroRingMode || "rem";
         if (ringMode === "pct") {
@@ -1540,7 +1606,7 @@ export function renderHomeOverview() {
             setMetric(remEl, stats.remainingKcal);
         }
         if (pctLabel) {
-            pctLabel.innerText = `${stats.pctKcal}% от цели`;
+            pctLabel.innerText = `${stats.pctKcal.toLocaleString("ru-RU")}% от цели`;
             pctLabel.style.color = stats.pctKcal >= 85 ? "var(--nx-mint)" : "var(--nx-text-muted)";
         }
     }
@@ -1551,23 +1617,38 @@ export function renderHomeOverview() {
     const setMacro = (key, cur, goal) => {
         document.getElementById(`home-${key}-val`).innerText = `${cur} г`;
         document.getElementById(`home-${key}-of`).innerText = `из ${goal} г`;
-        document.getElementById(`home-${key}-bar`).style.width = `${Math.min(100, Math.round((cur / Math.max(1, goal)) * 100))}%`;
+        document.getElementById(`home-${key}-bar`).style.width = `${Math.min(100, (cur / Math.max(1, goal)) * 100)}%`;
     };
     setMacro("p", stats.eaten.protein, stats.goal.protein);
     setMacro("f", stats.eaten.fat, stats.goal.fat);
     setMacro("c", stats.eaten.carbs, stats.goal.carbs);
 
-    const targetSummary = document.getElementById("home-target-summary");
-    if (targetSummary) targetSummary.textContent = formatPlanTargetSummary(stats, todayIdx);
 
     updateHomeBanners();
     updateCompleteDayButton();
 
     const todayMeals = appState.weekPlan?.[todayIdx]?.meals || [];
-    const nextMeal = todayMeals.find(m => !m.eaten) || todayMeals[todayMeals.length - 1];
+    const nextMeal = todayMeals.find(m => !m.eaten);
+    updateHomeNiko(todayMeals.length > 0 && !nextMeal);
+    const nextTitle = document.getElementById("home-next-title");
+    nextTitle.textContent = nextMeal ? "Ближайший приём пищи" : todayMeals.length ? "Дневник за сегодня заполнен" : "Меню на сегодня";
+    document.getElementById("home-next-count").textContent = todayMeals.length
+        ? `Отмечено ${todayMeals.filter(m => m.eaten).length} из ${todayMeals.length}` : "";
     const previewBox = document.getElementById("home-meals-preview");
     previewBox.innerHTML = "";
     if (nextMeal) previewBox.appendChild(createMealRowElement(nextMeal, true));
+    else {
+        const link = document.createElement("button");
+        link.type = "button";
+        link.className = "nx-cta-pill";
+        link.textContent = "Открыть меню";
+        link.addEventListener("click", () => {
+            switchTab("nutrition");
+            switchNutritionSubtab("diary");
+            selectDay(todayIdx);
+        });
+        previewBox.appendChild(link);
+    }
 
     const goalMl = computeDailyWaterGoalMl();
     const curL = Number(appState.waterLog?.[getTodayStr()] || 0);
@@ -1575,10 +1656,12 @@ export function renderHomeOverview() {
     document.getElementById("home-water-cur").innerText = curL.toFixed(2);
     document.getElementById("home-water-goal").innerText = `/ ${(goalMl / 1000).toFixed(1)} л`;
     document.getElementById("home-water-bg").style.setProperty("--water-pct", `${waterPct}%`);
+    document.getElementById("home-water-meter").style.width = `${waterPct}%`;
 
     const actScore = appState.user.activityScore ?? palToActivityScore(appState.user.activityLevel);
     const tier = ACTIVITY_LEVEL_TIERS[Math.round(actScore)] || ACTIVITY_LEVEL_TIERS[5];
     document.getElementById("home-act-score").innerText = Number.isInteger(actScore) ? String(actScore) : actScore.toFixed(1);
+    document.getElementById("home-act-meter").style.width = `${Math.max(0, Math.min(100, actScore * 10))}%`;
     document.getElementById("home-act-pal").innerText = `PAL ×${Number(appState.user.activityLevel || 1.5).toFixed(2)} · ${tier.title.split(" ")[0]}`;
 }
 
@@ -2415,6 +2498,7 @@ export function renderRecipesCatalog() {
     if (!box) return;
 
     const isProdTab = activeCatalogFilter === "retail" || activeCatalogFilter === "cafe" || activeCatalogFilter === "sport";
+    if (isProdTab) updateRecipeNiko(false);
     if ((isProdTab || catalogSearchQuery.length >= 2) && !store.PRODUCT_CATALOG_LOADED) {
         if (isProdTab) {
             box.innerHTML = `<div class="hint-ref-box nx-text-center">Загружаем каталог из 6 500 продуктов…</div>`;
@@ -2486,6 +2570,7 @@ export function renderRecipesCatalog() {
     }
 
     const recipeItems = list.slice(0, 35);
+    updateRecipeNiko(recipeItems.length > 0);
     let prodMatches = [];
     if (catalogSearchQuery.length >= 2 && store.PRODUCT_CATALOG_LOADED) {
         prodMatches = store.PRODUCT_CATALOG.filter(p => p._search.includes(catalogSearchQuery)).slice(0, 20);
@@ -2840,6 +2925,8 @@ export function toggleGroceryItem(encodedName) {
     rebuildGroceryList();
     saveState();
     renderGroceriesList();
+    if (nextVal) showNikoReaction("grocery-check");
+    else clearNikoReaction();
 
     if (isFam && nextVal) {
         let total = 0, done = 0;
@@ -3375,7 +3462,7 @@ export function submitCheckIn() {
                     deltaKcal = +100;
                     msg = `Тренд вниз (${ratePct}%/нед) — возвращаем +100 ккал`;
                 } else {
-                    msg = "Вес стабилен по тренду EMA — норма идеально откалибрована";
+                    msg = "Средний вес почти не изменился";
                 }
             }
         }
@@ -3437,7 +3524,7 @@ function applyMasterRecipeToMealSlot(mealId, master) {
     if (idx === -1) return;
     const cur = appState.meals[idx];
     if (cur.eaten) { showToast("Сначала снимите отметку о приёме пищи, чтобы заменить блюдо."); return; }
-    appState.meals[idx] = scaleMasterRecipeToMeal(master, cur.name, cur.slotKey || "lunch", cur.id, cur.kcal);
+    rebalanceEditedDay(store.selectedDayIndex, cur.id, [master]);
     rebuildGroceryList();
     saveState();
     const updatedMeal = appState.meals[idx];
@@ -3497,6 +3584,7 @@ export function applySavedCustomMealToSlot(savedId) {
     meal.ingredients = saved.nutritionProvenance?.kind === "usda" ? [] : [{ name: saved.title, weight: saved.weight || 250, state: "готовый", dept: "Собственные блюда", yieldFactor: 1.0 }];
     meal.stepsStructured = [];
 
+    if (!meal.isOffPlan && !meal.isExtra) rebalanceEditedDay(store.selectedDayIndex);
     rebuildGroceryList();
     saveState();
     renderApp();
@@ -3654,6 +3742,7 @@ export async function submitEditMeal() {
         saveCustomMealToLibrary({ title, kcal, protein: p, fat: f, carbs: c, weight });
     }
 
+    if (!meal.isOffPlan && !meal.isExtra) rebalanceEditedDay(store.selectedDayIndex);
     rebuildGroceryList();
     saveState();
     renderApp();
@@ -4561,6 +4650,8 @@ export async function toggleFamilyUrgentItem(urgentId, nextChecked) {
     const item = fam?.urgentItems?.find(u => u.id === urgentId);
     if (item) item.checked = Boolean(nextChecked);
     renderGroceriesList();
+    if (item && nextChecked) showNikoReaction("grocery-check");
+    else clearNikoReaction();
     await toggleFamilyUrgentItemApi(urgentId, Boolean(nextChecked));
     hapticSelect();
 }

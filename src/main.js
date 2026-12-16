@@ -374,6 +374,7 @@ if (tg?.onEvent) {
 document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible" && appState.user) {
         renderHomeOverview();
+        checkNikoReturnGreeting();
         if (isFamilyActive()) fetchFamilyState(true);
     }
 });
@@ -388,7 +389,7 @@ registerOnboardingHooks({
         document.getElementById("bottom-nav")?.classList.remove("hidden");
         renderApp();
         switchTab("home");
-        setTimeout(() => startNikoOnboardingTour(false), 450);
+        setTimeout(() => startNikoOnboardingTour(false, true), 450);
     },
     onOpenFullOnboarding: () => showOnboarding(false)
 });
@@ -668,6 +669,7 @@ async function bootstrapDemo() {
     document.body.appendChild(banner);
     renderApp();
     switchTab("home");
+    checkNikoReturnGreeting();
 }
 
 function bootstrapNutriX() {
@@ -732,6 +734,7 @@ function bootstrapNutriX() {
                     document.getElementById("bottom-nav").classList.remove("hidden");
                     renderApp();
                     switchTab("home");
+                    checkNikoReturnGreeting();
                 } else if (appState.user) {
                     renderApp();
                 }

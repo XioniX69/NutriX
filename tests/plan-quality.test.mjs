@@ -47,7 +47,44 @@ test('custom pins obey text constraints when building a meal', async () => {
     appState.user = {preferencesText:'курица'};
     assert.equal(buildPinnedMealForSlot({isCustom:true,dishTitle:'Курица'}, 'Обед','lunch','id',400), null);
     assert.ok(buildPinnedMealForSlot({isCustom:true,dishTitle:'Рис'}, 'Обед','lunch','id',400));
+    const pin = buildPinnedMealForSlot({isCustom:true,dishTitle:'Рис',kcal:100,protein:0,fat:0,carbs:25}, 'Обед','lunch','id',400);
+    assert.deepEqual([pin.kcal,pin.protein,pin.fat,pin.carbs], [100,0,0,25]);
   } finally { appState.user = old; }
+});
+
+test('editing a day uses the saved goal, preserves fixed meals and refreshes the ring', async () => {
+  globalThis.window ||= {};
+  const {appState,store,getDayNutritionStats} = await import('../src/storage.js');
+  const {rebalanceEditedDay,scaleMasterRecipeToMeal} = await import('../src/planner.js');
+  const snapshot = {...appState}, oldDb = store.MASTER_RECIPES_DB;
+  try {
+    const source = {...recipe('r','Рис',[]), ingredients:[{name:'Рис',amount_g:100}],
+      nutrition:{serving_kcal:400,serving_protein_g:20,serving_fat_g:10,serving_carbs_g:50}};
+    store.MASTER_RECIPES_DB = [source];
+    appState.pinnedSlots = {};
+    const fixed = {id:'fixed',eaten:true,kcal:600,protein:30,fat:15,carbs:75};
+    const extra = {id:'extra',isExtra:true,kcal:99,protein:1,fat:2,carbs:3};
+    const meals = [fixed,scaleMasterRecipeToMeal(source,'Обед','lunch','slot',500),extra];
+    appState.weekPlan = [{planTarget:{dailyKcal:1000,protein:50,fat:25,carbs:125},meals}];
+    rebalanceEditedDay(0);
+    assert.equal(meals[0],fixed);
+    assert.equal(meals[2],extra);
+    assert.equal(meals[1].id,'slot');
+    assert.deepEqual(getDayNutritionStats(0).planned,getDayNutritionStats(0).goal);
+    Object.assign(meals[1],{isCustom:true,nutritionProvenance:{kind:'ai_photo'}});
+    rebalanceEditedDay(0,'slot',[source]);
+    assert.equal(meals[1].nutritionProvenance,undefined);
+    assert.equal(meals[1].isCustom,false);
+    meals[1].eaten = true;
+    assert.equal(getDayNutritionStats(0).rawPctKcal,100);
+    meals[1].kcal--;
+    assert.ok(getDayNutritionStats(0).rawPctKcal < 100);
+    meals[1].kcal += 2;
+    assert.ok(getDayNutritionStats(0).rawPctKcal > 100);
+  } finally {
+    Object.assign(appState,snapshot);
+    store.MASTER_RECIPES_DB = oldDb;
+  }
 });
 
 test('scaled recipe uses one portion factor for calories, macros and ingredients, including zero values', async () => {

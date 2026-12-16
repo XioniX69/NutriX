@@ -1,8 +1,8 @@
 /* =========================================================================
    NUTRIX v14 — src/mascot.js
    Полноэкранный гид и SVG-Spotlight движок маскота Нико (Niko):
-   • 8 прозрачных WebP-спрайтов (public/assets/niko/*.webp)
-   • Режим 1: Full-Screen Stage (в стиле Duolingo) — знакомство, возврат 3+ дня,
+   • Прозрачные WebP-спрайты (public/assets/niko/*.webp)
+   • Режим 1: Full-Screen Stage (в стиле Duolingo) — знакомство,
      100% выполнение дня (day_done), создание/вход в семью (family_joined)
    • Режим 2: SVG-Mask Spotlight Coachmark — затемнение всего экрана с вырезом
      под конкретную функцию (100% яркости), авто-разворот указки Нико (guide.webp),
@@ -23,7 +23,13 @@ export const NIKO_POSES = {
     celebrate: "./assets/niko/celebrate.webp", // 05_celebrating — радость с листьями
     shop: "./assets/niko/shop.webp",           // 06_groceries — с эко-сумкой
     advice: "./assets/niko/advice.webp",       // 07_chef — повар с ложкой
-    avatar: "./assets/niko/avatar.webp"        // 08_avatar — крупный портрет
+    avatar: "./assets/niko/avatar.webp",
+    "first-meal": "./assets/niko/first-meal.webp",
+    "fresh-start": "./assets/niko/fresh-start.webp",
+    "recipe-choice": "./assets/niko/recipe-choice.webp",
+    "grocery-check": "./assets/niko/grocery-check.webp",
+    "set-goal": "./assets/niko/set-goal.webp",
+    rest: "./assets/niko/rest.webp"
 };
 
 const mHooks = {
@@ -197,13 +203,6 @@ const CONTEXT_HINTS = {
    СЦЕНАРИИ: FULL-SCREEN MOMENTS (ЭМОЦИОНАЛЬНЫЕ ПИКИ В СТИЛЕ DUOLINGO)
    ========================================================================= */
 const NIKO_MOMENTS = {
-    return_welcome: {
-        pose: "support",
-        badge: "С возвращением",
-        title: "Рад снова тебя видеть",
-        text: "Старые дни я аккуратно закрыл без штрафов, а сегодняшний рацион уже готов. Продолжаем в спокойном ритме.",
-        ctaLabel: "К сегодняшнему дню"
-    },
     day_done: {
         pose: "celebrate",
         badge: "День закрыт",
@@ -236,6 +235,73 @@ let _hintDelayTimer = null;
 let _tgBackBound = false;
 let _tgBackWasVisible = false;
 let _autoShownThisSession = 0;
+let reaction = null;
+let homePose = "guide";
+
+// Check before the change so existing users with saved meals don't receive a
+// first-time reaction after upgrading. Persist the flag with the meal itself.
+export function recordFirstMeal() {
+    const ms = ensureMascotState();
+    if (ms.firstMealMarked) return false;
+    ms.firstMealMarked = true;
+    return !ms.muted && !appState.weekPlan?.some(day => day.meals?.some(m => m.eaten))
+        && !Object.values(appState.dailyHistory || {}).some(day => day?.eatenCount > 0)
+        && !Object.values(appState.dateLogs || {}).some(day => day?.eatenMealIds?.length);
+}
+
+export function updateHomeNiko(allMarked) {
+    homePose = allMarked && !appState.mascot?.muted ? "rest" : "guide";
+    const img = document.querySelector(".nx-next-mascot img");
+    if (img && img !== reaction?.img) img.src = NIKO_POSES[homePose];
+}
+
+export function clearNikoReaction() {
+    if (!reaction) return;
+    clearTimeout(reaction.timer);
+    if (reaction.home) reaction.img.src = NIKO_POSES[homePose];
+    else reaction.img.remove();
+    reaction = null;
+}
+
+function sceneImage(pose, size, className) {
+    const img = new Image(size, size);
+    img.className = className;
+    img.dataset.pose = pose;
+    img.alt = "";
+    img.src = NIKO_POSES[pose];
+    return img;
+}
+
+export function updateRecipeNiko(hasChoices) {
+    const strip = document.getElementById("catalog-filter-chips");
+    if (!strip) return;
+    const existing = strip.querySelector(".nx-niko-choice");
+    if (!hasChoices || appState.mascot?.muted) existing?.remove();
+    else if (!existing) strip.prepend(sceneImage("recipe-choice", 44, "nx-niko-choice"));
+}
+
+export function showNikoReaction(pose) {
+    if (appState.mascot?.muted || _mode || document.querySelector(".modal-overlay:not(.hidden)")) return;
+    if (reaction?.pose === pose) return;
+    clearNikoReaction();
+    const home = pose !== "grocery-check" && document.querySelector("#tab-home:not(.hidden) .nx-next-mascot img");
+    const header = pose === "set-goal" && document.querySelector("#tab-profile:not(.hidden) .nx-screen-head");
+    const undo = pose === "grocery-check" && document.querySelector("#store-mode-view:not(.hidden) #store-undo-bar:not(.hidden)");
+    let img;
+    if (home) {
+        img = home;
+        img.src = NIKO_POSES[pose];
+    } else if (header || undo) {
+        img = sceneImage(pose, undo ? 36 : 56, "niko-sprite");
+        if (undo) undo.prepend(img);
+        else header.append(img);
+    } else {
+        img = sceneImage(pose, 64, "nx-niko-reaction");
+        document.body.append(img);
+    }
+    const duration = pose === "fresh-start" ? 10000 : pose === "grocery-check" ? 2000 : 3000;
+    reaction = { pose, img, home, timer: setTimeout(clearNikoReaction, duration) };
+}
 
 function ensureOverlayRoot() {
     if (_rootEl && document.body.contains(_rootEl)) return _rootEl;
@@ -566,6 +632,7 @@ function scheduleReposition() {
    РЕНДЕР РЕЖИМОВ (STAGE / SPOTLIGHT)
    ========================================================================= */
 function openStageView(config, dotsMeta = null) {
+    clearNikoReaction();
     const root = ensureOverlayRoot();
     detachTargetClick();
     _mode = "stage";
@@ -619,6 +686,7 @@ function openStageView(config, dotsMeta = null) {
 }
 
 function openSpotlightView(config, dotsMeta = null) {
+    clearNikoReaction();
     const root = ensureOverlayRoot();
     detachTargetClick();
     _mode = "spotlight";
@@ -718,7 +786,7 @@ function handleDismissAction() {
 /* =========================================================================
    ПУБЛИЧНЫЙ API: ТУР НОВИЧКОВ
    ========================================================================= */
-export function startNikoOnboardingTour(force = false) {
+export function startNikoOnboardingTour(force = false, goalConfirmed = false) {
     const ms = ensureMascotState();
     if (!force && (ms.muted || ms.seenTours.home_tour)) return false;
 
@@ -726,12 +794,12 @@ export function startNikoOnboardingTour(force = false) {
     preloadNikoPoses(["idle", "guide", "support"]);
     _activeHintKey = null;
     _tourStepIdx = 0;
-    renderCurrentTourStep();
+    renderCurrentTourStep(goalConfirmed);
     haptic("light");
     return true;
 }
 
-function renderCurrentTourStep() {
+function renderCurrentTourStep(goalConfirmed = false) {
     const step = ONBOARDING_TOUR_STEPS[_tourStepIdx];
     if (!step) {
         finishNikoTour(false);
@@ -742,7 +810,7 @@ function renderCurrentTourStep() {
     if (nextStep?.pose) preloadNikoPoses([nextStep.pose]);
 
     const dotsMeta = { total: ONBOARDING_TOUR_STEPS.length, index: _tourStepIdx };
-    if (step.mode === "stage") openStageView(step, dotsMeta);
+    if (step.mode === "stage") openStageView(goalConfirmed ? { ...step, pose: "set-goal" } : step, dotsMeta);
     else openSpotlightView(step, dotsMeta);
 }
 
@@ -850,14 +918,16 @@ export function checkNikoReturnGreeting() {
     const ms = ensureMascotState();
     const today = getTodayStr();
     const prev = ms.lastVisitDate;
+    if (prev === today) return false;
     ms.lastVisitDate = today;
     saveState();
 
-    if (!prev || prev === today || ms.muted) return false;
+    if (!prev || ms.muted) return false;
     const daysAway = Math.floor((new Date(today) - new Date(prev)) / 86400000);
-    if (daysAway >= 3 && ms.seenTours.home_tour) {
+    if (daysAway >= 3 && document.querySelector("#tab-home:not(.hidden) .nx-next-mascot img")) {
         _autoShownThisSession++;
-        return showNikoMoment("return_welcome");
+        showNikoReaction("fresh-start");
+        return true;
     }
     return false;
 }
@@ -899,6 +969,12 @@ export function dismissNikoHint() {
 export function toggleNikoMuted() {
     const ms = ensureMascotState();
     ms.muted = !ms.muted;
+    if (ms.muted) {
+        clearNikoReaction();
+        clearTimeout(_hintDelayTimer);
+        updateRecipeNiko(false);
+        updateHomeNiko(false);
+    }
     saveState();
     hapticSelect();
     return ms.muted;

@@ -1173,6 +1173,25 @@ export default {
                 return jsonRes({ error: "Forbidden" }, 403);
             }
             const update = await request.json().catch(() => ({}));
+            const command = update.message?.text?.trim() || "";
+            if (/^(?:\/terms(?:@\w+)?|\/start legal)$/.test(command)) {
+                const legalUrl = "https://xionix69.github.io/NutriX/legal.html";
+                const delivered = await sendTelegramMessage(env, update.message.chat.id, "Документы и поддержка NutriX", {
+                    inline_keyboard: [
+                        [{ text: "Пользовательское соглашение", url: legalUrl + "#offer" }],
+                        [{ text: "Политика конфиденциальности", url: legalUrl + "#privacy" }],
+                        [{ text: "Тарифы", url: legalUrl + "#prices" }],
+                        [{ text: "Поддержка", url: legalUrl + "#support" }]
+                    ]
+                });
+                return jsonRes({ ok: delivered }, delivered ? 200 : 503);
+            }
+            if (/^(?:\/paysupport(?:@\w+)?|\/start paysupport)$/.test(command)) {
+                const username = String(env.SUPPORT_BOT_USERNAME || "").replace(/^@/, "");
+                const contact = /^[a-zA-Z0-9_]{5,32}$/.test(username) ? `Напишите @${username}.` : "Откройте NutriX → Профиль → Поддержка и выберите «Оплата и PRO».";
+                const delivered = await sendTelegramMessage(env, update.message.chat.id, contact + " Укажите дату и сумму списания.");
+                return jsonRes({ ok: delivered }, delivered ? 200 : 503);
+            }
             const cq = update?.callback_query;
             if (cq?.data) {
                 const fromName = cq.from?.first_name || "Участник семьи";
@@ -1191,8 +1210,7 @@ export default {
             // Telegram Stars: pre_checkout_query (ответ < 10 сек)
             if (update?.pre_checkout_query?.id) {
                 const pq = update.pre_checkout_query;
-                const validPayload = String(pq.invoice_payload || "").startsWith("pro:");
-                await answerPreCheckoutQuery(env, pq.id, validPayload, validPayload ? "" : "Некорректный платёж");
+                await answerPreCheckoutQuery(env, pq.id, false, "Покупка PRO пока закрыта");
             }
 
             // Telegram Stars: successful_payment

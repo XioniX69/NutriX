@@ -1,4 +1,5 @@
 import { fetchWithTimeout } from "./network.js";
+import { withRiceSides } from "./recipeVariants.js";
 /* =========================================================================
    NUTRIX v10 — src/storage.js
    Состояние (appState), IndexedDB, парсеры JSON, загрузка кулинарной базы
@@ -169,6 +170,20 @@ export function getWorkerHeaders(withJson = true) {
     return headers;
 }
 
+export async function recordOnboardingConsents(marketing = false) {
+    if (!tg?.initData) throw new Error("Открой NutriX в Telegram, чтобы сохранить согласие.");
+    const consents = ["offer", "pd_processing"];
+    if (marketing) consents.push("marketing");
+    const res = await fetchWithTimeout(`${getWorkerUrl()}/legal/consent`, {
+        method: "POST", headers: getWorkerHeaders(true),
+        body: JSON.stringify({ consents, document_version: "1.1", marketing_consent: marketing })
+    });
+    const receipt = await res.json().catch(() => null);
+    if (!res.ok || !receipt?.ok || receipt.logged !== consents.length) {
+        throw new Error("Согласие не сохранилось. Проверь соединение и попробуй снова.");
+    }
+}
+
 export function getCurrentTgUserId() {
     return TELEGRAM_TEST_MODE ? null : (tg?.initDataUnsafe?.user?.id || null);
 }
@@ -297,7 +312,7 @@ export function parseLiteMasterJson(lite) {
         }));
     }
 
-    return lite.r.map((row, idx) => {
+    const recipes = lite.r.map((row, idx) => {
         const nut = Array.isArray(row[9]) ? row[9] : [];
         const ingredients = (row[10] || []).map(tup => {
             const meta = ingDict[tup[0]] || ["Продукт", 3, 1.0, ""];
@@ -359,6 +374,7 @@ export function parseLiteMasterJson(lite) {
             cost_rub: Number(row[17]) || 0
         };
     });
+    return withRiceSides(recipes);
 }
 
 export function parseRelationalMasterJson(json) {
@@ -371,7 +387,7 @@ export function parseRelationalMasterJson(json) {
     (json.tables.recipe_ingredients || []).forEach(ri => {
         (ingByRcp[ri.recipe_id] ||= []).push(ri);
     });
-    return json.tables.recipes.map(r => {
+    const recipes = json.tables.recipes.map(r => {
         const n = nutMap[r.recipe_id] || {};
         const ingredients = (ingByRcp[r.recipe_id] || []).map(ri => ({
             name: ri.ingredient_name_ru,
@@ -413,6 +429,7 @@ export function parseRelationalMasterJson(json) {
             steps_structured: r.steps_structured || []
         };
     });
+    return withRiceSides(recipes);
 }
 
 export async function initCookingGuides() {
@@ -456,7 +473,7 @@ export async function initMasterDatabase() {
     initCookingGuides();
     const cached = await loadMasterDbFromIndexedDb();
     if (cached?.recipes?.length > EMBEDDED_MASTER_V4.length) {
-        store.MASTER_RECIPES_DB = cached.recipes;
+        store.MASTER_RECIPES_DB = withRiceSides(cached.recipes);
         if (Array.isArray(cached.subs) && cached.subs.length) store.DYNAMIC_SUBS_V4 = cached.subs;
         hooks.onDbUpdated?.();
         CloudSync.rehydratePendingWeek();
@@ -554,7 +571,12 @@ export function getDayNutritionStats(dayIdx) {
     const isOver = diffKcal > 0;
     const overKcal = isOver ? diffKcal : 0;
     const remainingKcal = isOver ? 0 : Math.abs(diffKcal);
-    const rawPctKcal = Math.round((eaten.kcal / goal.kcal) * 100);
+    const percent = (eaten.kcal / goal.kcal) * 100;
+    // Keep a small deficit or excess visible even when rounding to whole
+    // percentages would show the day as exactly complete.
+    const rawPctKcal = Math.round(percent) === 100 && diffKcal !== 0
+        ? (isOver ? Math.max(100.01, Number(percent.toFixed(2))) : Math.min(99.99, Number(percent.toFixed(2))))
+        : Math.round(percent);
 
     return {
         dayType: dayT.dayType || "rest",

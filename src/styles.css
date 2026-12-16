@@ -3400,7 +3400,7 @@ body {
     border-radius: 24px 24px 0 0;
     padding: 12px 18px calc(24px + env(safe-area-inset-bottom, 0px)) 18px;
     box-shadow: var(--nx-sheet-shadow);
-    animation: nxSheetUp 240ms var(--nx-ease-smooth);
+    animation: nxSheetUp 190ms var(--nx-ease-smooth);
 }
 
 .sheet-handle {
@@ -4119,11 +4119,6 @@ body {
     opacity: 1;
 }
 
-.nx-stagger-in {
-    animation: nxFadeSlideUp 280ms var(--nx-ease-smooth) both;
-    animation-delay: calc(var(--i, 0) * 28ms);
-}
-
 /* =========================================================================
    KEYFRAMES И 60 FPS РЕЖИМ ПОНИЖЕННОГО ЭНЕРГОПОТРЕБЛЕНИЯ
    ========================================================================= */
@@ -4138,7 +4133,7 @@ body {
 }
 
 @keyframes nxSheetUp {
-    from { transform: translate3d(0, 36px, 0); opacity: 0.8; }
+    from { transform: translate3d(0, 12px, 0); opacity: 0.85; }
     to { transform: translate3d(0, 0, 0); opacity: 1; }
 }
 
@@ -6533,23 +6528,6 @@ main,
     transform: scale(0.93);
 }
 
-/* Каскадное появление с ощущением глубины (только transform + opacity = 60 FPS) */
-.nx-stagger-in {
-    animation: nxFadeSlideUpV16 320ms var(--nx-ease-smooth) both;
-    animation-delay: calc(var(--i, 0) * 34ms);
-}
-
-@keyframes nxFadeSlideUpV16 {
-    from {
-        opacity: 0;
-        transform: translate3d(0, 12px, 0) scale(0.985);
-    }
-    to {
-        opacity: 1;
-        transform: translate3d(0, 0, 0) scale(1);
-    }
-}
-
 @keyframes nxAuraBreathe {
     0%, 100% {
         transform: scale(0.96);
@@ -8652,34 +8630,32 @@ html.nx-low-power .nav-item::before {
 #main-view .section-header { margin-top: 22px; margin-bottom: 10px; }
 #main-view .section-title { letter-spacing: -.02em; }
 
-/* Крупная метрика и компактный индикатор — без постоянной анимации и свечения. */
 #main-view .nx-hero-card {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 168px;
+    grid-template-columns: minmax(0, 1fr) clamp(100px, 34vw, 148px);
     align-items: center;
-    column-gap: 8px;
-    padding: 19px;
+    gap: 12px 8px;
+    padding: 16px;
 }
-#main-view .nx-ring-head { grid-column: 1 / -1; margin-bottom: 8px; }
-#main-view .nx-ring-title { font-size: 13px; font-weight: 650; }
-#main-view .nx-ring-pct { color: var(--nx-text-muted); font-size: 12px; }
+#main-view .nx-ring-head { grid-column: 1 / -1; gap: 8px; margin: 0; }
+#main-view .nx-ring-title { font-size: 14px; font-weight: 650; }
+#main-view .nx-ring-pct { color: var(--nx-text-muted); font-size: 12px; text-align: right; }
 #main-view .nx-ring-wrap {
-    grid-column: 2; grid-row: 2; width: 168px; height: 168px; margin: 0;
+    grid-column: 2; grid-row: 2; width: 100%; height: auto; aspect-ratio: 1; margin: 0;
+    border-radius: 50%; transition: background-color var(--nx-dur-fast);
 }
-#main-view .nx-ring-svg { width: 168px; height: 168px; }
-#main-view .nx-ring-wrap::before, #main-view .nx-ring-ticks { display: none; }
+#main-view .nx-ring-wrap:active { transform: none; background-color: var(--nx-surface-2); }
+#main-view .nx-ring-svg { display: block; width: 100%; height: 100%; }
+#main-view .nx-ring-wrap::before { display: none; }
+#main-view .nx-ring-center { color: var(--nx-text-muted); }
 #main-view .nx-ring-progress { stroke: var(--nx-mint); filter: none; }
-#main-view .nx-ring-number { font-size: 32px; font-weight: 700; letter-spacing: -.045em; }
-#main-view .nx-ring-sub { font-size: 10px; letter-spacing: .025em; text-transform: none; }
-#main-view .nx-ring-brand { margin-top: 7px; opacity: .65; }
 #main-view .nx-ring-footer {
-    grid-column: 1; grid-row: 2; display: flex; flex-direction: column;
-    align-items: flex-start; justify-content: center; gap: 18px; padding: 0 0 0 2px;
+    grid-column: 1; grid-row: 2; display: grid; gap: 8px; padding: 0;
 }
 #main-view .nx-ring-footer .nx-text-right { text-align: left; }
-#main-view .nx-ring-stat-val { font-size: 22px; line-height: 1.1; font-weight: 700; }
-#main-view .nx-ring-stat-lbl { font-size: 12px; margin-top: 4px; }
-#main-view .nx-hero-macros { grid-column: 1 / -1; margin-top: 14px; padding-top: 16px; gap: 12px; }
+#main-view .nx-ring-stat-val { font-size: 17px; line-height: 1.15; }
+#main-view .nx-ring-stat-lbl { font-size: 12px; margin-top: 2px; letter-spacing: 0; text-transform: none; }
+#main-view .nx-hero-macros { grid-column: 1 / -1; margin-top: 0; padding-top: 12px; }
 #main-view .nx-macro-lbl { text-transform: none; letter-spacing: 0; font-size: 12px; }
 #main-view .nx-macro-num { font-size: 19px; }
 #main-view .nx-bar-fill { box-shadow: none; }
@@ -8720,9 +8696,6 @@ html.nx-low-power .nav-item::before {
 .nav-item.active .nx-icon { transform: none; }
 #main-view :focus-visible, .bottom-nav :focus-visible { outline: 2px solid var(--nx-mint); outline-offset: 3px; }
 @media (max-width: 360px) {
-    #main-view .nx-hero-card { grid-template-columns: minmax(0, 1fr) 150px; padding: 16px; }
-    #main-view .nx-ring-wrap, #main-view .nx-ring-svg { width: 150px; height: 150px; }
-    #main-view .nx-ring-number { font-size: 29px; }
     #main-view .meal-preferences, #main-view .meal-plan-settings { padding: 16px; }
 }
 
@@ -8747,3 +8720,475 @@ html.nx-low-power .nav-item::before {
 }
 #usda-reference-list .db-search-item:last-child { border-bottom: 0; }
 #add-source-badge, #edit-source-badge { max-width: 100%; flex-wrap: wrap; overflow-wrap: anywhere; }
+
+/* Нейтральные поверхности и акценты для показателей дневника. */
+:root {
+    --nx-brand-graphite: #0F0F0F;
+    --nx-brand-mint: #4BD07D;
+    --nx-brand-paper: #FDFDFD;
+}
+:root, [data-theme="obsidian"] {
+    --nx-bg: var(--nx-brand-graphite); --nx-surface: #1c1c1c; --nx-surface-2: #252525;
+    --nx-text: var(--nx-brand-paper); --nx-text-muted: #bfbfbf;
+    --nx-border: #343434; --nx-border-strong: #4a4a4a;
+    --nx-mint: var(--nx-brand-mint); --nx-mint-2: #80e7a7; --nx-on-mint: var(--nx-brand-graphite);
+    --nx-surface-tint: #183525; --nx-nav-bg: #171717;
+    --nx-mint-line: #3d7352; --nx-specular: none;
+    --nx-shadow: none;
+    --nx-water-card: #252525; --nx-water-border: #424242;
+    --nx-activity-card: #203126; --nx-activity-border: #3f644d;
+    --nx-water-accent: #b5dfec; --nx-activity-accent: #9deaac;
+    --nx-streak-art: #3f4530;
+}
+[data-theme="daylight"] {
+    --nx-bg: var(--nx-brand-paper); --nx-surface: var(--nx-brand-paper); --nx-surface-2: #f1f4f2;
+    --nx-text: var(--nx-brand-graphite); --nx-text-muted: #506057;
+    --nx-border: #dce3de; --nx-border-strong: #c1d2c7;
+    --nx-mint: #116337; --nx-mint-2: #15763f; --nx-on-mint: #fff;
+    --nx-surface-tint: #def6e7; --nx-nav-bg: var(--nx-brand-paper);
+    --nx-mint-line: #aad5b8;
+    --nx-water-card: #def3ff; --nx-water-border: #b9e3f8;
+    --nx-activity-card: #dff6e5; --nx-activity-border: #bce2c7;
+    --nx-water-accent: #0d6895; --nx-activity-accent: #176139;
+    --nx-streak-art: #fff0cf;
+}
+body::before, .nx-hero-card::before, .nx-hero-card::after { display: none; }
+button, input, select, textarea { font-family: inherit; }
+#main-view .nx-h1, .welcome-headline {
+    font-weight: 650; letter-spacing: -.035em;
+}
+#main-view .nx-h1 { font-size: 28px; }
+#main-view .nx-hero-card, #main-view .nx-card, #main-view .nx-bento-tile,
+#main-view .nx-bento-plate, #main-view .nx-meal-card-lg { border-radius: 16px; }
+#main-view .nx-ring-wrap { appearance: none; background: transparent; border: 0; padding: 0; color: inherit; cursor: pointer; }
+#main-view .nx-ring-stat-val, #main-view .nx-macro-num {
+    font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: 0;
+}
+#main-view .nx-hero-macros { gap: 0; }
+#main-view .nx-hero-macro-col { padding-inline: 8px; }
+#main-view .nx-hero-macro-col + .nx-hero-macro-col { border-inline-start: 1px solid var(--nx-border); }
+#main-view .nx-hero-macro-col:first-child { padding-inline-start: 0; }
+#main-view .nx-ring-head { border-bottom: 1px solid var(--nx-border); padding-bottom: 12px; }
+#home-date-label, #main-view .nx-kicker, #main-view .meal-card-kicker { text-transform: none; letter-spacing: 0; }
+.welcome-headline span { color: var(--nx-mint); -webkit-text-fill-color: currentColor; background: none; }
+.welcome-footnote a { color: var(--nx-mint); }
+#main-view .nx-ring-wrap.nx-ring-bump { animation: none; }
+body:has(.nx-demo-banner) #main-view { padding-top: 24px; }
+
+.nx-bento-pair { gap: 12px; }
+#main-view .nx-bento-pair .nx-bento-tile {
+    min-width: 0;
+    min-height: 124px;
+    padding: 12px;
+    color: var(--nx-text);
+    text-align: start;
+    transition: border-color var(--nx-dur-fast);
+}
+#main-view .nx-bento-pair .nx-bento-tile:active { transform: none; }
+#main-view .nx-bento-pair .nx-bento-tile--water { background-color: var(--nx-water-card); }
+#main-view .nx-bento-pair .nx-bento-tile--act { background-color: var(--nx-activity-card); }
+#main-view .nx-bento-pair .nx-bento-chip {
+    padding: 0;
+    background: none;
+    color: var(--nx-text);
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0;
+    text-transform: none;
+}
+.nx-bento-pair .nx-bento-top { min-height: 44px; }
+.nx-bento-pair .nx-bento-arrow {
+    width: 28px;
+    height: 28px;
+    border: 1px solid var(--nx-border-strong);
+    border-radius: 8px;
+    color: var(--nx-activity-accent);
+}
+.nx-bento-pair .nx-bento-circle--accent {
+    position: relative;
+    z-index: 2;
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+}
+.nx-bento-pair .nx-bento-circle--accent:active { transform: scale(.97); }
+.nx-bento-pair .nx-bento-metric { gap: 4px; margin-top: 4px; }
+#main-view .nx-bento-pair .nx-bento-num { font-size: 26px; font-weight: 650; letter-spacing: -.025em; }
+.nx-bento-pair .nx-bento-foot { margin-top: 8px; }
+.nx-bento-pair .nx-bento-sub { white-space: normal; }
+.nx-bento-pair .nx-water-bg { background: var(--nx-water-accent); opacity: .14; }
+.nx-bento-pair .nx-water-crest { color: var(--nx-water-accent); animation: none; }
+.nx-bento-pair .nx-mini-content { position: static; }
+.nx-water-open {
+    position: absolute;
+    z-index: 1;
+    inset: 0;
+    background: transparent;
+    border: 0;
+    border-radius: inherit;
+    cursor: pointer;
+}
+#main-view .nx-water-open:focus-visible { outline-offset: -3px; }
+
+#main-view .nx-streak-tree-card {
+    background: var(--nx-surface);
+    border: 1px solid var(--nx-border);
+    border-radius: 16px;
+    box-shadow: none;
+}
+.nx-streak-tree-card .nx-tree-visual {
+    background: var(--nx-surface-2);
+    border: 0;
+    border-radius: 12px;
+}
+.nx-streak-tree-card .nx-tree-canopy { animation: none; }
+.nx-streak-tree-card .nx-tree-days { letter-spacing: -.02em; }
+.nx-niko-ring { box-shadow: 0 0 0 2px var(--nx-mint); animation: none; }
+.nx-niko-aura { display: none; }
+
+.nx-pay-docs { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 16px; }
+.nx-pay-docs a, .nx-pay-docs button { font: inherit; font-size: 14px; color: var(--nx-mint); background: none; border: 0; padding: 4px 0; text-decoration: underline; }
+.nx-act-halo { display: none; }
+
+[data-theme] .btn-primary, [data-theme] .nx-cta-pill, .nx-pro-cta-primary {
+    background: var(--nx-brand-mint); color: var(--nx-brand-graphite); box-shadow: none;
+}
+[data-theme] .nx-bar-fill.protein { background: var(--nx-protein); }
+[data-theme] .nx-bar-fill.fat { background: var(--nx-fat); }
+[data-theme] .nx-bar-fill.carb { background: var(--nx-carb); }
+.nx-pro-aura, .nx-pro-cta-primary::after { display: none; }
+.nx-pro-sheet { background: #1c1c1c; border-color: #414a44; box-shadow: none; }
+.nx-pro-sheet .nx-pay-docs a, .nx-pro-sheet .nx-pay-docs button { color: var(--nx-brand-mint); }
+.nx-pro-emblem, .nx-pro-badge { color: #0d3024; background: var(--nx-brand-mint); box-shadow: none; }
+.nx-pro-plan-card.is-selected { background: #183525; border-color: var(--nx-brand-mint); box-shadow: none; }
+
+[data-theme] :is(.nx-hero-card, .nx-card, .nx-meal-card-lg, .nx-macro-card, .nx-action-strip,
+    .nx-complete-day-btn, .nx-delivery-card, .nx-bento-tile, .nx-bento-plate, .nx-bento-pill-row, .nx-prof-pro-card) {
+    background-image: none;
+    box-shadow: none;
+}
+[data-theme] .nx-prof-pro-card.has-family-discount {
+    border-color: var(--nx-warning);
+}
+
+/* Карточка дневного баланса и панели соседних показателей. */
+#main-view .nx-ring-card {
+    --nx-text: var(--nx-brand-paper);
+    --nx-text-muted: #c4cec8;
+    --nx-border: #3b423d;
+    --nx-surface-2: #252a27;
+    --nx-mint: var(--nx-brand-mint);
+    --nx-danger: #ffc1b9;
+    --nx-warning: #ffdf9f;
+    --nx-protein: #9af1c6;
+    --nx-fat: #ffd18a;
+    --nx-carb: #abe2ff;
+    grid-template-columns: minmax(0, 1fr) clamp(104px, 37vw, 158px);
+    gap: 14px 8px;
+    padding: 16px;
+    color: var(--nx-text);
+    background-color: var(--nx-brand-graphite);
+    border-color: #373d39;
+    border-radius: 24px;
+}
+#main-view .nx-ring-head { padding-bottom: 10px; }
+#main-view .nx-ring-title { font-size: 15px; }
+#main-view .nx-ring-pct {
+    border: 1px solid var(--nx-border);
+    padding: 4px 8px;
+    border-radius: 20px;
+    background-color: #242825;
+    white-space: nowrap;
+}
+#main-view .nx-ring-footer { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 8px; }
+#main-view .nx-ring-footer > :first-child { grid-column: 1 / -1; }
+#main-view .nx-ring-footer #home-kcal-rem {
+    color: var(--nx-mint);
+    font-size: clamp(26px, 8.8vw, 39px);
+    font-weight: 680;
+    letter-spacing: -.04em;
+}
+#main-view .nx-ring-footer .nx-ring-stat-lbl { color: var(--nx-text-muted); }
+#main-view .nx-ring-wrap:active { background-color: #242825; }
+#main-view .nx-ring-track { stroke: #3c4940; }
+#main-view .nx-ring-track, #main-view .nx-ring-progress { stroke-width: 12; }
+.nx-ring-scale { fill: none; stroke: #95a59a; opacity: .72; stroke-width: 2; stroke-dasharray: .52 3.48; }
+#main-view .nx-ring-center {
+    inset: 50% auto auto 50%;
+    transform: translate(-50%, -50%);
+    width: 44px;
+    height: 32px;
+    display: grid;
+    place-items: center;
+}
+#main-view .nx-ring-card .nx-hero-macros { gap: 6px; padding-top: 0; border: 0; }
+#main-view .nx-ring-card .nx-hero-macro-col {
+    --macro-ink: var(--nx-protein);
+    min-width: 0;
+    padding: 8px;
+    border: 1px solid var(--nx-border);
+    border-radius: 12px;
+    background-color: #202421;
+}
+#main-view .nx-ring-card .nx-hero-macro-col:nth-child(2) { --macro-ink: var(--nx-fat); }
+#main-view .nx-ring-card .nx-hero-macro-col:nth-child(3) { --macro-ink: var(--nx-carb); }
+#main-view .nx-ring-card .nx-macro-lbl { color: var(--macro-ink); }
+#main-view .nx-ring-card .nx-macro-of { color: var(--nx-text-muted); }
+#main-view .nx-ring-card .nx-bar-track { background-color: #414a44; }
+#main-view .nx-ring-card .nx-bar-fill { background: var(--macro-ink); }
+
+#main-view .nx-bento-pair .nx-bento-tile { border-radius: 20px; }
+#main-view .nx-bento-pair .nx-bento-tile--water { border-color: var(--nx-water-border); }
+#main-view .nx-bento-pair .nx-bento-tile--act { border-color: var(--nx-activity-border); }
+#main-view .nx-bento-pair .nx-bento-tile--water .nx-bento-circle--accent { background: #126c99; color: #fff; }
+#main-view .nx-bento-pair .nx-bento-arrow { border-color: var(--nx-activity-border); }
+#main-view .nx-bento-pair .nx-bento-tile--water .nx-bento-num { color: var(--nx-water-accent); }
+#main-view .nx-bento-pair .nx-bento-tile--act .nx-bento-num { color: var(--nx-activity-accent); }
+#main-view .nx-bento-pair { margin-bottom: 12px; }
+.nx-tile-meter {
+    display: block;
+    height: 5px;
+    margin-top: 10px;
+    overflow: hidden;
+    border-radius: 8px;
+    background: var(--nx-tile-track);
+}
+.nx-tile-meter > span {
+    display: block;
+    width: 0;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--nx-tile-ink);
+}
+.nx-bento-tile--water { --nx-tile-track: var(--nx-water-border); --nx-tile-ink: var(--nx-water-accent); }
+.nx-bento-tile--act { --nx-tile-track: var(--nx-activity-border); --nx-tile-ink: var(--nx-activity-accent); }
+#main-view .nx-streak-tree-card .nx-tree-visual { background: var(--nx-streak-art); }
+#main-view .nx-meal-card-lg .mc-mpill {
+    background-color: var(--nx-surface-2);
+    border-radius: 6px;
+    padding-inline: 6px;
+}
+#main-view .nx-meal-card-lg .mc-eat-toggle:not(.active-eat) { color: var(--nx-mint); background-color: var(--nx-surface-tint); }
+#main-view .nx-seg-btn.active { color: var(--nx-mint); background-color: var(--nx-surface-tint); box-shadow: none; }
+#main-view .nx-date-streak-row { border: 0; padding-bottom: 0; }
+#main-view .nx-date-label {
+    padding: 6px 10px;
+    border-radius: 8px;
+    color: var(--nx-text-muted);
+    background-color: var(--nx-surface-2);
+    font-size: 12px;
+}
+#main-view .nx-day-energy-compact {
+    background-color: var(--nx-surface-tint);
+    border-color: var(--nx-border-strong);
+    border-radius: 20px;
+}
+#main-view .nx-day-energy-compact .nx-bento-num, #main-view .meal-card-kicker { color: var(--nx-mint); }
+#main-view .nx-day-energy-compact .nx-bm-pill { background-color: var(--nx-surface); }
+#main-view .meal-pref-input { background-color: var(--nx-bg); }
+#main-view .meal-pref-input:focus { border-color: var(--nx-mint); }
+#main-view .nx-avatar-btn, #main-view .nx-icon-circle { background-color: var(--nx-surface-tint); }
+
+.bottom-nav .nav-item { min-height: 49px; }
+.bottom-nav .nav-item::before, .bottom-nav .nav-item::after { display: none; }
+.bottom-nav .nav-item.active .nx-icon {
+    box-sizing: content-box;
+    padding: 4px 11px;
+    margin: -4px -11px;
+    border-radius: 12px;
+    color: var(--nx-brand-graphite);
+    background-color: var(--nx-brand-mint);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #main-view .nx-ring-progress { transition: none; }
+}
+
+/* Следующий приём пищи и недельная лента на главной. */
+.nx-next-meal {
+    margin-bottom: 12px;
+    padding: 8px;
+    color: var(--nx-brand-graphite);
+    background: var(--nx-brand-mint);
+    border-radius: 24px;
+}
+.nx-next-head {
+    display: grid;
+    grid-template-columns: 64px minmax(0, 1fr);
+    align-items: center;
+    gap: 12px;
+    padding: 0 8px 8px;
+}
+.nx-next-head h2 {
+    margin: 0;
+    font-size: clamp(17px, 5vw, 21px);
+    font-weight: 720;
+    line-height: 1.14;
+    letter-spacing: -.035em;
+}
+.nx-next-head p { margin: 4px 0 0; font-size: 12px; font-variant-numeric: tabular-nums; }
+.nx-next-head p:empty { display: none; }
+.nx-next-mascot {
+    display: grid;
+    place-items: center;
+    position: relative;
+    isolation: isolate;
+}
+.nx-next-mascot::before {
+    content: "";
+    position: absolute;
+    inset: 12px 0 2px;
+    z-index: -1;
+    background: #bdf1ce;
+    border-radius: 16px 16px 16px 4px;
+}
+.nx-next-mascot img { display: block; object-fit: contain; }
+#main-view .nx-next-meal .nx-meal-card-lg { margin: 0; border-radius: 16px; }
+#main-view .nx-next-meal .mc-eat-toggle:not(.active-eat),
+#main-view .nx-next-meal .nx-cta-pill {
+    min-height: 44px;
+    color: var(--nx-brand-graphite);
+    background: var(--nx-brand-mint);
+    border-color: transparent;
+}
+#main-view .nx-next-meal .nx-cta-pill {
+    width: 100%;
+    background: var(--nx-brand-paper);
+}
+#main-view .nx-next-meal .mc-icon-btn { min-width: 38px; min-height: 44px; }
+#main-view .nx-ring-scale { stroke: var(--nx-brand-mint); opacity: .52; stroke-dasharray: .65 2.35; }
+#main-view .nx-ring-wrap { background: radial-gradient(circle closest-side, transparent 66%, #4bd07d12 67%, #4bd07d12 72%, transparent 73%); }
+#main-view .nx-tree-week { gap: 4px; }
+#main-view .nx-tree-day i {
+    display: grid;
+    place-items: center;
+    height: 19px;
+    border-radius: 6px;
+    color: var(--nx-text-muted);
+    background: var(--nx-surface-2);
+    box-shadow: none;
+    font: 700 12px/1 system-ui, sans-serif;
+}
+#main-view .nx-tree-day.is-done i { color: var(--nx-brand-graphite); background: var(--nx-brand-mint); }
+#main-view .nx-tree-day.is-frozen i { color: var(--nx-water-accent); background: var(--nx-water-card); }
+#main-view .nx-tree-day.is-today:not(.is-done):not(.is-frozen) i { outline: 1px solid var(--nx-mint); outline-offset: -1px; }
+
+/* Единая форма карточек и спокойные фоновые контуры. */
+#main-view :is(.nx-h1, .section-title, .mc-dish-title, .nx-tree-count, .nx-bento-num) {
+    font-weight: 600;
+    letter-spacing: -.015em;
+}
+#main-view .nx-ring-footer #home-kcal-rem { font-weight: 600; }
+#main-view .nx-next-meal {
+    --next-radius: 18px;
+    padding: 10px;
+    color: var(--nx-text);
+    background: var(--nx-surface-tint);
+    border: 1px solid var(--nx-border);
+    border-radius: var(--next-radius);
+}
+.nx-next-head {
+    grid-template-columns: minmax(0, 1fr) 60px;
+    padding: 0 4px 8px;
+}
+.nx-next-head > div { grid-column: 1; grid-row: 1; }
+.nx-next-mascot { grid-column: 2; grid-row: 1; }
+.nx-next-mascot::before {
+    background: var(--nx-surface-2);
+    border-radius: 14px;
+}
+.nx-next-head h2 { font-weight: 600; letter-spacing: -.015em; }
+.nx-next-head p { color: var(--nx-text-muted); }
+#main-view .nx-next-meal .nx-meal-card-lg { border-radius: 14px; }
+#main-view .nx-next-meal :is(.mc-eat-toggle:not(.active-eat), .nx-cta-pill) {
+    border-radius: 12px;
+    border: 1px solid var(--nx-mint-line);
+    color: var(--nx-mint);
+    background: var(--nx-surface-tint);
+}
+#main-view .nx-next-meal .mc-macros-row { flex-wrap: wrap; gap: 6px 10px; }
+#main-view .nx-next-meal .mc-meta-right { margin-inline-start: auto; }
+#main-view .nx-bento-pair {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
+}
+#main-view .nx-bento-pair .nx-bento-tile {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: stretch;
+}
+#main-view .nx-bento-pair .nx-mini-content {
+    display: grid;
+    grid-template-rows: auto auto 1fr auto;
+    min-width: 0;
+}
+#main-view .nx-bento-pair .nx-bento-top { gap: 4px; width: 100%; }
+#main-view .nx-bento-pair :is(.nx-bento-circle, .nx-bento-arrow) { margin-inline-start: auto; }
+#main-view .nx-bento-pair .nx-bento-arrow { flex-shrink: 0; }
+
+/* Общий кегль и одинаковые строки в карточках воды и активности. */
+#main-view .nx-bento-pair .nx-mini-content {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 44px auto 1fr auto;
+}
+#main-view .nx-bento-pair .nx-bento-top { align-items: center; }
+#main-view .nx-bento-pair .nx-bento-top > :last-child {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+}
+#main-view .nx-bento-pair .nx-bento-foot {
+    display: block;
+    min-height: 2lh;
+    line-height: 1.35;
+}
+#main-view .nx-bento-pair :is(.nx-bento-chip, .nx-bento-num, .nx-bento-unit, .nx-bento-sub) {
+    font-size: 14px;
+    line-height: 1.35;
+    letter-spacing: 0;
+}
+#main-view .nx-bento-pair .nx-bento-metric { align-items: baseline; flex-wrap: wrap; }
+#main-view .nx-bento-pair .nx-bento-num { font-weight: 700; }
+#home-next-count { transform-origin: left center; }
+@media (max-width: 350px) {
+    #main-view .nx-bento-pair .nx-bento-tile { padding-inline: 10px; }
+    #main-view .nx-bento-pair .nx-bento-top > .nx-bento-arrow { width: 28px; height: 28px; border-radius: 8px; }
+    #main-view .nx-bento-pair .nx-bento-chip { min-width: 0; }
+}
+
+/* Отклик интерактивных элементов без движения сетки. */
+#main-view :is(.mc-eat-toggle, .mc-icon-btn, .nx-seg-btn, .nx-complete-day-btn, .nx-bento-circle),
+.bottom-nav .nav-item {
+    transition: background-color 120ms ease-out, color 120ms ease-out, border-color 120ms ease-out;
+}
+#main-view :is(.mc-icon-btn, .nx-seg-btn):active {
+    background-color: var(--nx-surface-tint);
+}
+#main-view .nx-tile-meter > span { transition: width 180ms ease-out; }
+
+.nx-niko-reaction {
+    position: fixed;
+    inset: auto max(16px, env(safe-area-inset-right)) calc(80px + env(safe-area-inset-bottom)) auto;
+    z-index: 65;
+    width: 64px;
+    height: 64px;
+    object-fit: contain;
+    pointer-events: none;
+}
+.nx-niko-choice {
+    flex: none;
+    width: 44px;
+    height: 44px;
+    object-fit: contain;
+}
+.nx-niko-reaction, .nx-niko-choice { animation: nxNikoReactionIn 180ms ease-out; }
+@keyframes nxNikoReactionIn {
+    from { opacity: .55; transform: translateY(5px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+html.nx-low-power :is(.modal-overlay, .modal-sheet, .nx-niko-reaction, .nx-niko-choice) { animation: none; }
+html.nx-low-power .nx-tile-meter > span { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+    :is(.modal-overlay, .modal-sheet, .nx-niko-reaction, .nx-niko-choice) { animation: none; }
+    #main-view .nx-tile-meter > span { transition: none; }
+}

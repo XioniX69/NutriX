@@ -5,7 +5,7 @@ import {mkdtempSync,readFileSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 
-test('regression benchmark records each macro and preserves incompatible fixed meals', {timeout:45000}, () => {
+test('all 28 benchmark days match the four targets and incompatible fixed meals are preserved', {timeout:45000}, () => {
   const dir=mkdtempSync(join(tmpdir(),'nutrix-metrics-'));
   try {
     const file=join(dir,'metrics.json');
@@ -15,11 +15,11 @@ test('regression benchmark records each macro and preserves incompatible fixed m
     assert.ok(result.incompatible.fixedUnchanged);
     for(const scenario of result.results) {
       assert.equal(scenario.days.length,7);
-      assert.ok(scenario.days.every(day=>day.violations===0));
-      assert.ok(scenario.days.every(day=>['kcal','protein','fat','carbs'].every(key=>Number.isFinite(day.relativePercent[key]))));
+      for (const [index, day] of scenario.days.entries()) {
+        const label = `${scenario.id}, день ${index + 1}`;
+        assert.equal(day.violations, 0, label);
+        assert.deepEqual(day.planned, day.goal, label);
+      }
     }
-    // Regression threshold for this one deterministic scenario only, not a universal guarantee.
-    const restricted=result.results.find(x=>x.id==='exclude-fish');
-    assert.ok(Math.max(...restricted.days.flatMap(d=>Object.values(d.relativePercent))) <= 10);
   } finally {rmSync(dir,{recursive:true,force:true});}
 });

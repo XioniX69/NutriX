@@ -25,7 +25,13 @@ const PRECACHE_URLS = [
     "./assets/niko/celebrate.webp",
     "./assets/niko/shop.webp",
     "./assets/niko/advice.webp",
-    "./assets/niko/avatar.webp"
+    "./assets/niko/avatar.webp",
+    "./assets/niko/first-meal.webp",
+    "./assets/niko/fresh-start.webp",
+    "./assets/niko/recipe-choice.webp",
+    "./assets/niko/grocery-check.webp",
+    "./assets/niko/set-goal.webp",
+    "./assets/niko/rest.webp"
 ];
 
 self.addEventListener("install", (event) => {

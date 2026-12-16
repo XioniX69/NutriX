@@ -20,6 +20,17 @@ test('mocked Telegram: onboarding, core interactions and responsive layouts', { 
       await page.route('**/*', route => route.request().url().startsWith(base) ? route.continue() : route.abort());
       await page.goto(`${base}/?demo=1`, {waitUntil:'domcontentloaded'});
       await page.locator('#nav-meal-settings').waitFor({state:'visible',timeout:30000});
+      const ring = page.getByRole('button', {name:'Переключить вид кольца КБЖУ'});
+      assert.equal(await ring.locator('#home-kcal-rem').count(), 0);
+      await ring.press('Enter');
+      assert.match(await page.locator('#home-kcal-rem').innerText(), /%$/);
+      await ring.press('Space');
+      assert.doesNotMatch(await page.locator('#home-kcal-rem').innerText(), /%$/);
+
+      await page.evaluate(() => openLegalHubModal());
+      await page.getByRole('button', {name:'Запросить удаление данных'}).click();
+      assert.ok(await page.locator('.nx-sup-chip.is-active').getByText('Персональные данные').isVisible());
+      await page.evaluate(() => closeSmartModal());
       await page.locator('#nav-meal-settings').click();
       assert.equal(await page.locator('#tab-meal-settings h1').textContent(), 'Моё питание');
       assert.ok(await page.locator('#nav-meal-settings').evaluate(el => el.classList.contains('active')));
@@ -27,10 +38,23 @@ test('mocked Telegram: onboarding, core interactions and responsive layouts', { 
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
       await page.evaluate(() => switchTab('nutrition'));
       await page.evaluate(() => openProModal());
-      assert.match(await page.locator('#nx-pro-modal').innerText(), /доступна позже/);
-      const checkbox = page.locator('#nx-pay-consent-chk');
-      await checkbox.check();
+      assert.match(await page.locator('#nx-pro-modal').innerText(), /Покупка PRO пока недоступна/);
+      assert.equal(await page.locator('#nx-pay-email').count(), 0);
+      assert.ok(await page.locator('.nx-pay-docs').getByText('Поддержка').isVisible());
       assert.equal(await page.locator('#nx-pay-stars-btn').isDisabled(), true);
+      for (const openScreen of ['openProModal', 'openSubscriptionManageModal']) {
+        await page.evaluate(name => window[name](), openScreen);
+        const links = await page.locator('.nx-pay-docs a').evaluateAll(items => items.map(item => item.href));
+        assert.deepEqual(links.map(url => new URL(url).hash), ['#offer', '#privacy', '#prices']);
+        for (const url of links) {
+          const response = await page.request.get(url);
+          assert.equal(response.ok(), true);
+          assert.ok((await response.text()).includes('id="' + new URL(url).hash.slice(1) + '"'));
+        }
+        await page.locator('.nx-pay-docs').getByRole('button', {name:'Поддержка'}).click();
+        assert.ok(await page.locator('.nx-sup-chip.is-active').getByText('Оплата и PRO').isVisible());
+        await page.evaluate(() => closeSmartModal());
+      }
       assert.deepEqual(errors, []);
       await ctx.close();
     }

@@ -12,7 +12,7 @@
    ========================================================================= */
 
 import { renderIcon } from "./icons.js";
-import { maybeShowNikoHint } from "./mascot.js";
+import { maybeShowNikoHint, showNikoReaction, clearNikoReaction } from "./mascot.js";
 import { escapeHtml, escapeInlineJsString, formatCountRu } from "./math.js";
 import {
     tg,
@@ -222,6 +222,8 @@ function showStoreUndoBar(label, undoObj) {
     if (!bar || !txt) return;
     txt.innerText = label;
     bar.classList.remove("hidden");
+    if (undoObj.kind === "check" || undoObj.kind === "urgent") showNikoReaction("grocery-check");
+    else clearNikoReaction();
     clearTimeout(_undoTimer);
     _undoTimer = setTimeout(() => {
         bar.classList.add("hidden");
@@ -230,6 +232,7 @@ function showStoreUndoBar(label, undoObj) {
 }
 
 function hideStoreUndoBar() {
+    clearNikoReaction();
     clearTimeout(_undoTimer);
     _undoPayload = null;
     document.getElementById("store-undo-bar")?.classList.add("hidden");
@@ -335,6 +338,7 @@ export function onFamilyUpdateInStoreMode() {
    ОТКРЫТИЕ, ЗАКРЫТИЕ И ПРЯМОЕ ЗАВЕРШЕНИЕ ПОХОДА
    ========================================================================= */
 export function openStoreMode() {
+    clearNikoReaction();
     initStoreModeSystem();
     _storeCompletedSummary = null;
     store.inStoreFullscreen = true;
@@ -880,6 +884,7 @@ export function storeTapItem(encName) {
 }
 
 export function storeUncheckItem(encName) {
+    clearNikoReaction();
     const name = decodeURIComponent(encName);
     if (!appState.checkedGroceries) appState.checkedGroceries = {};
     appState.checkedGroceries[name] = false;
@@ -911,6 +916,7 @@ export function storeTapUrgentItem(urgentId) {
 }
 
 export function storeUncheckUrgentItem(urgentId) {
+    clearNikoReaction();
     const u = familyStore.family?.urgentItems?.find(x => x.id === urgentId);
     if (!u) return;
     u.checked = false;

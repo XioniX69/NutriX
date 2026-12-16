@@ -1,4 +1,3 @@
-import { fetchWithTimeout } from "./network.js";
 /* =========================================================================
    NUTRIX v15.1 — src/onboarding.js
    Быстрая 30-секундная настройка с маскотом Нико:
@@ -8,7 +7,7 @@ import { fetchWithTimeout } from "./network.js";
 
 import { renderIcon } from "./icons.js";
 import { calculateTargets, escapeHtml, escapeInlineJsString, getTodayDayIndex } from "./math.js";
-import { tg, appState, saveState, haptic, hapticSelect, runWithLoader, getWorkerUrl } from "./storage.js";
+import { tg, appState, saveState, haptic, hapticSelect, runWithLoader, recordOnboardingConsents } from "./storage.js";
 import { generateWeeklyPlanOptimized, rebuildGroceryList } from "./planner.js";
 import { NIKO_POSES } from "./mascot.js";
 
@@ -212,16 +211,7 @@ export async function completeQuickQuiz() {
     const submit = document.getElementById("nx-quiz-primary-btn");
     if (submit) submit.disabled = true;
     try {
-        const base = typeof getWorkerUrl === "function" ? getWorkerUrl() : "https://nutrix.zaharshitov222.workers.dev";
-        const cList = ["offer", "pd_processing"];
-        if (_draft.consentMarketing) cList.push("marketing");
-        if (!tg?.initData) throw new Error("Для сохранения согласий откройте приложение внутри Telegram. В предварительном просмотре вход недоступен.");
-        const response = await fetchWithTimeout(`${base}/legal/consent`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json", "X-Telegram-Init-Data": tg?.initData || "" },
-            body: JSON.stringify({ consents: cList, document_version: "1.0.0", marketing_consent: Boolean(_draft.consentMarketing) })
-        });
-        if (!response.ok) throw new Error("Сервер не подтвердил сохранение согласий. Повторите попытку позже.");
+        await recordOnboardingConsents(Boolean(_draft.consentMarketing));
     } catch (e) {
         if (submit) submit.disabled = false;
         alert(e.message || "Не удалось связаться с сервером согласий. Проверьте соединение и попробуйте снова.");
@@ -385,7 +375,7 @@ function renderQuizStep() {
                 <div class="nx-consent-box">
                     <label class="nx-consent-row">
                         <input type="checkbox" id="nx-c-offer" ${_draft.consentOffer ? "checked" : ""} onchange="quizToggleConsent('offer', this.checked)">
-                        <span>Принимаю условия <a href="./legal.html#offer" target="_blank" rel="noopener">Публичной оферты</a> и <a href="./legal.html#disclaimer" target="_blank" rel="noopener">Пользовательского соглашения</a> (обязательно)</span>
+                        <span>Принимаю <a href="./legal.html#offer" target="_blank" rel="noopener">пользовательское соглашение</a> (обязательно)</span>
                     </label>
                     <label class="nx-consent-row">
                         <input type="checkbox" id="nx-c-pd" ${_draft.consentPd ? "checked" : ""} onchange="quizToggleConsent('pd', this.checked)">

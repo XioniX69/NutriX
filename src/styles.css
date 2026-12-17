@@ -1348,10 +1348,6 @@ body {
     touch-action: pan-y;
 }
 
-.nx-meal-card-lg.dragging {
-    transition: none;
-}
-
 .nx-meal-card-lg.eaten {
     border-color: var(--nx-mint-line);
     background: var(--nx-surface-tint);
@@ -9191,4 +9187,28 @@ html.nx-low-power .nx-tile-meter > span { transition: none; }
 @media (prefers-reduced-motion: reduce) {
     :is(.modal-overlay, .modal-sheet, .nx-niko-reaction, .nx-niko-choice) { animation: none; }
     #main-view .nx-tile-meter > span { transition: none; }
+}
+
+#main-view .nx-ring-card .nx-home-plan-summary {
+    margin: 0;
+    padding-top: 10px;
+    line-height: 1.55;
+}
+
+#meals-container .nx-meal-card-lg {
+    min-width: 0;
+    transform: none;
+    transition: border-color 130ms ease, background-color 130ms ease;
+}
+#meals-container .mc-macros-row { flex-wrap: wrap; gap: 6px 10px; }
+#meals-container .mc-meta-right { margin-inline-start: auto; }
+#meals-container .mc-dish-title { overflow-wrap: anywhere; }
+#meals-container .mc-actions-bar { flex-wrap: wrap; gap: 6px; }
+#meals-container .mc-icon-actions { margin-inline-start: auto; }
+#main-view #meals-container .nx-meal-card-lg[data-swipe-intent="eat"] {
+    border-color: var(--nx-mint);
+    background-color: var(--nx-surface-tint);
+}
+#main-view #meals-container .nx-meal-card-lg[data-swipe-intent="swap"] {
+    border-color: var(--nx-water-accent);
 }

@@ -46,6 +46,10 @@ export const WORKER_STORAGE_KEY = "nutrix_worker_url";
 export const IDB_NAME = TELEGRAM_TEST_MODE ? "NutriX_Test_MasterDB_v1" : "NutriX_MasterDB_v5";
 export const IDB_STORE = "recipes";
 
+export function hasFullRecipeCatalog() {
+    return store.MASTER_RECIPES_DB.length > EMBEDDED_MASTER_V4.length;
+}
+
 export const store = {
     MASTER_RECIPES_DB: EMBEDDED_MASTER_V4.slice(),
     PRODUCT_CATALOG: [],
@@ -545,7 +549,10 @@ export function getDayTypeTargets(dayIdx) {
 export function getDayNutritionStats(dayIdx) {
     const dayObj = appState.weekPlan?.[dayIdx];
     const meals = dayObj?.meals || [];
-    const dayT = dayObj?.planTarget || getDayTypeTargets(dayIdx);
+    const saved = dayObj?.planTarget;
+    const hasTarget = saved && ["dailyKcal", "protein", "fat", "carbs"].every(key =>
+        Number.isFinite(saved[key]) && saved[key] >= 0) && saved.dailyKcal > 0;
+    const dayT = hasTarget ? saved : getDayTypeTargets(dayIdx);
 
     const sum = (arr) => arr.reduce((a, m) => {
         a.kcal += Number(m.kcal) || 0;
@@ -562,9 +569,9 @@ export function getDayNutritionStats(dayIdx) {
 
     const goal = {
         kcal: Math.max(1, Number(dayT.dailyKcal) || 1800),
-        protein: Math.max(1, Number(dayT.protein) || 100),
-        fat: Math.max(1, Number(dayT.fat) || 60),
-        carbs: Math.max(1, Number(dayT.carbs) || 180)
+        protein: Math.max(0, Number(dayT.protein ?? 100)),
+        fat: Math.max(0, Number(dayT.fat ?? 60)),
+        carbs: Math.max(0, Number(dayT.carbs ?? 180))
     };
 
     const diffKcal = eaten.kcal - goal.kcal;
@@ -580,6 +587,7 @@ export function getDayNutritionStats(dayIdx) {
 
     return {
         dayType: dayT.dayType || "rest",
+        targetSource: hasTarget ? (saved.source || "saved") : "profile",
         eaten,
         planned,
         goal,
@@ -628,6 +636,7 @@ export function recordDaySnapshot(dayIdx, dateStr) {
         date: dateStr,
         eatenKcal: st.eaten.kcal,
         goalKcal: st.goal.kcal,
+        targetProtein: st.goal.protein,
         p: st.eaten.protein,
         f: st.eaten.fat,
         c: st.eaten.carbs,

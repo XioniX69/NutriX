@@ -1,0 +1,111 @@
+#main-view .nx-next-meal {
+    padding: 12px;
+    background: var(--nx-surface-tint);
+}
+
+#main-view .nx-next-head {
+    grid-template-columns: minmax(0, 1fr) 64px;
+    gap: 8px;
+    padding: 0 4px 8px;
+}
+
+#main-view .nx-next-head h2 {
+    font-size: 17px;
+    line-height: 1.2;
+}
+
+#main-view .nx-next-mascot img {
+    transform: scaleX(-1);
+}
+
+#main-view .nx-next-mascot::before {
+    background: var(--nx-surface);
+}
+
+#main-view .nx-next-menu {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    padding: 0 4px;
+    background: transparent;
+    border: 0;
+    color: var(--nx-mint);
+    font-size: 13px;
+    font-weight: 650;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+}
+
+#main-view #home-meals-preview:not(:has(.nx-meal-card-lg)) + .nx-next-menu {
+    display: none;
+}
+
+#main-view #tab-meal-settings :is(.meal-preferences, .meal-plan-settings) {
+    padding: 16px;
+    border-radius: 16px;
+    scroll-margin-top: 40px;
+}
+
+.nx-settings-jumps {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin-bottom: 16px;
+}
+
+.nx-settings-jumps a {
+    display: grid;
+    place-items: center;
+    min-height: 44px;
+    padding: 6px 8px;
+    border: 1px solid var(--nx-border);
+    border-radius: 12px;
+    background: var(--nx-surface-tint);
+    color: var(--nx-mint);
+    font-size: 12px;
+    font-weight: 600;
+    text-align: center;
+}
+
+#main-view #tab-meal-settings .meal-card-heading {
+    display: grid;
+    gap: 4px;
+    margin: 0 0 16px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--nx-border);
+}
+
+#main-view #tab-meal-settings .meal-card-heading h2 {
+    margin: 0;
+    font-size: 18px;
+    line-height: 1.25;
+}
+
+#main-view #tab-meal-settings :is(.meal-card-heading p, .meal-pref-hint) {
+    color: var(--nx-text-muted);
+    font-size: 13px;
+    line-height: 1.45;
+}
+
+#main-view #tab-meal-settings .form-label {
+    font-size: 13px;
+}
+
+#main-view #tab-meal-settings .meal-pref-input {
+    background: var(--nx-bg);
+}
+
+#main-view #tab-meal-settings .meal-pref-grid {
+    gap: 8px;
+}
+
+#main-view #tab-meal-settings .sheet-style-row {
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+#main-view #tab-meal-settings .sheet-style-btn {
+    flex: 1 1 auto;
+    border-radius: 10px;
+}

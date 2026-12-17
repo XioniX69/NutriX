@@ -211,8 +211,7 @@ export const NutriXMotion = {
     _cardObserver: null,
 
     allowsMotion() {
-        return !document.documentElement.classList.contains("nx-low-power")
-            && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        return !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     },
     tweenNumber(el, target, suffix = "", duration = 360) {
         if (!el) return;
@@ -249,35 +248,42 @@ export const NutriXMotion = {
         const root = document.getElementById(containerId);
         if (!root || !window.IntersectionObserver || !this.allowsMotion()) return;
 
-        // Remember the edge where a card left. Initially visible cards are ready immediately.
+        // A card stays in the layout. Play at most once per viewport entry.
         const entryOffsets = new WeakMap();
+        const seen = new WeakSet();
+        let openingCount = 0;
+        const reducedEffects = document.documentElement.classList.contains("nx-low-power");
         this._cardObserver = new IntersectionObserver(entries => {
             for (const entry of entries) {
                 const card = entry.target;
                 if (!entry.isIntersecting) {
                     if (entry.rootBounds && entry.boundingClientRect.height > 0) {
                         entryOffsets.set(card,
-                            entry.boundingClientRect.bottom <= entry.rootBounds.top ? -6 : 6);
+                            entry.boundingClientRect.bottom <= entry.rootBounds.top ? -10 : 10);
                     }
+                    seen.add(card);
                     continue;
                 }
-                if (entry.intersectionRatio < 0.12 || !entryOffsets.has(card)) continue;
-                const offset = entryOffsets.get(card);
+                const opening = !seen.has(card) && openingCount < 2;
+                seen.add(card);
+                if (!opening && (entry.intersectionRatio < 0.06 || !entryOffsets.has(card))) continue;
+                if (opening) openingCount++;
+                const offset = reducedEffects ? 0 : entryOffsets.get(card) ?? 8;
                 entryOffsets.delete(card);
                 if (!this.allowsMotion() || card.contains(document.activeElement)) continue;
                 card.animate?.(
-                    [{ opacity: 0.86, translate: `0 ${offset}px` }, { opacity: 1, translate: "0 0" }],
-                    { duration: 170, easing: "ease-out" }
+                    [{ opacity: 0.72, translate: `0 ${offset}px` }, { opacity: 1, translate: "0 0" }],
+                    { duration: reducedEffects ? 150 : 210, easing: "ease-out" }
                 );
             }
-        }, { threshold: [0, 0.12] });
+        }, { threshold: [0, 0.06] });
         root.querySelectorAll("[data-nx-stagger], [data-nx-reveal]").forEach(card => this._cardObserver.observe(card));
     },
 
     attachSwipe(cardEl, mealId) {
         let startX = 0, startY = 0, dx = 0, tracking = false, locked = false;
         cardEl.addEventListener("touchstart", (e) => {
-            if (e.touches.length !== 1) return;
+            if (e.touches.length !== 1 || e.target.closest("button, a, input")) return;
             startX = e.touches[0].clientX;
             startY = e.touches[0].clientY;
             dx = 0; tracking = true; locked = false;
@@ -289,21 +295,23 @@ export const NutriXMotion = {
             const curY = e.touches[0].clientY - startY;
             if (!locked) {
                 if (Math.abs(curY) > Math.abs(curX) && Math.abs(curY) > 10) { tracking = false; return; }
-                if (Math.abs(curX) > 12) { locked = true; cardEl.classList.add("dragging"); }
+                if (Math.abs(curX) > 14 && Math.abs(curX) > Math.abs(curY) * 1.35) locked = true;
             }
             if (locked) {
-                dx = Math.max(-105, Math.min(105, curX));
-                cardEl.style.transform = `translate3d(${dx}px, 0, 0)`;
+                dx = curX;
+                const intent = dx >= 40 ? "eat" : dx <= -40 ? "swap" : "";
+                if (cardEl.dataset.swipeIntent !== intent) cardEl.dataset.swipeIntent = intent;
             }
         }, { passive: true });
 
-        const finish = () => {
+        const finish = event => {
             if (!tracking) return;
             tracking = false;
-            cardEl.classList.remove("dragging");
-            cardEl.style.transform = "translate3d(0, 0, 0)";
-            if (dx >= 68) toggleMealEaten(mealId);
-            else if (dx <= -68) swapSingleMeal(mealId);
+            delete cardEl.dataset.swipeIntent;
+            if (event.type === "touchend" && locked) {
+                if (dx >= 68) toggleMealEaten(mealId);
+                else if (dx <= -68) swapSingleMeal(mealId);
+            }
             dx = 0;
         };
         cardEl.addEventListener("touchend", finish, { passive: true });
@@ -1521,14 +1529,16 @@ export function toggleCompleteWholeDay(dayIdx) {
     }
 }
 
-function formatPlanTargetSummary({ planned, goal }) {
+function formatPlanTargetSummary({ planned, goal }, meals) {
+    if (!meals?.some(meal => !meal.isOffPlan && !meal.isExtra)) return "Меню на этот день ещё не составлено.";
     const units = { kcal: "ккал", protein: "г белка", fat: "г жиров", carbs: "г углеводов" };
     const differences = Object.entries(units).filter(([key]) => planned[key] !== goal[key])
         .map(([key, unit]) => {
             const delta = planned[key] - goal[key];
             return `${delta > 0 ? "+" : ""}${delta} ${unit}`;
         });
-    const menu = `В меню ${planned.kcal} ккал · Б ${planned.protein} / Ж ${planned.fat} / У ${planned.carbs} г.`;
+    const kcal = planned.kcal.toLocaleString("ru-RU");
+    const menu = `В меню ${kcal} ккал · Б ${planned.protein} / Ж ${planned.fat} / У ${planned.carbs} г.`;
     return menu + (differences.length ? " Разница с целью "+differences.join(", ")+"." : " Совпадает с целью дня.");
 }
 
@@ -1622,6 +1632,8 @@ export function renderHomeOverview() {
     setMacro("p", stats.eaten.protein, stats.goal.protein);
     setMacro("f", stats.eaten.fat, stats.goal.fat);
     setMacro("c", stats.eaten.carbs, stats.goal.carbs);
+    document.getElementById("home-plan-summary").textContent =
+        formatPlanTargetSummary(stats, appState.weekPlan?.[todayIdx]?.meals);
 
 
     updateHomeBanners();
@@ -2012,7 +2024,7 @@ export function renderNutritionDiary() {
     document.getElementById("nut-f-val").innerText = `${stats.eaten.fat} / ${stats.goal.fat} г`;
     document.getElementById("nut-c-val").innerText = `${stats.eaten.carbs} / ${stats.goal.carbs} г`;
     const planSummary = document.getElementById("nut-plan-summary");
-    if (planSummary) planSummary.textContent = formatPlanTargetSummary(stats, store.selectedDayIndex);
+    if (planSummary) planSummary.textContent = formatPlanTargetSummary(stats, appState.meals);
     document.getElementById("meals-section-title").innerText = dayName;
 
     const box = document.getElementById("meals-container");
@@ -2862,7 +2874,8 @@ export function renderProfileTab() {
     document.getElementById("prof-formula-name").innerText = t.formulaName;
     document.getElementById("prof-bmr").innerText = `${t.bmr} ккал`;
     document.getElementById("prof-tdee").innerText = `${t.tdee} ккал`;
-    document.getElementById("prof-target-kcal").innerText = `${t.dailyKcal} ккал`;
+    const todayGoal = getDayNutritionStats(getTodayDayIndex()).goal;
+    document.getElementById("prof-target-kcal").innerText = `${todayGoal.kcal.toLocaleString("ru-RU")} ккал`;
     document.getElementById("prof-macro-ratios").innerText = `Б ${t.proteinPerKg} · Ж ${t.fatPerKg} · У ${t.carbsPerKg}`;
 
     renderThemePicker();

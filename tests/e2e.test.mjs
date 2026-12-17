@@ -26,6 +26,31 @@ test('mocked Telegram: onboarding, core interactions and responsive layouts', { 
       assert.match(await page.locator('#home-kcal-rem').innerText(), /%$/);
       await ring.press('Space');
       assert.doesNotMatch(await page.locator('#home-kcal-rem').innerText(), /%$/);
+      const homePlan = await page.locator('#home-plan-summary').innerText();
+      assert.match(homePlan, /В меню.*ккал/);
+      await page.evaluate(async () => {
+        const {getTodayDayIndex} = await import('/src/math.js');
+        switchTab('nutrition');
+        selectDay(getTodayDayIndex());
+      });
+      assert.equal(await page.locator('#nut-plan-summary').innerText(), homePlan);
+      const firstMeal = page.locator('#meals-container .nx-meal-card-lg').first();
+      const gesture = await firstMeal.evaluate(card => {
+        const swipe = (type, clientX) => {
+          const event = new Event(type, { bubbles: true });
+          Object.defineProperty(event, 'touches', { value: [{ clientX, clientY: 20 }] });
+          card.dispatchEvent(event);
+        };
+        const initialX = card.getBoundingClientRect().left;
+        swipe('touchstart', 40);
+        swipe('touchmove', 120);
+        const intent = card.dataset.swipeIntent;
+        const currentX = card.getBoundingClientRect().left;
+        swipe('touchcancel', 120);
+        return { intent, sameX: initialX === currentX, marked: card.classList.contains('eaten') };
+      });
+      assert.deepEqual(gesture, { intent: 'eat', sameX: true, marked: false });
+      await page.evaluate(() => dismissNiko());
 
       await page.evaluate(() => openLegalHubModal());
       await page.getByRole('button', {name:'Запросить удаление данных'}).click();

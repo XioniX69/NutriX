@@ -29,6 +29,7 @@ import {
     getCurrentTgUserId,
     getDayTypeTargets,
     getDayNutritionStats,
+    hasFullRecipeCatalog,
     syncSelectedDayMeals,
     saveState,
     getActiveSubTable
@@ -819,8 +820,8 @@ export function computeProAutopilotTargets(dayT, user, dailyHistory = {}, weight
         const yStr = `${yDate.getFullYear()}-${String(yDate.getMonth() + 1).padStart(2, "0")}-${String(yDate.getDate()).padStart(2, "0")}`;
         const yRec = dailyHistory[yStr];
         if (yRec && Number(yRec.eatenKcal) >= 300) {
-            const yGoalP = Number(yRec.targetProtein || t.protein || 120);
-            const yEatenP = Number(yRec.eatenProtein || 0);
+            const yGoalP = Number(yRec.targetProtein ?? t.protein ?? 120);
+            const yEatenP = Number(yRec.eatenProtein ?? yRec.p ?? yGoalP);
             const pGap = Math.round(yGoalP - yEatenP);
             if (pGap >= 18) {
                 const boostP = Math.min(20, Math.round(pGap * 0.5));
@@ -829,7 +830,7 @@ export function computeProAutopilotTargets(dayT, user, dailyHistory = {}, weight
                 notes.push(`Добавлено +${boostP} г белка в план за вчерашний недобор`);
             }
 
-            const yGoalK = Number(yRec.targetKcal || t.dailyKcal || 2000);
+            const yGoalK = Number(yRec.targetKcal || yRec.goalKcal || t.dailyKcal || 2000);
             const kDiff = Math.round(Number(yRec.eatenKcal) - yGoalK);
             if (kDiff >= 200) {
                 const softCut = Math.min(180, Math.round(kDiff / 3));
@@ -837,6 +838,8 @@ export function computeProAutopilotTargets(dayT, user, dailyHistory = {}, weight
                 const keepP = t.protein;
                 t = typeof scaleTargetsToKcal === "function" ? Object.assign({}, t, scaleTargetsToKcal(t, nextK)) : Object.assign({}, t, { dailyKcal: nextK });
                 t.protein = keepP; // белок защищён
+                t.carbs = Math.max(45, Math.round((nextK - keepP * 4 - t.fat * 9) / 4));
+                t.dailyKcal = keepP * 4 + t.fat * 9 + t.carbs * 4;
                 notes.push(`Мягко сглажено −${softCut} ккал после вчерашнего профицита`);
             } else if (kDiff <= -250) {
                 const softAdd = Math.min(150, Math.round(Math.abs(kDiff) * 0.35));
@@ -865,9 +868,10 @@ export function rankRecipesOnce(recipes, scoreFn) {
 // В пуле сохраняем лучшие по предпочтениям блюда и добавляем разнообразные
 // по составу кандидаты из ближайших результатов, не обходя ограничения пользователя.
 export function diversifyMacroCandidates(ranked, target) {
-    // Try the original recipes first. The full ranked pool remains available
-    // to matchServings if none of these portions reaches all four targets.
-    const originals = ranked.filter(recipe => !recipe.sideDish);
+    // Include complete meals with sides in the continuous fit where the
+    // original servings cannot cover the requested energy within size limits.
+    const largePortion = target?.dailyKcal > 3000;
+    const originals = largePortion ? ranked : ranked.filter(recipe => !recipe.sideDish);
     const pool = originals.length ? originals : ranked;
     const selected = pool.slice(0, 22);
     const seen = new Set(selected.map(r => r.recipe_id));
@@ -897,12 +901,19 @@ export function diversifyMacroCandidates(ranked, target) {
     return selected;
 }
 
-export function buildMealsForOneDay(dayIdx, seed = 0) {
+const PLAN_REVISION = 2;
+
+function planTargetForDay(dayT, source) {
+    const { dayType, dailyKcal, protein, fat, carbs } = dayT;
+    return { dayType, dailyKcal, protein, fat, carbs, source, revision: hasFullRecipeCatalog() ? PLAN_REVISION : 0 };
+}
+
+export function buildMealsForOneDay(dayIdx, seed = 0, migrationTarget = null) {
     const user = appState.user;
     const dist = getMealDistribution(Number(user.mealsCount) || 4);
     const isPro = Boolean(store.proStatus?.isPro);
-    let dayT = getDayTypeTargets(dayIdx);
-    if (isPro) {
+    let dayT = migrationTarget || getDayTypeTargets(dayIdx);
+    if (isPro && !migrationTarget) {
         const auto = computeProAutopilotTargets(dayT, user, appState.dailyHistory, appState.weightHistory, dayIdx === getTodayDayIndex());
         dayT = auto.targets;
     }
@@ -933,7 +944,8 @@ export function buildMealsForOneDay(dayIdx, seed = 0) {
 
     const rankedPools = [];
     const slotCandidates = dist.map((slotObj, mIdx) => {
-        const existing = existingMeals.find(m => m.eaten && !m.isOffPlan && !m.isExtra && m.slotKey === slotObj.slot && !preservedEaten.has(m));
+        const existing = existingMeals.find(m => !m.isOffPlan && !m.isExtra && !preservedEaten.has(m)
+            && (migrationTarget ? m.name === slotObj.name && isSavedChoice(m) : m.eaten && m.slotKey === slotObj.slot));
         if (existing) {
             preservedEaten.add(existing);
             lockedMealsMap[mIdx] = existing;
@@ -962,7 +974,9 @@ export function buildMealsForOneDay(dayIdx, seed = 0) {
 
     const extras = existingMeals.filter(m => m.isOffPlan || m.isExtra || (m.eaten && !preservedEaten.has(m)));
     const meals = optimizeDayMealsForMacros(dayIdx, dist, dayT, slotCandidates, lockedMealsMap, seed, usedWeek, extras.filter(m => !m.isOffPlan && !m.isExtra), rankedPools);
-    if (appState.weekPlan?.[dayIdx]) appState.weekPlan[dayIdx].planTarget = { dayType: dayT.dayType, dailyKcal: dayT.dailyKcal, protein: dayT.protein, fat: dayT.fat, carbs: dayT.carbs };
+    if (!migrationTarget && appState.weekPlan?.[dayIdx]) {
+        appState.weekPlan[dayIdx].planTarget = planTargetForDay(dayT, isPro ? "autopilot" : "profile");
+    }
     return meals.concat(extras);
 }
 
@@ -1054,7 +1068,7 @@ export function generateWeeklyPlanOptimized() {
             short: WEEK_DAYS[dayIdx].short,
             full: WEEK_DAYS[dayIdx].full,
             dayType: dayT.dayType,
-            planTarget: { dayType: dayT.dayType, dailyKcal: dayT.dailyKcal, protein: dayT.protein, fat: dayT.fat, carbs: dayT.carbs },
+            planTarget: planTargetForDay(dayT, isPro ? "autopilot" : "profile"),
             meals: meals.concat(extraToKeep, unmatchedEaten)
         });
     }
@@ -1072,6 +1086,68 @@ export function generateWeeklyPlanOptimized() {
 
 export function rebuildUneatenMealsForWeek() {
     generateWeeklyPlanOptimized();
+}
+
+function isSavedChoice(meal) {
+    return meal.eaten || meal.isCustom || meal.isPinned || isSlotPinned(meal.name)
+        || meal.ingredients?.some(ingredient => ingredient.originalSnapshot);
+}
+
+// Upgrade a restored week once the full catalogue is available. Never replace
+// an exact plan or a manual choice, including an edited ingredient.
+export function refreshStoredPlan() {
+    if (!appState.user || !hasFullRecipeCatalog() || appState.weekPlan?.length !== 7) return false;
+    const slots = getMealDistribution(Number(appState.user.mealsCount) || 4);
+    const upgrades = [];
+    for (const [index, day] of appState.weekPlan.entries()) {
+        if (!day) continue;
+        const stats = getDayNutritionStats(index);
+        const { planned } = stats;
+        const preserveTarget = index < getTodayDayIndex() || stats.eatenCount > 0
+            || stats.targetSource === "autopilot" || (stats.targetSource === "saved" && store.proStatus?.isPro);
+        const source = preserveTarget ? stats.targetSource : "profile";
+        const dayT = preserveTarget ? { ...stats.goal, dailyKcal: stats.goal.kcal, dayType: stats.dayType }
+            : getDayTypeTargets(index);
+        const target = planTargetForDay(dayT, source);
+        if (day.planTarget?.revision >= PLAN_REVISION && Object.keys(target).every(key => target[key] === day.planTarget[key])) continue;
+        const goal = { kcal: target.dailyKcal, protein: target.protein, fat: target.fat, carbs: target.carbs };
+        const keys = Object.keys(goal);
+        const error = totals => keys.reduce((sum, key) =>
+            sum + ((totals[key] - goal[key]) / Math.max(1, goal[key])) ** 2, 0);
+        const before = error(planned);
+        const locked = (day.meals || []).filter(m => !m.isOffPlan && !m.isExtra && isSavedChoice(m));
+        let meals = day.meals || [];
+        if (index >= getTodayDayIndex() && before && locked.length < slots.length) {
+            let next;
+            try {
+                next = buildMealsForOneDay(index, store.variationSeed, target);
+            } catch {
+                // The current exclusions may leave a slot without a safe recipe.
+                // Keep the saved entries available for manual correction.
+                upgrades.push({ day, target, meals });
+                continue;
+            }
+            const totals = { kcal: 0, protein: 0, fat: 0, carbs: 0 };
+            for (const meal of next) {
+                if (!meal.isOffPlan && !meal.isExtra) {
+                    for (const key of keys) totals[key] += Number(meal[key]) || 0;
+                }
+            }
+            if (locked.every(m => next.includes(m)) && error(totals) < before
+                && Math.abs(totals.kcal - goal.kcal) <= Math.abs(planned.kcal - goal.kcal)) meals = next;
+        }
+        upgrades.push({ day, target, meals });
+    }
+    if (!upgrades.length) return false;
+    for (const { day, target, meals } of upgrades) {
+        day.planTarget = target;
+        day.dayType = target.dayType;
+        day.meals = meals;
+    }
+    syncSelectedDayMeals();
+    rebuildGroceryList();
+    saveState();
+    return true;
 }
 
 // Edits keep the day's saved target and all other dish choices. Work from

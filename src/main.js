@@ -26,6 +26,7 @@ import {
 import {
     scaleMasterRecipeToMeal,
     rebuildGroceryList,
+    refreshStoredPlan,
     generateWeeklyPlanOptimized,
     rebuildUneatenMealsForWeek
 } from "./planner.js";
@@ -331,7 +332,11 @@ registerStorageHooks({
     generateWeeklyPlanOptimized,
     rebuildUneatenMealsForWeek,
     onDbUpdated: updateDbStatusBadge,
-    onCloudRehydrated: () => { if (appState.user) renderApp(); },
+    onCloudRehydrated: () => {
+        if (!appState.user) return;
+        refreshStoredPlan();
+        renderApp();
+    },
     onApplyTheme: applyTheme,
     onToast: showToast,
     onCloudStatusChanged: renderCloudStatusCard
@@ -659,6 +664,7 @@ async function bootstrapDemo() {
     }
     await initMasterDatabase();
     if (!appState.weekPlan?.length) generateWeeklyPlanOptimized();
+    else refreshStoredPlan();
     document.getElementById("main-view").classList.remove("hidden");
     document.getElementById("bottom-nav").classList.remove("hidden");
     const banner = document.createElement("div");
@@ -719,11 +725,17 @@ function bootstrapNutriX() {
 
         initOwnerAdminVisibility();
         sendTelemetryHeartbeat();
-        fetchProStatus();
+        const proReady = fetchProStatus();
         setInterval(sendTelemetryHeartbeat, 120000);
 
-        withTimeout(initMasterDatabase(), 2500)
-            .then(() => withTimeout(CloudSync.pull(), 1600))
+        const catalogReady = initMasterDatabase();
+        const cloudReady = withTimeout(catalogReady, 2500).then(() => CloudSync.pull());
+        // A slow cloud response may still restore a newer week after the UI
+        // timeout. Wait for both reads before saving any local upgrade.
+        Promise.all([catalogReady, cloudReady, proReady]).then(([loaded]) => {
+            if (loaded && !CloudSync._pendingCompactWeek && refreshStoredPlan()) renderApp();
+        }).catch(() => console.warn("Не удалось обновить сохранённый план"));
+        withTimeout(cloudReady, 4100)
             .then((pulledCloud) => {
                 if (pulledCloud && appState.user) {
                     applyTheme(appState.theme || "auto", false);

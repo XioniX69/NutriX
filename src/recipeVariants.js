@@ -10,8 +10,8 @@ const nutrientKeys = {
 };
 
 function canServeWithRice(recipe) {
-    return recipe?.meal_type === "Обед" && !recipe.sideDish && recipe.recipe_id
-        && /боул|чечевичный суп/i.test(recipe.title_ru)
+    return ["Обед", "Ужин"].includes(recipe?.meal_type) && !recipe.sideDish && recipe.recipe_id
+        && /боул|чечевичный суп|рагу|гуляш|сыр на гриле|яичница/i.test(recipe.title_ru)
         && Array.isArray(recipe.ingredients) && recipe.ingredients.length > 0
         && recipe.ingredients.every(i => i?.name && Number.isFinite(i.amount_g) && i.amount_g > 0
             && !/рис|лапша|паста/i.test(i.name))
@@ -68,7 +68,7 @@ export function withRiceSides(recipes) {
     const variants = [];
     for (const recipe of recipes) {
         if (!canServeWithRice(recipe)) continue;
-        for (const grams of [35, 55, 75]) {
+        for (const grams of [35, 55, 75, 90]) {
             const id = `${recipe.recipe_id}+rice${grams}`;
             if (existing.has(id)) continue;
             variants.push(addRice(recipe, grams));

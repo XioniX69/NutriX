@@ -135,7 +135,7 @@ test('isolated Telegram test mode keeps user identity, cloud and backend out of 
     assert.equal(await page.locator('#home-p-of').innerText(),'из 145 г');
     assert.match((await page.locator('#nut-kcal-goal').innerText()).replace(/\s/g,''),/3649ккал/);
     assert.equal(await page.locator('#nut-p-val').innerText(),'173 / 145 г');
-    assert.match(await page.locator('#nut-plan-summary').innerText(),/В меню 2013 ккал/g);
+    assert.match(await page.locator('#nut-plan-summary').innerText(), /В меню 2\s013 ккал/);
     // После снятия отметки цель не меняется, отдельно съеденное сохраняется.
     await page.evaluate(async () => {
       const {appState} = await import('/src/storage.js');

@@ -10,6 +10,7 @@
     <link rel="icon" type="image/png" sizes="32x32" href="./assets/favicon-32x32.png">
     <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png">
     <link rel="manifest" href="./manifest.json">
+    <link rel="stylesheet" href="/src/settings-design.css">
     <meta name="theme-color" content="#080B10">
     <meta name="referrer" content="no-referrer">
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://telegram.org; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob:; connect-src 'self' https://nutrix.zaharshitov222.workers.dev https://world.openfoodfacts.org https://ru.openfoodfacts.org; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self';">
@@ -251,6 +252,7 @@
                         <div class="nx-bar-track nx-bar-track--thin"><div id="home-c-bar" class="nx-bar-fill carb" style="width: 0%;"></div></div>
                     </div>
                 </div>
+                <p class="nx-plan-summary nx-home-plan-summary" id="home-plan-summary"></p>
             </div>
 
             <section class="nx-next-meal" aria-labelledby="home-next-title" data-nx-reveal>
@@ -262,6 +264,7 @@
                     </div>
                 </header>
                 <div id="home-meals-preview"></div>
+                <button type="button" class="nx-next-menu" onclick="switchTab('nutrition'); switchNutritionSubtab('diary'); selectDay(getTodayDayIndex())">Открыть меню</button>
             </section>
 
             <div class="nx-two-col nx-bento-pair" data-nx-reveal>
@@ -375,9 +378,12 @@
         <!-- Персональные настройки питания -->
         <div id="tab-meal-settings" class="hidden" data-nx-screen="meal-settings">
             <div class="nx-screen-head"><div><h1 class="nx-h1">Моё питание</h1></div></div>
-            <div class="meal-page-sub">Стиль и режимы применяются сразу; вкусы и ограничения — по кнопке сохранения.</div>
-            <div class="nx-card meal-preferences" data-nx-reveal>
-                <div class="meal-card-heading"><div><span class="meal-card-kicker">ВАШ РАЦИОН</span><h2>Вкусы и предпочтения</h2></div></div>
+            <nav class="nx-settings-jumps" aria-label="Разделы настроек питания">
+                <a href="#meal-preferences-card">Вкусы и ограничения</a>
+                <a href="#meal-plan-settings-card">Настройки плана</a>
+            </nav>
+            <div class="nx-card meal-preferences" id="meal-preferences-card" data-nx-reveal>
+                <div class="meal-card-heading"><h2>Вкусы и предпочтения</h2></div>
                 <label class="form-label" for="pref-favorites">Любимые продукты</label>
                 <input id="pref-favorites" class="meal-pref-input" maxlength="300" placeholder="Например: курица, гречка" autocomplete="off">
                 <div class="meal-pref-hint">Чаще предлагать блюда с этими продуктами, если они есть в базе.</div>
@@ -401,8 +407,11 @@
                 <p id="meal-pref-error" role="alert" class="meal-pref-error"></p>
                 <button id="meal-pref-save" type="button" class="nx-cta-pill" onclick="saveMealPreferences()">Сохранить и обновить рацион</button>
             </div>
-            <div class="nx-card meal-plan-settings" data-nx-reveal>
-            <div class="meal-card-heading"><div><span class="meal-card-kicker">КАК ГОТОВИМ</span><h2>Настройки плана</h2></div></div>
+            <div class="nx-card meal-plan-settings" id="meal-plan-settings-card" data-nx-reveal>
+            <div class="meal-card-heading">
+                <h2>Настройки плана</h2>
+                <p>Стиль блюд и режимы меню применяются сразу.</p>
+            </div>
 
             <div class="form-label">Стиль блюд</div>
             <div class="sheet-style-row" id="cuisine-style-pills">
@@ -834,7 +843,7 @@
                 <div class="science-row"><span class="nx-text-muted">Формула расчёта</span><strong id="prof-formula-name">Mifflin-St Jeor</strong></div>
                 <div class="science-row"><span class="nx-text-muted">Базовый обмен (BMR)</span><strong class="tabular" id="prof-bmr">0 ккал</strong></div>
                 <div class="science-row"><span class="nx-text-muted">Суточный расход (TDEE)</span><strong class="tabular" id="prof-tdee">0 ккал</strong></div>
-                <div class="science-row"><span class="nx-text-muted">Активный план дня</span><strong class="tabular nx-text-accent" id="prof-target-kcal">0 ккал</strong></div>
+                <div class="science-row"><span class="nx-text-muted">Цель на сегодня</span><strong class="tabular nx-text-accent" id="prof-target-kcal">0 ккал</strong></div>
                 <div class="science-row"><span class="nx-text-muted">Норма БЖУ (г на кг)</span><strong class="tabular" id="prof-macro-ratios">--</strong></div>
             </div>
 

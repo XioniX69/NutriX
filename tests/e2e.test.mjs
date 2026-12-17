@@ -26,14 +26,13 @@ test('mocked Telegram: onboarding, core interactions and responsive layouts', { 
       assert.match(await page.locator('#home-kcal-rem').innerText(), /%$/);
       await ring.press('Space');
       assert.doesNotMatch(await page.locator('#home-kcal-rem').innerText(), /%$/);
-      const homePlan = await page.locator('#home-plan-summary').innerText();
-      assert.match(homePlan, /В меню.*ккал/);
+      assert.equal(await page.locator('#home-plan-summary').count(), 0);
       await page.evaluate(async () => {
         const {getTodayDayIndex} = await import('/src/math.js');
         switchTab('nutrition');
         selectDay(getTodayDayIndex());
       });
-      assert.equal(await page.locator('#nut-plan-summary').innerText(), homePlan);
+      assert.match(await page.locator('#nut-plan-summary').innerText(), /ккал/);
       const firstMeal = page.locator('#meals-container .nx-meal-card-lg').first();
       const gesture = await firstMeal.evaluate(card => {
         const swipe = (type, clientX) => {
@@ -57,7 +56,7 @@ test('mocked Telegram: onboarding, core interactions and responsive layouts', { 
       assert.ok(await page.locator('.nx-sup-chip.is-active').getByText('Персональные данные').isVisible());
       await page.evaluate(() => closeSmartModal());
       await page.locator('#nav-meal-settings').click();
-      assert.equal(await page.locator('#tab-meal-settings h1').textContent(), 'Моё питание');
+      assert.equal(await page.locator('#tab-meal-settings h1').textContent(), 'Настройки меню');
       assert.ok(await page.locator('#nav-meal-settings').evaluate(el => el.classList.contains('active')));
       assert.ok(await page.locator('#pref-favorites').isVisible());
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);

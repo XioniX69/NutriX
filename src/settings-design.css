@@ -1,12 +1,16 @@
 #main-view .nx-next-meal {
-    padding: 12px;
-    background: var(--nx-surface-tint);
+    padding: 10px 14px 0;
+    background: var(--nx-surface);
+}
+
+#main-view #home-meals-preview:has(.nx-cta-pill) {
+    margin-bottom: 14px;
 }
 
 #main-view .nx-next-head {
-    grid-template-columns: minmax(0, 1fr) 64px;
+    grid-template-columns: minmax(0, 1fr) 54px;
     gap: 8px;
-    padding: 0 4px 8px;
+    padding: 0 0 8px;
 }
 
 #main-view .nx-next-head h2 {
@@ -15,25 +19,28 @@
 }
 
 #main-view .nx-next-mascot img {
+    width: 54px;
+    height: 54px;
     transform: scaleX(-1);
 }
 
 #main-view .nx-next-mascot::before {
-    background: var(--nx-surface);
+    display: none;
 }
 
 #main-view .nx-next-menu {
     min-height: 44px;
     display: inline-flex;
     align-items: center;
+    justify-content: center;
+    width: 100%;
+    gap: 6px;
     padding: 0 4px;
     background: transparent;
     border: 0;
     color: var(--nx-mint);
     font-size: 13px;
     font-weight: 650;
-    text-decoration: underline;
-    text-underline-offset: 3px;
     cursor: pointer;
 }
 
@@ -42,8 +49,8 @@
 }
 
 #main-view #tab-meal-settings :is(.meal-preferences, .meal-plan-settings) {
-    padding: 16px;
-    border-radius: 16px;
+    padding: clamp(13px, 4.2vw, 18px);
+    border-radius: 18px;
     scroll-margin-top: 40px;
 }
 
@@ -59,13 +66,15 @@
     place-items: center;
     min-height: 44px;
     padding: 6px 8px;
-    border: 1px solid var(--nx-border);
+    border: 1px solid var(--nx-mint-line);
     border-radius: 12px;
     background: var(--nx-surface-tint);
     color: var(--nx-mint);
-    font-size: 12px;
+    font-size: 13px;
     font-weight: 600;
     text-align: center;
+    text-decoration: none;
+    text-wrap: balance;
 }
 
 #main-view #tab-meal-settings .meal-card-heading {
@@ -96,16 +105,50 @@
     background: var(--nx-bg);
 }
 
+#main-view #tab-meal-settings .meal-pref-input::placeholder {
+    color: var(--nx-text-muted);
+    font-size: 14px;
+}
+
+#main-view #tab-meal-settings textarea.meal-pref-input {
+    min-height: 76px;
+    resize: vertical;
+}
+
 #main-view #tab-meal-settings .meal-pref-grid {
     gap: 8px;
 }
 
 #main-view #tab-meal-settings .sheet-style-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 8px;
-    flex-wrap: wrap;
 }
 
 #main-view #tab-meal-settings .sheet-style-btn {
-    flex: 1 1 auto;
+    flex-direction: column;
+    min-width: 0;
+    gap: 4px;
+    padding-inline: 2px;
     border-radius: 10px;
+}
+
+#main-view #tab-meal-settings .plan-mode-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+#main-view #tab-meal-settings .plan-mode-card {
+    display: flex;
+    flex-direction: column;
+    align-items: start;
+    text-align: left;
+}
+#main-view #tab-meal-settings .pm-sub { font-size: 12px; }
+#main-view #tab-meal-settings .pm-title { flex-wrap: wrap; gap: 4px; }
+#main-view #tab-meal-settings .nx-budget-launch :is(.nx-delivery-title, .nx-delivery-sub) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+@media (max-width: 360px) {
+    #main-view #tab-meal-settings .plan-mode-card { padding: 10px; }
+    #main-view #tab-meal-settings .pm-title { align-items: start; flex-direction: column; }
+    #main-view #tab-meal-settings .sheet-style-btn { font-size: 12px; }
 }

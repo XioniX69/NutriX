@@ -208,10 +208,10 @@ export const NutriXLoader = {
 
 export const NutriXMotion = {
     _tweens: new WeakMap(),
-    _cardObserver: null,
 
     allowsMotion() {
-        return !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        return !document.documentElement.classList.contains("nx-low-power")
+            && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     },
     tweenNumber(el, target, suffix = "", duration = 360) {
         if (!el) return;
@@ -242,42 +242,14 @@ export const NutriXMotion = {
         setTimeout(() => wave.classList.remove("active"), 780);
     },
 
-    observeScreenCards(containerId) {
-        this._cardObserver?.disconnect();
-        this._cardObserver = null;
-        const root = document.getElementById(containerId);
-        if (!root || !window.IntersectionObserver || !this.allowsMotion()) return;
-
-        // A card stays in the layout. Play at most once per viewport entry.
-        const entryOffsets = new WeakMap();
-        const seen = new WeakSet();
-        let openingCount = 0;
-        const reducedEffects = document.documentElement.classList.contains("nx-low-power");
-        this._cardObserver = new IntersectionObserver(entries => {
-            for (const entry of entries) {
-                const card = entry.target;
-                if (!entry.isIntersecting) {
-                    if (entry.rootBounds && entry.boundingClientRect.height > 0) {
-                        entryOffsets.set(card,
-                            entry.boundingClientRect.bottom <= entry.rootBounds.top ? -10 : 10);
-                    }
-                    seen.add(card);
-                    continue;
-                }
-                const opening = !seen.has(card) && openingCount < 2;
-                seen.add(card);
-                if (!opening && (entry.intersectionRatio < 0.06 || !entryOffsets.has(card))) continue;
-                if (opening) openingCount++;
-                const offset = reducedEffects ? 0 : entryOffsets.get(card) ?? 8;
-                entryOffsets.delete(card);
-                if (!this.allowsMotion() || card.contains(document.activeElement)) continue;
-                card.animate?.(
-                    [{ opacity: 0.72, translate: `0 ${offset}px` }, { opacity: 1, translate: "0 0" }],
-                    { duration: reducedEffects ? 150 : 210, easing: "ease-out" }
-                );
-            }
-        }, { threshold: [0, 0.06] });
-        root.querySelectorAll("[data-nx-stagger], [data-nx-reveal]").forEach(card => this._cardObserver.observe(card));
+    // Animate the visible header once. Scrolling long lists doesn't trigger animations.
+    enterScreen(screen) {
+        if (!this.allowsMotion()) return;
+        const heading = screen?.querySelector(".nx-screen-head");
+        heading?.animate?.([
+            { opacity: .68, transform: "translateY(4px)" },
+            { opacity: 1, transform: "translateY(0)" }
+        ], { duration: 160, easing: "ease-out" });
     },
 
     attachSwipe(cardEl, mealId) {
@@ -1046,13 +1018,17 @@ let previousTabBeforeDetail = "nutrition";
 let pendingCatalogRecipeId = null;
 
 export function closeModal(id) {
-    document.getElementById(id)?.classList.add("hidden");
+    const modal = document.getElementById(id);
+    modal?.close?.();
+    modal?.classList.add("hidden");
     haptic("light");
 }
 
 let _tgBackBound = false;
 function handleTelegramBackButton() {
-    if (store.activeDetailMealId) {
+    if (document.getElementById("water-modal")?.open) {
+        closeModal("water-modal");
+    } else if (store.activeDetailMealId) {
         closeMealDetail();
     }
 }
@@ -1077,41 +1053,47 @@ function syncTelegramBackButton(show) {
     } catch (e) {}
 }
 
-export function switchTab(tabName) {
+export function switchTab(tabName, nutritionSubtab = currentNutritionSubtab) {
     clearNikoReaction();
     currentTab = tabName;
     syncTelegramBackButton(false);
     ["home", "nutrition", "meal-settings", "progress", "profile"].forEach(t => {
         document.getElementById(`tab-${t}`)?.classList.toggle("hidden", t !== tabName);
-        document.getElementById(`nav-${t}`)?.classList.toggle("active", t === tabName);
+        const nav = document.getElementById(`nav-${t}`);
+        nav?.classList.toggle("active", t === tabName);
+        if (t === tabName) nav?.setAttribute("aria-current", "page");
+        else nav?.removeAttribute("aria-current");
     });
     document.getElementById("tab-meal-detail")?.classList.add("hidden");
 
     if (tabName === "home") renderHomeOverview();
     else if (tabName === "meal-settings") syncMenuSettingsSheetState();
-    else if (tabName === "nutrition") {
-        if (currentNutritionSubtab === "diary") { renderNutritionDiary(); maybeShowNikoHint("diary"); }
-        else if (currentNutritionSubtab === "groceries") { renderGroceriesList(); maybeShowNikoHint("groceries"); }
-        else renderRecipesCatalog();
-    } else if (tabName === "progress") renderProgressTab();
+    else if (tabName === "nutrition") renderNutritionSubtab(nutritionSubtab);
+    else if (tabName === "progress") renderProgressTab();
     else if (tabName === "profile") renderProfileTab();
 
     syncFamilyGroceryLivePolling();
     window.scrollTo(0, 0);
-    NutriXMotion.observeScreenCards(`tab-${tabName}`);
+    NutriXMotion.enterScreen(document.getElementById(`tab-${tabName}`));
     hapticSelect();
+}
+
+function renderNutritionSubtab(sub) {
+    currentNutritionSubtab = sub;
+    ["diary", "groceries", "recipes"].forEach(s => {
+        document.getElementById(`subtab-${s}`)?.classList.toggle("hidden", s !== sub);
+        const button = document.getElementById(`nut-sub-${s}`);
+        button.classList.toggle("active", s === sub);
+        button.setAttribute("aria-pressed", String(s === sub));
+    });
+    if (sub === "diary") renderNutritionDiary();
+    else if (sub === "groceries") renderGroceriesList();
+    else renderRecipesCatalog();
 }
 
 export function switchNutritionSubtab(sub) {
     clearNikoReaction();
-    currentNutritionSubtab = sub;
-    ["diary", "groceries", "recipes"].forEach(s => {
-        document.getElementById(`subtab-${s}`)?.classList.toggle("hidden", s !== sub);
-        document.getElementById(`nut-sub-${s}`)?.classList.toggle("active", s === sub);
-    });
-    if (sub === "diary") { renderNutritionDiary(); maybeShowNikoHint("diary"); }
-    else if (sub === "groceries") { renderGroceriesList(); maybeShowNikoHint("groceries"); }
-    else renderRecipesCatalog();
+    renderNutritionSubtab(sub);
     syncFamilyGroceryLivePolling();
     hapticSelect();
 }
@@ -1345,11 +1327,11 @@ export function toggleMealEaten(mealId) {
 }
 
 export function pulseHeroRing() {
-    const wrap = document.getElementById("home-ring-wrap");
-    if (!wrap) return;
-    wrap.classList.remove("nx-ring-bump");
-    void wrap.offsetWidth;
-    wrap.classList.add("nx-ring-bump");
+    if (currentTab !== "home" || !NutriXMotion.allowsMotion()) return;
+    document.querySelector("#home-ring-wrap .nx-ring-center")?.animate?.(
+        [{ transform: "scale(.92)" }, { transform: "scale(1)" }],
+        { duration: 190, easing: "ease-out" }
+    );
 }
 
 export function toggleHeroRingView() {
@@ -1547,18 +1529,8 @@ export function renderHomeOverview() {
     const todayIdx = getTodayDayIndex();
     const stats = getDayNutritionStats(todayIdx);
 
-    const firstName = tg?.initDataUnsafe?.user?.first_name;
-    document.getElementById("home-greeting").innerText = "Дневник питания";
-    const subEl = document.getElementById("home-greeting-sub");
-    if (subEl) subEl.hidden = true;
-
-    const avatarBtn = document.getElementById("home-avatar-btn");
-    if (avatarBtn && firstName) avatarBtn.innerText = firstName[0].toUpperCase();
-
     const dateStr = new Date().toLocaleDateString("ru-RU", { weekday: "long", day: "numeric", month: "long" });
     document.getElementById("home-date-label").innerText = dateStr;
-    const streakLabelEl = document.getElementById("home-streak-label");
-    if (streakLabelEl) streakLabelEl.innerText = `Серия: ${formatCountRu(appState.streakDays || 0, "день", "дня", "дней")}`;
     renderHomeStreakTreeCard();
 
     const dayMeta = DAY_TYPE_META[stats.dayType] || DAY_TYPE_META.rest;
@@ -1632,9 +1604,6 @@ export function renderHomeOverview() {
     setMacro("p", stats.eaten.protein, stats.goal.protein);
     setMacro("f", stats.eaten.fat, stats.goal.fat);
     setMacro("c", stats.eaten.carbs, stats.goal.carbs);
-    document.getElementById("home-plan-summary").textContent =
-        formatPlanTargetSummary(stats, appState.weekPlan?.[todayIdx]?.meals);
-
 
     updateHomeBanners();
     updateCompleteDayButton();
@@ -1655,8 +1624,7 @@ export function renderHomeOverview() {
         link.className = "nx-cta-pill";
         link.textContent = "Открыть меню";
         link.addEventListener("click", () => {
-            switchTab("nutrition");
-            switchNutritionSubtab("diary");
+            switchTab("nutrition", "diary");
             selectDay(todayIdx);
         });
         previewBox.appendChild(link);
@@ -1702,10 +1670,12 @@ function syncMenuSettingsSheetState(resetForm = true) {
     const curStyle = appState.user.cuisineStyle || "balanced";
     document.querySelectorAll("#cuisine-style-pills .sheet-style-btn").forEach(b => {
         b.classList.toggle("active", b.dataset.style === curStyle);
+        b.setAttribute("aria-pressed", String(b.dataset.style === curStyle));
     });
     const modes = getUserPlanModes(appState.user);
     document.querySelectorAll("#plan-mode-grid .plan-mode-card").forEach(c => {
         c.classList.toggle("active", modes.includes(c.dataset.mode));
+        c.setAttribute("aria-pressed", String(modes.includes(c.dataset.mode)));
     });
     document.getElementById("plan-mode-reset-btn")?.classList.toggle("hidden", modes.length === 0);
     const cntEl = document.getElementById("plan-modes-counter");
@@ -1811,19 +1781,21 @@ function renderWeekStrip() {
                 : `<span class="nx-day-dot"></span>`)
             : "";
         return `
-            <div class="nx-day-oval ${idx === todayIdx ? "today" : ""} ${idx === store.selectedDayIndex ? "active" : ""}" onclick="selectDay(${idx})">
+            <button type="button" class="nx-day-oval ${idx === todayIdx ? "today" : ""} ${idx === store.selectedDayIndex ? "active" : ""}" aria-pressed="${idx === store.selectedDayIndex}" aria-label="${d.full}, ${dt.getDate()}${idx === todayIdx ? ", сегодня" : ""}${hasSports ? ", " + meta.label : ""}" onclick="selectDay(${idx})">
                 <span class="d-let">${d.short}</span>
                 <span class="d-num">${dt.getDate()}</span>
-                ${hasSports ? `<div class="nx-day-train-badge">${badge}</div>` : ""}
-            </div>`;
+                ${hasSports ? `<span class="nx-day-train-badge">${badge}</span>` : ""}
+            </button>`;
     }).join("");
 }
 
 export function selectDay(dayIdx) {
     if (dayIdx === store.selectedDayIndex) return;
+    const restoreFocus = document.activeElement?.matches(".nx-day-oval:focus-visible");
     store.selectedDayIndex = dayIdx;
     syncSelectedDayMeals();
     renderNutritionDiary();
+    if (restoreFocus) document.querySelector(".nx-day-oval.active")?.focus({ preventScroll: true });
     hapticSelect();
 }
 
@@ -2909,7 +2881,7 @@ export function toggleHideCheckedGroceries() {
     const hideBtn = document.getElementById("btn-hide-checked");
     if (hideBtn) {
         hideBtn.classList.toggle("active-eat", store.hideCheckedGroceries);
-        hideBtn.innerHTML = `${renderIcon(store.hideCheckedGroceries ? "eyeOff" : "eye", { size: 15 })}<span>${store.hideCheckedGroceries ? "Показать" : "Скрыть"}</span>`;
+        hideBtn.innerHTML = `${renderIcon(store.hideCheckedGroceries ? "eyeOff" : "eye", { size: 15 })}<span>${store.hideCheckedGroceries ? "Показать купленное" : "Скрыть купленное"}</span>`;
     }
     renderGroceriesList();
     hapticSelect();
@@ -3066,11 +3038,11 @@ export function renderGroceriesList() {
     renderFamilyGroceryChrome();
 
     const incDays = getIncludedDaysForGrocery();
-    let rangeLbl = "Закупка · Неделя";
+    let rangeLbl = "Вся неделя";
     if (store.groceryPeriod === 1 && incDays.length) {
-        rangeLbl = `Закупка · ${incDays[0].full}`;
+        rangeLbl = incDays[0].full;
     } else if (store.groceryPeriod === 3 && incDays.length >= 2) {
-        rangeLbl = `Закупка · ${incDays[0].short}–${incDays[incDays.length - 1].short}`;
+        rangeLbl = `${incDays[0].short}–${incDays[incDays.length - 1].short}`;
     }
     const titleEl = document.getElementById("grocery-range-title");
     if (titleEl) titleEl.innerText = rangeLbl;
@@ -3328,7 +3300,24 @@ export function quickAddWater250() {
 
 export function openWaterModal() {
     renderWaterModal();
-    document.getElementById("water-modal").classList.remove("hidden");
+    const modal = document.getElementById("water-modal");
+    modal.classList.remove("hidden");
+    modal.onkeydown = event => {
+        if (event.key !== "Tab") return;
+        const first = modal.querySelector(".water-glass-btn");
+        const last = modal.querySelector(".btn-submit");
+        if (event.target === (event.shiftKey ? first : last)) {
+            event.preventDefault();
+            (event.shiftKey ? last : first).focus();
+        }
+    };
+    modal.oncancel = event => {
+        event.preventDefault();
+        closeModal("water-modal");
+    };
+    modal.onclose = () => syncTelegramBackButton(Boolean(store.activeDetailMealId));
+    modal.showModal();
+    syncTelegramBackButton(true);
     haptic("light");
 }
 
@@ -3384,6 +3373,7 @@ export function renderWaterModal() {
     document.getElementById("wm-rem-text").innerText = remMl > 0 ? `До цели осталось ${remMl} мл` : "Суточная норма воды выполнена";
 
     const hist = (appState.waterHistory?.[today] || []).slice().reverse();
+    document.getElementById("wm-undo").disabled = !hist.length;
     document.getElementById("wm-history-list").innerHTML = hist.length
         ? hist.map(h => {
             const val = Number(h.ml ?? h.effMl) || 0;

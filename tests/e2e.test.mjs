@@ -20,6 +20,7 @@ test('mocked Telegram: onboarding, core interactions and responsive layouts', { 
       await page.route('**/*', route => route.request().url().startsWith(base) ? route.continue() : route.abort());
       await page.goto(`${base}/?demo=1`, {waitUntil:'domcontentloaded'});
       await page.locator('#nav-meal-settings').waitFor({state:'visible',timeout:30000});
+      assert.equal(await page.locator('#home-greeting').isVisible(), false);
       const ring = page.getByRole('button', {name:'Переключить вид кольца КБЖУ'});
       assert.equal(await ring.locator('#home-kcal-rem').count(), 0);
       await ring.press('Enter');
@@ -181,6 +182,7 @@ test('mocked Telegram: onboarding, core interactions and responsive layouts', { 
         }
       }
       await page.evaluate(() => { switchTab('home'); quickAddWater250(); });
+      assert.equal(await page.locator('#home-greeting').innerText(), 'Привет, Test!');
       assert.ok(await page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('nutrix_v8_state')).waterLog).some(v => v >= .25)));
       await page.evaluate(() => { switchTab('nutrition'); switchNutritionSubtab('diary'); selectDay(0); });
       await page.evaluate(() => { document.querySelector('#nx-niko-stage-close')?.click(); document.querySelector('#nx-niko-coach-close')?.click(); });

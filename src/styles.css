@@ -1778,7 +1778,7 @@ body {
 .grocery-prog-line .text-btn { min-height: 44px; margin-block: -8px; }
 .grocery-toolbar {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
     margin-top: 8px;
 }
@@ -1787,7 +1787,6 @@ body {
 .grocery-add-bar .form-input::placeholder { color: var(--nx-text-muted); }
 #subtab-groceries .nx-delivery-sub { white-space: normal; }
 @media (max-width: 365px) {
-    .grocery-toolbar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .grocery-top-line .period-btn { padding-inline: 7px; }
     .grocery-top-line .grocery-range-title { font-size: 14px; }
 }
@@ -5301,13 +5300,13 @@ html.nx-low-power .store-bottom-bar {
 [data-theme="obsidian"] {
     --nx-niko-scrim: rgba(7, 10, 9, 0.78);
     --nx-niko-stage-bg: rgba(10, 14, 12, 0.92);
-    --nx-niko-ring-glow: rgba(94, 194, 138, 0.36);
+    --nx-niko-ring-glow: rgba(94, 194, 138, 0.12);
 }
 
 [data-theme="daylight"] {
     --nx-niko-scrim: rgba(15, 22, 19, 0.62);
     --nx-niko-stage-bg: rgba(246, 245, 240, 0.94);
-    --nx-niko-ring-glow: rgba(23, 75, 56, 0.32);
+    --nx-niko-ring-glow: rgba(23, 75, 56, 0.09);
 }
 
 .niko-sprite.is-flipped,
@@ -5325,15 +5324,9 @@ html.nx-low-power .store-bottom-bar {
     100% { opacity: 1; transform: scale(1) translate3d(0, 0, 0); }
 }
 
-@keyframes nikoRingPulse {
-    0%, 100% { box-shadow: 0 0 0 2px var(--nx-mint), 0 0 18px var(--nx-niko-ring-glow); }
-    50% { box-shadow: 0 0 0 4px var(--nx-mint), 0 0 28px var(--nx-niko-ring-glow); }
-}
-
 @keyframes nikoRingNudge {
-    0% { box-shadow: 0 0 0 2px var(--nx-mint), 0 0 18px var(--nx-niko-ring-glow); }
-    35% { box-shadow: 0 0 0 6px var(--nx-mint), 0 0 34px var(--nx-niko-ring-glow); }
-    100% { box-shadow: 0 0 0 2px var(--nx-mint), 0 0 18px var(--nx-niko-ring-glow); }
+    0%, 100% { box-shadow: 0 0 0 2px var(--nx-mint); }
+    35% { box-shadow: 0 0 0 3px var(--nx-mint); }
 }
 
 .niko-breathe.is-flipped {
@@ -5388,8 +5381,7 @@ html.nx-low-power .store-bottom-bar {
     left: 0;
     z-index: 3;
     pointer-events: none;
-    box-shadow: 0 0 0 2px var(--nx-mint), 0 0 20px var(--nx-niko-ring-glow);
-    animation: nikoRingPulse 2.4s ease-in-out infinite;
+    box-shadow: 0 0 0 2px var(--nx-mint);
     transition: transform 260ms var(--nx-ease-smooth),
                 width 260ms var(--nx-ease-smooth),
                 height 260ms var(--nx-ease-smooth);
@@ -7170,7 +7162,7 @@ html.nx-low-power .nav-item::before {
     width: 320px;
     height: 190px;
     transform: translateX(-50%);
-    background: radial-gradient(ellipse at center, rgba(16, 229, 155, 0.34) 0%, rgba(34, 211, 238, 0.18) 45%, transparent 72%);
+    background: radial-gradient(ellipse at center, rgba(119, 189, 144, 0.12), transparent 70%);
     pointer-events: none;
     filter: blur(14px);
 }
@@ -8694,7 +8686,7 @@ html.nx-low-power .nav-item::before {
 
 /* Непрозрачная навигация читается поверх контента и не требует постоянного blur. */
 .bottom-nav {
-    background: var(--nx-bg);
+    background: var(--nx-nav-bg);
     border-top: 1px solid var(--nx-border);
     box-shadow: none;
     backdrop-filter: none;
@@ -8743,17 +8735,18 @@ html:has(#water-modal[open]) { overflow: hidden; }
 
 /* Нейтральные поверхности и акценты для показателей дневника. */
 :root {
-    --nx-brand-graphite: #0F0F0F;
-    --nx-brand-mint: #4BD07D;
+    --nx-brand-graphite: #111410;
+    --nx-brand-mint: #BDE784;
     --nx-brand-paper: #FDFDFD;
 }
 :root, [data-theme="obsidian"] {
-    --nx-bg: #101412; --nx-surface: #1b211f; --nx-surface-2: #252d2a;
-    --nx-text: #f5f9f7; --nx-text-muted: #b6c4be;
-    --nx-border: #303b36; --nx-border-strong: #50615a;
-    --nx-mint: var(--nx-brand-mint); --nx-mint-2: #80e7a7; --nx-on-mint: var(--nx-brand-graphite);
-    --nx-surface-tint: #193c2c; --nx-nav-bg: #151b18;
-    --nx-mint-line: #3d7352; --nx-specular: none;
+    --nx-bg: #101113; --nx-surface: #191b1e; --nx-surface-2: #23262a;
+    --nx-text: #f5f6f1; --nx-text-muted: #b5bab7;
+    --nx-border: #303337; --nx-border-strong: #515650;
+    --nx-mint: var(--nx-brand-mint); --nx-mint-2: #dcffab; --nx-on-mint: var(--nx-brand-graphite);
+    --nx-surface-tint: #252e20; --nx-nav-bg: #181a1c;
+    --nx-mint-line: #566c3d; --nx-specular: none;
+    --nx-card-light: #25282c;
     --nx-shadow: none;
     --nx-water-card: #192c35; --nx-water-border: #324d58;
     --nx-activity-card: #203126; --nx-activity-border: #3f644d;
@@ -8761,12 +8754,13 @@ html:has(#water-modal[open]) { overflow: hidden; }
     --nx-streak-art: #3f4530;
 }
 [data-theme="daylight"] {
-    --nx-bg: #f3f7f5; --nx-surface: #fff; --nx-surface-2: #edf3ef;
+    --nx-bg: #f3f4ee; --nx-surface: #fff; --nx-surface-2: #eef0e8;
     --nx-text: var(--nx-brand-graphite); --nx-text-muted: #506057;
     --nx-border: #dce3de; --nx-border-strong: #c1d2c7;
-    --nx-mint: #116337; --nx-mint-2: #15763f; --nx-on-mint: #fff;
-    --nx-surface-tint: #def6e7; --nx-nav-bg: var(--nx-brand-paper);
-    --nx-mint-line: #9bcab1;
+    --nx-mint: #386117; --nx-mint-2: #456f22; --nx-on-mint: #fff;
+    --nx-surface-tint: #e8f3d9; --nx-nav-bg: var(--nx-brand-paper);
+    --nx-mint-line: #a7be90;
+    --nx-card-light: #f7f8f2;
     --nx-fat: #914e05; --nx-carb: #106990; --nx-warning: #8b4e04; --nx-danger: #ae2444;
     --nx-water-card: #def3ff; --nx-water-border: #b9e3f8;
     --nx-activity-card: #dff6e5; --nx-activity-border: #bce2c7;
@@ -8893,23 +8887,23 @@ body:has(.nx-demo-banner) #main-view { padding-top: 24px; }
 
 /* Дневной баланс и кольцо прогресса используют одну палитру в обеих темах. */
 #main-view .nx-ring-card {
-    --nx-text: #f6fff9;
-    --nx-text-muted: #c3d8cf;
+    --nx-text: #fcfff6;
+    --nx-text-muted: #c6cdbe;
     --nx-border: #ffffff26;
-    --nx-mint: #71edaa;
+    --nx-mint: #c6e8a1;
     --nx-danger: #ffbcb9;
     --nx-warning: #ffdf9f;
-    --nx-protein: #8defbe;
+    --nx-protein: #d3f5a3;
     --nx-fat: #ffd18a;
     --nx-carb: #9ddcff;
     grid-template-columns: minmax(0, 1fr) clamp(106px, 32vw, 136px);
     gap: 0 8px;
     padding: clamp(14px, 4.5vw, 19px);
     color: var(--nx-text);
-    background: radial-gradient(ellipse at 93% 4%, #226345 0%, transparent 55%),
-        linear-gradient(140deg, #173f31, #102b24 75%);
-    border: 1px solid #37644f;
+    background: linear-gradient(145deg, #222b23, #1a1e23 88%);
+    border: 1px solid #39463a;
     border-radius: 24px;
+    box-shadow: inset 0 1px 0 #ffffff14;
 }
 #main-view .nx-ring-head {
     grid-area: 1 / 1;
@@ -8917,7 +8911,7 @@ body:has(.nx-demo-banner) #main-view { padding-top: 24px; }
     padding: 0;
     border: 0;
 }
-#main-view .nx-ring-title { font-size: 14px; line-height: 1.3; flex-wrap: wrap; }
+#main-view .nx-ring-title { color: var(--nx-text-muted); font-size: 13px; line-height: 1.3; flex-wrap: wrap; }
 #main-view .nx-ring-footer {
     align-self: start;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -8926,7 +8920,7 @@ body:has(.nx-demo-banner) #main-view { padding-top: 24px; }
 #main-view .nx-ring-footer > :first-child { grid-column: 1 / -1; }
 #main-view .nx-ring-footer #home-kcal-rem {
     color: var(--nx-text);
-    font-size: clamp(32px, 10.5vw, 44px);
+    font-size: clamp(38px, 11.8vw, 52px);
     line-height: 1.05;
     margin-top: 4px;
     letter-spacing: -.04em;
@@ -8940,13 +8934,13 @@ body:has(.nx-demo-banner) #main-view { padding-top: 24px; }
 }
 #main-view .nx-ring-wrap:active { background: transparent; transform: scale(.96); }
 #main-view .nx-ring-track { stroke: #ffffff26; }
-#main-view .nx-ring-track, #main-view .nx-ring-progress { stroke-width: 13; }
+#main-view .nx-ring-track, #main-view .nx-ring-progress { stroke-width: 9; }
 #main-view .nx-ring-progress { transition: stroke-dashoffset 360ms var(--nx-ease-smooth), stroke 170ms ease; }
-.nx-ring-scale { fill: none; stroke: #a5ffce; opacity: .55; stroke-width: 3; stroke-dasharray: .55 3.45; }
+.nx-ring-scale { fill: none; stroke: #d7f3ad; opacity: .42; stroke-width: 3; stroke-dasharray: .55 3.45; }
 #main-view .nx-ring-center { gap: 5px; inset: 0 13%; color: var(--nx-mint); }
 #main-view .nx-ring-pct { text-align: center; font-weight: 650; line-height: 1.2; }
 #main-view .nx-ring-card .nx-hero-macros {
-    gap: 12px;
+    gap: 8px;
     padding: 16px 0 0;
     border: 0;
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -8959,15 +8953,17 @@ body:has(.nx-demo-banner) #main-view { padding-top: 24px; }
     flex-wrap: wrap;
     gap: 2px 4px;
     position: relative;
-    padding: 0 0 10px;
-    border: none;
+    padding: 8px 8px 12px;
+    border: 1px solid #ffffff19;
+    border-radius: 11px;
+    background: #090c101f;
 }
 #main-view .nx-ring-card .nx-hero-macro-col:nth-child(2) { --macro-ink: var(--nx-fat); }
 #main-view .nx-ring-card .nx-hero-macro-col:nth-child(3) { --macro-ink: var(--nx-carb); }
 #main-view .nx-ring-card .nx-macro-lbl { width: 100%; margin: 0; color: var(--macro-ink); }
 #main-view .nx-ring-card .nx-macro-num { font-size: 15px; }
 #main-view .nx-ring-card .nx-macro-of { margin: 0; font-size: 12px; color: var(--nx-text-muted); white-space: nowrap; }
-#main-view .nx-ring-card .nx-bar-track { position: absolute; inset: auto 0 0; height: 5px; background-color: #ffffff29; }
+#main-view .nx-ring-card .nx-bar-track { position: absolute; inset: auto 8px 5px; width: auto; height: 3px; background-color: #ffffff29; }
 #main-view .nx-ring-card .nx-bar-fill { background: var(--macro-ink); }
 @media (max-width: 355px) {
     #main-view .nx-ring-card .nx-hero-macros { gap: 8px; }
@@ -9039,7 +9035,7 @@ body:has(.nx-demo-banner) #main-view { padding-top: 24px; }
     text-align: center;
     white-space: normal;
 }
-.nx-day-energy-compact .nx-bar-track { grid-area: track; margin: 6px 0; background: var(--nx-mint-line); }
+.nx-day-energy-compact .nx-bar-track { grid-area: track; margin: 6px 0; background: var(--nx-border); }
 .nx-day-energy-compact .nx-bento-macros { grid-area: macros; margin: 0; }
 .nx-day-energy-compact .nx-plan-summary { grid-area: plan; margin-top: 6px; padding-top: 7px; border-color: var(--nx-mint-line); }
 #main-view .nx-day-energy-compact .nx-bento-num, #main-view .meal-card-kicker { color: var(--nx-mint); }
@@ -9059,14 +9055,19 @@ body:has(.nx-demo-banner) #main-view { padding-top: 24px; }
 #main-view .nx-avatar-btn, #main-view .nx-icon-circle { background-color: var(--nx-surface-tint); }
 
 .bottom-nav .nav-item { min-height: 51px; font-size: clamp(10px, 2.85vw, 12px); gap: 5px; letter-spacing: -.01em; }
-.bottom-nav .nav-item::before, .bottom-nav .nav-item::after { display: none; }
+.bottom-nav .nav-item::after { display: none; }
+.bottom-nav .nav-item.active::before {
+    display: block;
+    inset: 0 auto auto 50%;
+    width: 20px;
+    height: 2px;
+    transform: translateX(-50%);
+    border-radius: 0 0 4px 4px;
+    background: var(--nx-mint);
+}
 .bottom-nav .nav-item.active .nx-icon {
-    box-sizing: content-box;
-    padding: 4px 11px;
-    margin: -4px -11px;
-    border-radius: 12px;
-    color: var(--nx-brand-graphite);
-    background-color: var(--nx-brand-mint);
+    color: var(--nx-mint);
+    background: transparent;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -9276,4 +9277,109 @@ html.nx-low-power .nx-tile-meter > span { transition: none; }
 }
 #main-view #meals-container .nx-meal-card-lg[data-swipe-intent="swap"] {
     border-color: var(--nx-water-accent);
+}
+
+/* Мобильные поверхности, выбранные состояния и шкала заголовков. */
+#main-view .nx-h1 {
+    font-size: clamp(27px, 8vw, 34px);
+    font-weight: 710;
+    letter-spacing: -.04em;
+    line-height: 1.08;
+}
+#main-view .nx-home-head .nx-h1 { font-size: clamp(27px, 8vw, 34px); }
+#main-view .nx-screen-head { margin-bottom: 16px; }
+#main-view .nx-home-head .nx-brand-bar { margin-bottom: 8px; }
+#home-date-label { font-weight: 550; }
+.nx-home-greeting {
+    margin-top: 6px;
+    color: var(--nx-text-muted);
+    font-size: 14px;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+
+#main-view :is(.nx-next-meal, .grocery-hero-v10, .grocery-dept-card, .nx-settings-group),
+#main-view #tab-meal-settings :is(.meal-preferences, .meal-plan-settings) {
+    background-color: var(--nx-surface);
+    border-color: var(--nx-border);
+    border-radius: 21px;
+}
+#main-view .nx-next-head h2 { font-size: 18px; font-weight: 690; }
+#main-view .nx-next-head p { font-size: 13px; }
+#main-view .nx-next-meal .mc-dish-title { font-size: 17px; font-weight: 660; line-height: 1.28; }
+#main-view .nx-next-meal .nx-next-menu { justify-content: flex-start; }
+#main-view :is(.nx-next-meal, #meals-container) .mc-icon-btn {
+    background-color: var(--nx-surface-2);
+    border: 1px solid var(--nx-border);
+    border-radius: 12px;
+}
+
+#main-view .nx-seg-bar {
+    gap: 4px;
+    border-radius: 16px;
+    padding: 4px;
+    background: var(--nx-surface);
+}
+#main-view .nx-seg-btn { border: 1px solid transparent; border-radius: 11px; }
+#main-view .nx-seg-btn.active { border-color: var(--nx-mint-line); }
+.nx-week-ovals { gap: 5px; }
+.nx-day-oval { min-height: 60px; border-radius: 13px; }
+.nx-day-oval.active {
+    color: var(--nx-text);
+    background: var(--nx-surface-tint);
+    border-color: var(--nx-mint);
+}
+.nx-day-oval.active .d-let { color: var(--nx-mint); opacity: 1; }
+.nx-day-oval.active .nx-day-dot { background: var(--nx-mint); }
+#main-view .nx-day-energy-compact {
+    background: linear-gradient(150deg, var(--nx-surface-tint), var(--nx-surface) 68%);
+    border-color: var(--nx-border-strong);
+    border-radius: 20px;
+}
+#main-view .nx-day-energy-compact .nx-bento-num { font-size: clamp(27px, 8vw, 36px); }
+
+#main-view .grocery-hero-v10 {
+    background-image: linear-gradient(145deg, var(--nx-card-light), transparent 72%);
+}
+#main-view .grocery-toolbar .btn-small {
+    background-color: var(--nx-surface-2);
+    border: 1px solid var(--nx-border);
+    border-radius: 12px;
+}
+#main-view .grocery-toolbar .btn-small.active-eat { border-color: var(--nx-mint); }
+#main-view .dept-header {
+    color: var(--nx-text-muted);
+    font-size: 12px;
+    letter-spacing: .045em;
+}
+#main-view .grocery-row { padding-block: 12px; }
+#main-view .g-pack-main { font-size: 15px; }
+#main-view .g-meta-dishes { line-height: 1.4; }
+
+#main-view #tab-meal-settings :is(.meal-pref-input, .plan-mode-card) { border-radius: 12px; }
+#main-view #tab-meal-settings .nx-settings-jumps a {
+    color: var(--nx-text);
+    background: var(--nx-surface);
+    border-color: var(--nx-border-strong);
+}
+#main-view .nx-settings-row { min-height: 52px; }
+.nx-v15-prog-row .nx-v15-pill { min-height: 44px; border-radius: 13px; }
+#main-view #tab-progress .nx-card:has(#prog-bar-chart) {
+    background: linear-gradient(155deg, var(--nx-card-light), var(--nx-surface) 58%);
+    border-radius: 21px;
+}
+#main-view #tab-progress .prog-big-num {
+    font-size: 34px;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -.04em;
+}
+#main-view #tab-profile .nx-card.tint {
+    background: linear-gradient(145deg, var(--nx-surface-tint), var(--nx-surface) 76%);
+    border-radius: 21px;
+}
+#main-view #tab-profile .bio-grid { border-radius: 21px; }
+.bottom-nav .nx-icon { stroke-width: 1.75; }
+.bottom-nav .icon-duotone { fill-opacity: 0; }
+@media (prefers-reduced-motion: reduce) {
+    .nx-day-oval, .custom-checkbox { transition: none; }
 }

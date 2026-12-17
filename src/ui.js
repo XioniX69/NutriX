@@ -1529,6 +1529,11 @@ export function renderHomeOverview() {
     const todayIdx = getTodayDayIndex();
     const stats = getDayNutritionStats(todayIdx);
 
+    const firstName = tg?.initDataUnsafe?.user?.first_name?.trim();
+    const greeting = document.getElementById("home-greeting");
+    greeting.textContent = firstName ? `Привет, ${firstName}!` : "";
+    greeting.classList.toggle("hidden", !firstName);
+
     const dateStr = new Date().toLocaleDateString("ru-RU", { weekday: "long", day: "numeric", month: "long" });
     document.getElementById("home-date-label").innerText = dateStr;
     renderHomeStreakTreeCard();

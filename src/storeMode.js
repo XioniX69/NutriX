@@ -40,6 +40,7 @@ import {
 } from "./family.js";
 import {
     rebuildGroceryList,
+    groceryPriceLabel,
     findInlineSubs,
     DEFAULT_DEPT_ORDER,
     getAllManagedDepartments
@@ -700,7 +701,7 @@ export function renderStoreModeView() {
                     const encAlt = encodeURIComponent(item.alt || "").replace(/'/g, "%27");
                     const packMain = item.packLabel || (item.weight > 0 ? `${item.weight} г` : "по вкусу");
                     const packSub = item.gramsSub
-                        ? `<div class="store-pack-sub ${item.checkHome ? "home-hint" : ""}">${escapeHtml(item.gramsSub)}</div>`
+                        ? `<div class="store-pack-sub ${item.checkHome ? "home-hint" : ""}">${escapeHtml(item.gramsSub).replaceAll(" · ", "<br>")}</div>`
                         : "";
                     const noteHtml = item.note
                         ? `<div class="store-item-note">${escapeHtml(item.note)}</div>`
@@ -724,6 +725,7 @@ export function renderStoreModeView() {
                         <div class="store-pack-col">
                             <div class="store-pack-main">${escapeHtml(packMain)}</div>
                             ${packSub}
+                            <div class="g-pack-price">${groceryPriceLabel(item.purchase)}</div>
                         </div>
                         <button type="button" class="store-more-btn" aria-label="Действия с товаром">${renderIcon("moreHorizontal", { size: 18 })}</button>
                     `;
@@ -951,6 +953,10 @@ export function openStoreItemActions(encName, encAlt = "") {
 
     const hasSubs = findInlineSubs(name, alt).length > 0;
     document.getElementById("store-act-sub-btn")?.classList.toggle("hidden", !hasSubs);
+    document.getElementById("store-act-inputs-btn").onclick = () => {
+        document.getElementById("store-item-actions-modal")?.classList.add("hidden");
+        window.openGroceryInputs(encName);
+    };
 
     document.getElementById("store-item-actions-modal")?.classList.remove("hidden");
     haptic("light");
@@ -1081,12 +1087,14 @@ export function renderPantryModal() {
     const listEl = document.getElementById("pantry-items-list");
     if (!listEl) return;
     const allKeys = Object.keys(appState.pantryItems || {}).filter(k => appState.pantryItems[k]);
-    if (!allKeys.length) {
+    const covered = (appState.pantryActiveList || []).filter(it => !appState.pantryItems?.[it.name]);
+    document.getElementById("pantry-clear-btn")?.classList.toggle("hidden", !allKeys.length);
+    if (!allKeys.length && !covered.length) {
         listEl.innerHTML = `<div class="hint-ref-box nx-text-center">Список «Есть дома» пуст. Отмечай продукты в магазине через «⋯», чтобы скрыть то, что уже есть на кухне.</div>`;
         return;
     }
     listEl.innerHTML = allKeys.map(name => {
-        const enc = encodeURIComponent(name);
+        const enc = encodeURIComponent(name).replace(/'/g, "%27");
         return `
             <div class="saved-meal-row" onclick="restorePantryItem('${enc}')">
                 <div class="nx-flex-1">
@@ -1095,7 +1103,14 @@ export function renderPantryModal() {
                 </div>
                 <span class="precision-pill">Вернуть</span>
             </div>`;
-    }).join("");
+    }).join("") + covered.map(({ name, purchase }) => `
+        <button type="button" class="saved-meal-row nx-w-full" onclick="closeModal('pantry-modal'); openGroceryInputs('${encodeURIComponent(name).replace(/'/g, "%27")}')">
+            <span class="nx-flex-1">
+                <span class="cloud-sync-title">${escapeHtml(name)}</span>
+                <span class="ing-meta">Дома ${purchase.stockGrams} г · останется ${purchase.leftoverGrams} г</span>
+            </span>
+            <span class="precision-pill">Цена и запас</span>
+        </button>`).join("");
 }
 
 export function restorePantryItem(encName) {
@@ -1117,7 +1132,7 @@ export function clearAllPantryItems() {
     renderPantryModal();
     if (store.inStoreFullscreen) renderStoreModeView();
     smHooks.onGroceriesChanged?.();
-    smHooks.onToast?.("Все продукты возвращены в список покупок");
+    smHooks.onToast?.("Отметки «Есть дома» сняты");
     haptic("light");
 }
 

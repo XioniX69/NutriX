@@ -6,7 +6,7 @@
 
 import { getTodayDayIndex } from "./math.js";
 import { tg, appState, store, haptic } from "./storage.js";
-import { estimateGroceryBudgetAndSavings } from "./planner.js";
+import { estimateWeeklyMenuBudget, formatGroceryRub } from "./planner.js";
 import { NIKO_POSES } from "./mascot.js";
 
 let _hooks = {
@@ -86,12 +86,9 @@ export async function generateAndShareStoryCard() {
     const eatenProt = Math.round(meals.filter(m => m.eaten).reduce((s, m) => s + (Number(m.protein) || 0), 0));
     const targetKcal = Math.round(Number(appState.targets?.dailyKcal) || 2000);
     const streak = Math.max(1, Math.round(Number(appState.streakDays) || 1));
-    const flatGroc = Array.isArray(appState.groceryList)
-        ? appState.groceryList
-        : Object.entries(appState.groceryList || {}).reduce((all, [dept, arr]) => all.concat(Array.isArray(arr) ? arr.map(it => ({ ...it, dept, rawGrams: Number(it.weight || 200) })) : []), []);
-    const pantryNames = Object.keys(appState.pantryItems || {}).filter(k => appState.pantryItems[k]);
-    const pantryActive = Array.isArray(appState.pantryActiveList) ? appState.pantryActiveList.map(it => ({ ...it, rawGrams: Number(it.weight || 200), inFridge: true })) : [];
-    const budget = estimateGroceryBudgetAndSavings([...flatGroc, ...pantryActive], pantryNames);
+    const budget = estimateWeeklyMenuBudget();
+    const budgetValue = value => budget.itemsCount && !budget.unknownCount
+        ? formatGroceryRub(value, budget.approximateCount) : "Нет данных";
 
     // Заголовок достижения
     ctx.fillStyle = "#F3F6FA";
@@ -113,8 +110,8 @@ export async function generateAndShareStoryCard() {
     const stats = [
         { label: "СЕГОДНЯ", val: `${eatenKcal || targetKcal} ккал`, x: 295, y: 1150 },
         { label: "БЕЛОК", val: `${eatenProt || Math.round(appState.targets?.protein || 130)} г`, x: 785, y: 1150 },
-        { label: "БЮДЖЕТ НЕДЕЛИ", val: budget.estimatedRub ? `~${budget.estimatedRub} ₽` : "По плану", x: 295, y: 1340 },
-        { label: "СЭКОНОМЛЕНО ДОМА", val: `${budget.savedRub} ₽`, x: 785, y: 1340 }
+        { label: "ПОКУПКИ НА НЕДЕЛЮ", val: budgetValue(budget.estimatedRub), x: 295, y: 1340 },
+        { label: "ПО НУЖНОМУ ВЕСУ", val: budgetValue(budget.usedRub), x: 785, y: 1340 }
     ];
 
     for (const s of stats) {

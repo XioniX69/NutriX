@@ -336,8 +336,8 @@ export function parseLiteMasterJson(lite) {
             return {
                 step_number: i + 1,
                 stage_name: sp > 0 ? full.slice(0, sp) : `Шаг ${i + 1}`,
-                duration_min: 5,
-                temperature_c: row[4] || 100,
+                duration_min: row[11]?.length === 1 ? (row[3] || 5) : 5,
+                temperature_c: row[4] ?? 100,
                 instruction: sp > 0 ? full.slice(sp + 1).trim() : full
             };
         });
@@ -355,8 +355,8 @@ export function parseLiteMasterJson(lite) {
             total_time_min: totalMin,
             prep_time_min: prepMin,
             cook_time_min: Math.max(0, totalMin - prepMin),
-            cooking_temperature_c: row[4] || 100,
-            shelf_life_hours: row[5] || 48,
+            cooking_temperature_c: row[4] ?? 100,
+            shelf_life_hours: row[5] ?? 48,
             goal_tags_ru: decodeBitmask(row[6] || 0, goals),
             dietary_tags_ru: decodeBitmask(row[7] || 0, diets),
             allergens_ru: decodeBitmask(row[8] || 0, algs),
@@ -451,7 +451,7 @@ export async function initCookingGuides() {
     return false;
 }
 
-export async function tryAutoFetchMasterDb(notifyUser = false) {
+export async function tryAutoFetchMasterDb(notifyUser = false, appendToCached = false) {
     const paths = ["./nutrix_db_lite_5500.json", "./nutrix_db_lite_2000.json"];
     for (const path of paths) {
         try {
@@ -460,8 +460,16 @@ export async function tryAutoFetchMasterDb(notifyUser = false) {
             const json = await res.json();
             const parsed = json?.v === "4-lite" ? parseLiteMasterJson(json) : parseRelationalMasterJson(json);
             if (parsed && parsed.length > 0) {
-                store.MASTER_RECIPES_DB = parsed;
-                await saveMasterDbToIndexedDb(parsed, store.DYNAMIC_SUBS_V4);
+                if (appendToCached) {
+                    const release = parsed.filter(recipe => /^RU-(?:RCP|DAILY)-/.test(recipe.recipe_id));
+                    if (!release.some(recipe => recipe.recipe_id === "RU-DAILY-0130")) continue;
+                    const releasedIds = new Set(release.map(recipe => recipe.recipe_id));
+                    const localRecipes = store.MASTER_RECIPES_DB.filter(recipe => !releasedIds.has(recipe.recipe_id));
+                    store.MASTER_RECIPES_DB = release.concat(localRecipes);
+                } else {
+                    store.MASTER_RECIPES_DB = parsed;
+                }
+                await saveMasterDbToIndexedDb(store.MASTER_RECIPES_DB, store.DYNAMIC_SUBS_V4);
                 hooks.onDbUpdated?.();
                 CloudSync.rehydratePendingWeek();
                 if (notifyUser) hooks.onToast?.(`База обновлена: ${parsed.length} рецептов`);
@@ -481,6 +489,9 @@ export async function initMasterDatabase() {
         if (Array.isArray(cached.subs) && cached.subs.length) store.DYNAMIC_SUBS_V4 = cached.subs;
         hooks.onDbUpdated?.();
         CloudSync.rehydratePendingWeek();
+        if (!store.MASTER_RECIPES_DB.some(recipe => recipe.recipe_id === "RU-DAILY-0130")) {
+            await tryAutoFetchMasterDb(false, true);
+        }
         return true;
     }
     hooks.onDbUpdated?.();
@@ -854,7 +865,7 @@ export const CloudSync = {
                     missingIds++;
                     return null;
                 }
-                const sc = hooks.scaleMasterRecipeToMeal(master, row[1], row[2], mealId, row[4]);
+                const sc = hooks.scaleMasterRecipeToMeal(master, row[1], row[2], mealId, row[4], { restore: true });
                 if (row.length >= 10 && row.slice(7, 10).every(v => typeof v === "number" && Number.isFinite(v) && v >= 0)) {
                     sc.kcal = Number(row[4]); sc.protein = Number(row[7]); sc.fat = Number(row[8]); sc.carbs = Number(row[9]);
                 }
@@ -1425,7 +1436,7 @@ export async function loadProductCatalog() {
                 p100: r[8] || 0,
                 f100: r[9] || 0,
                 c100: r[10] || 0,
-                fiber100: r[11] || 0,
+                fiber100: r[11] ?? null,
                 _search: `${r[1]} ${r[2] || ""}`.toLowerCase()
             }));
             store.PRODUCT_CATALOG = items;

@@ -17,6 +17,7 @@ import { renderIcon } from "./icons.js";
 import {
     escapeHtml,
     escapeInlineJsString,
+    formatRetailPack,
     getTodayDayIndex,
     getTodayStr,
     computeAdaptiveTdeeAdjustment,
@@ -42,6 +43,10 @@ import {
     rankRecipesByFridge,
     computeZeroGuiltRebalance,
     estimateGroceryBudgetAndSavings,
+    estimateWeeklyMenuBudget,
+    calculateGroceryPurchase,
+    formatGroceryRub,
+    groceryBudgetNote,
     scaleMasterRecipeToMeal,
     rebuildUneatenMealsForWeek,
     rebuildGroceryList,
@@ -112,6 +117,113 @@ function getPantryNamesList() {
 
 function getUncheckedGroceries() {
     return getFlattenedGroceries().filter(it => !it.checked && !it.inFridge && !it.isDeferred);
+}
+
+export function openGroceryInputs(encName) {
+    const name = decodeURIComponent(encName);
+    const item = [...getFlattenedGroceries(), ...(appState.pantryActiveList || [])].find(it => it.name === name);
+    if (!item) return;
+    const saved = appState.groceryInputs?.[name] || {};
+    const defaultSize = formatRetailPack(name, item.weight).packGrams;
+    const period = store.groceryPeriod === 7 ? "неделю" : store.groceryPeriod === 3 ? "3 дня" : "1 день";
+    const field = (id, label, value, min) => `
+        <label class="form-label" for="grocery-${id}">${label}
+            <input class="form-input" id="grocery-${id}" type="number" inputmode="numeric" min="${min}" step="1" value="${Number(value) || ""}">
+        </label>`;
+
+    showSmartSheet(name, "wallet", `
+        <form id="grocery-inputs">
+            <div class="nx-smart-sub">${item.isCustom ? "Своя покупка" : `На ${period} нужно ${item.weight} г`} · ${defaultSize ? `типовая фасовка ≈${defaultSize} г` : "расчёт на вес"}</div>
+            ${item.isCustom ? field("required", "Нужно купить, г", item.weight, 1) : ""}
+            <div class="grocery-input-grid">
+                ${field("stock", "Есть дома, г", saved.stockGrams, 0)}
+                ${field("pack", "Фасовка, г", saved.packGrams ?? defaultSize, 1)}
+            </div>
+            <div class="nx-smart-sub">Для покупки на вес очистите поле «Фасовка».</div>
+            <label class="form-label" for="grocery-price"><span id="grocery-price-unit"></span>
+                <input class="form-input" id="grocery-price" type="text" inputmode="decimal" value="${Number(saved.priceRub) || ""}" placeholder="Не указана">
+            </label>
+            ${saved.observedOn ? `<div class="nx-smart-sub">Ваши данные о покупке от ${escapeHtml(String(saved.observedOn).split("-").reverse().join("."))}</div>` : ""}
+            <div class="nx-digest-box" id="grocery-preview" aria-live="polite"></div>
+            <div class="nx-smart-sub">Данные хранятся на этом устройстве. Обновляйте запас вручную после расхода.</div>
+            <button type="submit" class="nx-scan-submit" id="grocery-save">Сохранить</button>
+            <button type="button" class="text-btn" id="grocery-reset">Вернуть исходные значения</button>
+        </form>
+    `);
+
+    const form = document.getElementById("grocery-inputs");
+    const pack = form.querySelector("#grocery-pack");
+    const stock = form.querySelector("#grocery-stock");
+    const price = form.querySelector("#grocery-price");
+    const required = form.querySelector("#grocery-required");
+    const preview = form.querySelector("#grocery-preview");
+    function draft() {
+        const packGrams = Number(pack.value);
+        const priceRub = Number(price.value.trim().replace(",", "."));
+        const inputs = {};
+        if (Number(stock.value)) inputs.stockGrams = Number(stock.value);
+        if (Number(required?.value)) inputs.requiredGrams = Number(required.value);
+        if (packGrams !== defaultSize || priceRub) inputs.packGrams = packGrams;
+        if (priceRub) inputs.priceRub = priceRub;
+        return inputs;
+    }
+    function updatePreview() {
+        const input = draft();
+        form.querySelector("#grocery-price-unit").textContent = pack.value ? "Цена упаковки, ₽" : "Цена за кг, ₽";
+        const validPrice = !price.value.trim() || (/^\d+(?:[,.]\d{1,2})?$/.test(price.value.trim()) &&
+            Number.isFinite(input.priceRub) && input.priceRub > 0);
+        price.setCustomValidity(validPrice ? "" : "Укажите цену больше нуля с точностью до копеек.");
+        if (!form.checkValidity()) {
+            preview.textContent = price.validationMessage || "Укажите массу в целых граммах.";
+            return;
+        }
+        const row = calculateGroceryPurchase({
+            name, dept: item.dept, rawGrams: required ? input.requiredGrams : item.weight
+        }, input);
+        const details = [];
+        if (!row.requiredGrams) details.push("Укажите нужный вес, чтобы рассчитать покупку.");
+        else {
+            const weight = row.packCount > 1 || row.packLabel.includes("шт.") ? ` (${row.purchasedGrams} г)` : "";
+            details.push(row.covered ? "Запаса хватит" : `Купить ${row.packLabel}${weight}`);
+            details.push(`Останется ${row.leftoverGrams} г`);
+            if (!row.covered) {
+                if (row.priceSource === "unknown") details.push("Цена неизвестна");
+                else {
+                    if (row.priceSource === "department") details.push(`Ориентир по отделу ${formatGroceryRub(row.pricePerKgRub)}/кг`);
+                    details.push(`За покупку ${formatGroceryRub(row.totalRub)} · за нужные ${row.neededGrams} г — ${formatGroceryRub(row.usedRub)}`);
+                }
+            }
+        }
+        preview.textContent = details.join("\n");
+    }
+    pack.addEventListener("input", () => {
+        // Цена старой упаковки не должна стать ценой за килограмм (или наоборот).
+        if (Boolean(pack.value) !== Boolean(saved.packGrams) && Number(price.value) === saved.priceRub) price.value = "";
+    });
+    form.addEventListener("input", updatePreview);
+    form.querySelector("#grocery-reset").onclick = () => {
+        pack.value = defaultSize || "";
+        price.value = stock.value = "";
+        if (required) required.value = "";
+        updatePreview();
+    };
+    form.onsubmit = event => {
+        event.preventDefault();
+        const input = draft();
+        if (input.packGrams != null) {
+            input.observedOn = saved.priceRub === input.priceRub && saved.packGrams === input.packGrams && saved.observedOn
+                ? saved.observedOn : getTodayStr();
+        }
+        if (Object.keys(input).length) appState.groceryInputs = { ...appState.groceryInputs, [name]: input };
+        else if (appState.groceryInputs) delete appState.groceryInputs[name];
+        rebuildGroceryList();
+        saveState();
+        closeSmartModal();
+        _hooks.onStateUpdated();
+        if (store.inStoreFullscreen) window.renderStoreModeView?.();
+        haptic("light");
+    };
+    updatePreview();
 }
 
 function ensureSmartModal() {
@@ -629,10 +741,8 @@ export function sendItemToDeliveryApp(idx) {
 
 export function openDeliveryExportModal() {
     hapticSelect();
-    const list = getFlattenedGroceries();
-    const pantryActive = Array.isArray(appState.pantryActiveList) ? appState.pantryActiveList.map(it => ({ ...it, rawGrams: Number(it.weight || 200), inFridge: true })) : [];
     const unchecked = getUncheckedGroceries();
-    const budget = estimateGroceryBudgetAndSavings([...list, ...pantryActive], getPantryNamesList());
+    const budget = estimateGroceryBudgetAndSavings(unchecked);
     const activeSvc = DELIVERY_SERVICES.find(s => s.id === _activeDeliveryId) || DELIVERY_SERVICES[0];
 
     const serviceTabs = DELIVERY_SERVICES.map(s => `
@@ -654,15 +764,16 @@ export function openDeliveryExportModal() {
 
     showSmartSheet("Заказать доставку", "truck", `
         <div class="nx-budget-strip">
-            <div><span>Примерный чек</span><strong>~${budget.estimatedRub.toLocaleString("ru-RU")} ₽</strong></div>
-            <div><span>Сэкономлено дома</span><strong class="is-mint">${budget.savedRub.toLocaleString("ru-RU")} ₽</strong></div>
+            <div><span>К покупке · ${unchecked.length} поз.</span><strong>${formatGroceryRub(budget.estimatedRub, budget.approximateCount)}</strong></div>
+            <div><span>По нужному весу</span><strong class="is-mint">${formatGroceryRub(budget.usedRub, budget.approximateCount)}</strong></div>
         </div>
+        <div class="nx-smart-sub">${groceryBudgetNote(budget)}</div>
 
         <div class="nx-deliv-tabs">${serviceTabs}</div>
 
         ${activeSvc.supportsMulti && unchecked.length ? `
             <button type="button" class="nx-scan-submit" style="margin-bottom:10px;" onclick="openDeliveryAllInKuper()">
-                ${renderIcon("truck", 17)}<span>Открыть весь список в Купере (${Math.min(15, unchecked.length)} поз.)</span>
+                ${renderIcon("truck", 17)}<span>Искать в Купере (${Math.min(15, unchecked.length)} поз.)</span>
             </button>
         ` : ""}
 
@@ -676,7 +787,7 @@ export function openDeliveryExportModal() {
         </div>
 
         <div class="nx-smart-sub" style="margin-top:12px;">
-            Нажми на любой продукт — откроется приложение <strong>${escapeHtml(activeSvc.name)}</strong> (или сайт, если оно не установлено) прямо на этом товаре:
+            Нажмите на продукт, чтобы открыть поиск в сервисе «${escapeHtml(activeSvc.name)}».
         </div>
         ${unchecked.length
             ? `<div class="nx-delivery-items">${itemRows}</div>`
@@ -814,8 +925,7 @@ export async function exportGroceryListPdf() {
         }
     }
 
-    const pantryActive = Array.isArray(appState.pantryActiveList) ? appState.pantryActiveList.map(it => ({ ...it, rawGrams: Number(it.weight || 200), inFridge: true })) : [];
-    const budget = estimateGroceryBudgetAndSavings([...getFlattenedGroceries(), ...pantryActive], getPantryNamesList());
+    const budget = estimateGroceryBudgetAndSavings(list);
     const dateLabel = new Date().toLocaleDateString("ru-RU", { day: "numeric", month: "long", year: "numeric" });
 
     // Рендерим A4 страницы на canvas (1240 x 1754 @ 150 DPI)
@@ -843,7 +953,7 @@ export async function exportGroceryListPdf() {
         ctx.fillText("NutriX · Список покупок", 72, 82);
         ctx.fillStyle = "rgba(255,255,255,0.82)";
         ctx.font = "400 24px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
-        ctx.fillText(`${dateLabel}  ·  Позиций: ${list.length}  ·  Примерный чек: ~${budget.estimatedRub.toLocaleString("ru-RU")} ₽`, 72, 122);
+        ctx.fillText(`${dateLabel}  ·  ${list.length} поз.  ·  К покупке ${formatGroceryRub(budget.estimatedRub, budget.approximateCount)}`, 72, 122);
 
         let y = 215;
         while (idx < lines.length && y < maxY) {
@@ -883,7 +993,7 @@ export async function exportGroceryListPdf() {
         // Подвал страницы
         ctx.fillStyle = "#7A8982";
         ctx.font = "400 20px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
-        ctx.fillText(`Сэкономлено за счёт продуктов дома: ${budget.savedRub.toLocaleString("ru-RU")} ₽`, 72, H - 56);
+        ctx.fillText(`По нужному весу ${formatGroceryRub(budget.usedRub, budget.approximateCount)} · Без расчёта ${budget.unknownCount} поз. · Цены и фасовки ориентировочные`, 72, H - 56, W - 265);
         ctx.textAlign = "right";
         ctx.fillText(`Стр. ${pageNum}`, W - 72, H - 56);
         ctx.textAlign = "left";
@@ -1804,15 +1914,13 @@ export function openBudgetPlannerModal() {
         return;
     }
 
-    const list = getFlattenedGroceries();
-    const pantryActive = Array.isArray(appState.pantryActiveList) ? appState.pantryActiveList.map(it => ({ ...it, rawGrams: Number(it.weight || 200), inFridge: true })) : [];
-    const curBudget = estimateGroceryBudgetAndSavings([...list, ...pantryActive], getPantryNamesList());
+    const curBudget = estimateWeeklyMenuBudget();
     _draftBudgetRub = Number(appState.weeklyBudgetRub) || Math.max(3000, Math.min(8500, Math.round((curBudget.estimatedRub || 5500) * 0.8 / 500) * 500));
 
-    renderBudgetPlannerSheet(Number(curBudget.estimatedRub) || 0);
+    renderBudgetPlannerSheet(curBudget);
 }
 
-function renderBudgetPlannerSheet(currentCheckRub) {
+function renderBudgetPlannerSheet(budget = estimateWeeklyMenuBudget()) {
     const target = _draftBudgetRub;
     const presets = [
         { rub: 3500, name: "Эконом", sub: "Курица, яйца, крупы" },
@@ -1822,13 +1930,14 @@ function renderBudgetPlannerSheet(currentCheckRub) {
 
     showSmartSheet("Рацион под бюджет · PRO", "wallet", `
         <div class="nx-budget-strip" style="margin-bottom:12px;">
-            <div><span>Текущий чек (оценка)</span><strong>${currentCheckRub > 0 ? `~${currentCheckRub.toLocaleString("ru-RU")} ₽` : "Нет данных"}</strong></div>
+            <div><span>Моё меню на неделю</span><strong>${budget.itemsCount ? formatGroceryRub(budget.estimatedRub, budget.approximateCount) : "Нет данных"}</strong></div>
             <div><span>Цель недели</span><strong id="nx-budget-target-val" class="is-mint">${target.toLocaleString("ru-RU")} ₽</strong></div>
         </div>
+        <div class="nx-smart-sub">Покупки для личного меню с учётом запасов и целых упаковок. ${groceryBudgetNote(budget)}</div>
 
         <div class="nx-budget-presets">
             ${presets.map(pr => `
-                <button type="button" class="nx-budget-preset ${target === pr.rub ? "is-selected" : ""}" onclick="selectBudgetPreset(${pr.rub}, ${currentCheckRub})">
+                <button type="button" class="nx-budget-preset ${target === pr.rub ? "is-selected" : ""}" onclick="selectBudgetPreset(${pr.rub})">
                     <strong>${pr.rub.toLocaleString("ru-RU")} ₽</strong>
                     <span>${pr.name}</span>
                     <small>${pr.sub}</small>
@@ -1838,7 +1947,7 @@ function renderBudgetPlannerSheet(currentCheckRub) {
 
         <label class="nx-budget-range-wrap">
             <span>Свой лимит на неделю: <strong id="nx-budget-slider-lbl">${target.toLocaleString("ru-RU")} ₽</strong></span>
-            <input type="range" min="2500" max="12000" step="500" value="${target}" oninput="selectBudgetPreset(Number(this.value), ${currentCheckRub}, true)">
+            <input type="range" min="2500" max="12000" step="500" value="${target}" oninput="selectBudgetPreset(Number(this.value), 0, true)">
         </label>
 
         <div class="nx-digest-box" style="margin-top:10px;">
@@ -1852,11 +1961,11 @@ function renderBudgetPlannerSheet(currentCheckRub) {
     `);
 }
 
-export function selectBudgetPreset(rub, currentCheckRub = 5500, fromSlider = false) {
+export function selectBudgetPreset(rub, _currentCheckRub = 0, fromSlider = false) {
     _draftBudgetRub = Math.max(2500, Math.min(12000, Number(rub) || 5000));
     if (!fromSlider) {
         hapticSelect();
-        renderBudgetPlannerSheet(currentCheckRub);
+        renderBudgetPlannerSheet();
         return;
     }
     const valEl = document.getElementById("nx-budget-target-val");

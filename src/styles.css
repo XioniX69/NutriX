@@ -1929,6 +1929,44 @@ body {
     font-weight: 600;
 }
 
+.g-weight-col, .store-pack-col {
+    max-width: 41%;
+    overflow-wrap: anywhere;
+}
+.g-pack-main, .g-pack-sub, .store-pack-col .store-pack-main, .store-pack-col .store-pack-sub {
+    white-space: normal;
+}
+.g-pack-price {
+    margin-top: 4px;
+    color: var(--nx-text);
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+}
+.grocery-row .grocery-edit {
+    min-height: 40px;
+    padding: 4px 0;
+    font-size: 13px;
+}
+.grocery-input-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+}
+#grocery-inputs .form-input { margin-top: 5px; }
+#grocery-inputs .nx-smart-sub, #grocery-budget .nx-smart-sub { color: var(--nx-text-muted); }
+#grocery-preview {
+    margin: 12px 0;
+    white-space: pre-line;
+    line-height: 1.45;
+    font-size: 14px;
+}
+#grocery-reset {
+    display: block;
+    margin: 6px auto 0;
+    min-height: 44px;
+}
+#grocery-budget .nx-budget-strip strong { overflow-wrap: anywhere; }
+
 .wave-badge {
     display: inline-flex;
     align-items: center;
@@ -4942,6 +4980,7 @@ body.store-mode-active {
 }
 
 .store-item-title {
+    overflow-wrap: anywhere;
     font-size: 16px;
     font-weight: 600;
     line-height: 1.28;

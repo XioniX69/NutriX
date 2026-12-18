@@ -24,7 +24,8 @@ test('all legacy recipes are linked without invented provenance',()=>{
  const r=JSON.parse(readFileSync(new URL('../data/nutrition/legacy-recipe-links.json',import.meta.url)));
  const db=JSON.parse(readFileSync(new URL('../public/nutrix_db_lite_5500.json',import.meta.url)));
  const ids=new Set(i.ingredients.map(x=>x.id));
- assert.equal(ids.size,i.ingredients.length); assert.equal(r.recipes.length,db.r.length);
+ assert.equal(ids.size,i.ingredients.length);
+ assert.deepEqual(r.recipes.map(recipe=>recipe.recipeId),db.r.filter(row=>row[13]?.startsWith('RU-RCP-')).map(row=>row[13]));
  assert.ok(i.ingredients.every(x=>x.verification==='unverified' && x.composition===null && x.provenance===null));
  for(const recipe of r.recipes) for(const item of recipe.ingredients) assert.ok(ids.has(item.ingredientId) && item.quantity>0 && item.state && item.unit==='g');
 });

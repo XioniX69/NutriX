@@ -70,11 +70,20 @@ export const APPETITE_LEVELS = {
     5: { title: "Очень высокий",startFactor: 1.00, sub: "Максимум белка, овощей и клетчатки для долгого чувства сытости." }
 };
 
+const PLANT_BASE = "(?:миндальн|овсян|кокосов|соев|рисов|растительн)[а-яё]*";
+const MILK_PRODUCT = "(?:молок|йогурт|сливк)[а-яё]*";
+const PLANT_MILK = new RegExp(PLANT_BASE + "\\s+" + MILK_PRODUCT + "|" + MILK_PRODUCT + "\\s+" + PLANT_BASE, "gi");
+const DAIRY = /молоч|молок|творог|творож|сыр(?!о[йе]|ая|ые|ого|ую|ым|ых)|йогурт|кефир|ряженк|сметан|простокваш|рикотт|моцарелл|пармезан|скир|халуми|страчателл|сливк|сливочн|сыворот|казеин|брынз|сулугун|мацони|айран/i;
+const LACTOSE_FREE = /без\s*лактоз/i;
+
+function containsDairy(name) {
+    return DAIRY.test(String(name || "").replace(PLANT_MILK, ""));
+}
+
 export const EXCLUSION_SYNONYMS = {
-    lactose: {
-        triggers: ["лактоз", "молоч", "молок", "творог", "сыр", "кефир", "йогурт", "сметан", "ряженк", "сливк"],
-        blockPatterns: [/лактоз/i, /молоч/i, /молок(?!о миндал|о овсян|о кокос|о соев)/i, /творог/i, /сыр(?!оед|ой)/i, /йогурт(?! соев| кокос)/i, /кефир/i, /ряженк/i, /сметан/i, /простокваш/i, /рикотт/i, /моцарелл/i, /пармезан/i, /скир/i, /халуми/i, /страчателл/i, /сливк/i],
-        allowIfContains: [/безлактоз/i, /без лактоз/i]
+    lactose: { triggers: ["лактоз"] },
+    dairy: {
+        triggers: ["молоч", "молок", "казеин", "сыворот", "творог", "сыр", "кефир", "йогурт", "сметан", "ряженк", "сливк"]
     },
     gluten: {
         triggers: ["глютен", "пшениц", "мучн", "хлеб", "макарон"],
@@ -119,7 +128,7 @@ export const EXCLUSION_SYNONYMS = {
     },
     vegan: {
         triggers: ["веган"],
-        blockPatterns: [/курин/i, /куриц/i, /индейк/i, /говяд/i, /телят/i, /кролик/i, /утк/i, /печен/i, /сердц/i, /желуд/i, /язык/i, /фарш/i, /рыб/i, /форел/i, /лосос/i, /сёмг/i, /горбуш/i, /судак/i, /тунец/i, /треск/i, /минта/i, /хек/i, /скумбр/i, /сайр/i, /кревет/i, /кальмар/i, /краб/i, /яйц/i, /яич/i, /молок(?!о миндал|о овсян|о кокос|о соев)/i, /творог/i, /сыр(?!оед|ой)/i, /йогурт(?! соев| кокос)/i, /кефир/i, /ряженк/i, /сметан/i, /рикотт/i, /моцарелл/i, /пармезан/i, /скир/i, /сывороточ/i]
+        blockPatterns: [/курин/i, /куриц/i, /индейк/i, /говяд/i, /телят/i, /кролик/i, /утк/i, /печен/i, /сердц/i, /желуд/i, /язык/i, /фарш/i, /рыб/i, /форел/i, /лосос/i, /сёмг/i, /горбуш/i, /судак/i, /тунец/i, /треск/i, /минта/i, /хек/i, /скумбр/i, /сайр/i, /кревет/i, /кальмар/i, /краб/i, /яйц/i, /яич/i]
     }
 };
 
@@ -685,6 +694,7 @@ export function inferYieldFactor(ingName, state, explicitYield) {
     const y = Number(explicitYield);
     if (y > 0 && y !== 1.0) return y;
     const s = (state || "").toLowerCase();
+    if (s === "готовый") return 1.0;
     const n = (ingName || "").toLowerCase();
     if (/греч|рис|булгур|киноа|полб|перлов|ячнев|пшен|амарант|чечевиц|нут|горох|фасоль красн|макарон|паста|кускус|фунчоз/.test(n)) {
         return (s.includes("вар") || /отварн/.test(n)) ? 2.5 : 1.0;
@@ -705,6 +715,8 @@ export function isIngredientRawState(ing) {
     const s = (ing?.state || "сырой").toLowerCase();
     return s.includes("сыр") || s.includes("свеж") || s.includes("сух");
 }
+
+export const COOKING_WATER_NAME = "Вода для приготовления";
 
 export function toRawStoreGrams(ing) {
     const w = Number(ing?.weight ?? ing?.amount_g) || 0;
@@ -757,8 +769,21 @@ function formatHalfStep(val) {
     return String(rounded).replace(".", ",");
 }
 
+const WHOLE_EGG = /^(?:(?:курин|перепелин|цельн)[а-яё]*\s+)?яйц[оа](?:\s+(?:курин|перепелин|цельн)[а-яё]*)*$/i;
+const EGG_UNIT_G = 55; // Условная бытовая мера NutriX, не измерение конкретного яйца.
+
+export function eggPortionStep(ingredients) {
+    const egg = ingredients?.find(i => WHOLE_EGG.test(i.name));
+    if (!egg) return 0;
+    // Для готового продукта или другой исходной массы сохраняем целые
+    // порции рецепта. Число яиц по такому весу определить нельзя.
+    const grams = Number(egg.amount_g);
+    return !/перепелин/i.test(egg.name) && isIngredientRawState(egg) && grams > 0 && grams % EGG_UNIT_G === 0
+        ? EGG_UNIT_G / grams : 1;
+}
+
 const HOUSEHOLD_UNITS = [
-    { match: /яйц/i, grams: 55, forms: ["шт.", "шт.", "шт."] },
+    { match: WHOLE_EGG, grams: EGG_UNIT_G, forms: ["шт.", "шт.", "шт."] },
     { match: /белок курин/i, grams: 35, forms: ["белок", "белка", "белков"] },
     { match: /банан/i, grams: 110, forms: ["банан", "банана", "бананов"] },
     { match: /яблок/i, grams: 140, forms: ["яблоко", "яблока", "яблок"] },
@@ -796,7 +821,7 @@ export function formatHouseholdMeasure(ing, mult = 1) {
     const name = ing?.name || "";
     const rule = HOUSEHOLD_UNITS.find(u => u.match.test(name));
 
-    if (!rule) {
+    if (!rule || (rule.match === WHOLE_EGG && (/перепелин/i.test(name) || rawG % EGG_UNIT_G !== 0))) {
         return { primary: `~${rawG} г`, sub: `сырой вес` };
     }
 
@@ -836,76 +861,59 @@ export function formatHouseholdMeasure(ing, mult = 1) {
     return { primary: `${numStr} ${word}`, sub: `~${rawG} г` };
 }
 
+// Ориентиры в граммах для списка покупок. Объём бутылки без плотности не задаёт массу.
 const RETAIL_PACKAGING = [
-    { match: /яйц/i, packG: 550, unitG: 55, forms: ["десяток", "десятка", "десятков"], unitForms: ["шт.", "шт.", "шт."], mode: "eggs" },
-    { match: /тунец в собств|горбуша в собств|скумбрия в собств|сайра в собств|горошек|кукуруз|белая фасоль в томат|томаты резан/i, packG: 200, forms: ["банка", "банки", "банок"], packNote: "200 г" },
-    { match: /творог 0\.5|творог 2%|творог 5%|творог безлактоз/i, packG: 180, forms: ["пачка", "пачки", "пачек"], packNote: "180 г" },
-    { match: /мягкий творог|зернёный творог|йогурт|скир|сметан|пудинг|творожный сыр|рикотт|страчателл|козий сыр|моцарелл/i, packG: 180, forms: ["баночка", "баночки", "баночек"], packNote: "180 г" },
-    { match: /молоко|кефир|ряженк|простокваш|бульон/i, packG: 900, forms: ["бутылка", "бутылки", "бутылок"], packNote: "900 мл", checkHomeBelow: 0.25 },
-    { match: /напиток.*exponenta/i, packG: 250, forms: ["стаканчик", "стаканчика", "стаканчиков"], packNote: "250 г" },
-    { match: /сыр(?!оед)|пармезан|халуми|адыгейск/i, packG: 200, forms: ["упаковка", "упаковки", "упаковок"], packNote: "200 г" },
-    { match: /масло/i, packG: 500, forms: ["бутылка", "бутылки", "бутылок"], packNote: "500 мл", checkHomeBelow: 0.30 },
-    { match: /соевый соус|тамари|песто|пассата|урбеч|паста арахис/i, packG: 250, forms: ["банка", "банки", "банок"], packNote: "250 г", checkHomeBelow: 0.30 },
-    { match: /гречк|булгур|киноа|полб|перлов|ячнев|пшен|пшеничн|кускус|овсян|геркулес|горох|чечевиц|фасоль красн|нут|макарон|паста|фунчоз|мука|отруб/i, packG: 500, forms: ["пачка", "пачки", "пачек"], packNote: "500 г", checkHomeBelow: 0.30 },
-    { match: /хлебц/i, packG: 100, forms: ["пачка", "пачки", "пачек"], packNote: "100 г" },
-    { match: /хлеб/i, packG: 350, forms: ["упаковка", "упаковки", "упаковок"], packNote: "350 г" },
-    { match: /тортиль/i, packG: 260, forms: ["упаковка", "упаковки", "упаковок"], packNote: "4 шт." },
-    { match: /орех|миндал|кешью|фисташ|пекан|семен|семечк|изюм|кураг|какао|шоколад|матча/i, packG: 150, forms: ["пачка", "пачки", "пачек"], packNote: "150 г", checkHomeBelow: 0.30 },
-    { match: /курин|индейк|говяд|телят|кролик|утк|фарш|печен|желуд|сердеч|язык|тофу/i, packG: 500, forms: ["подложка", "подложки", "подложек"], packNote: "~500 г" },
-    { match: /форел|лосос|кижуч|судак|минта|хек|треск|камбал|сибас|дорад|палтус|муксун|кревет|кальмар|гребеш|осьминог|краб/i, packG: 400, forms: ["упаковка", "упаковки", "упаковок"], packNote: "~400 г" },
-    { match: /банан/i, unitG: 130, forms: ["шт.", "шт.", "шт."], mode: "pieces" },
-    { match: /яблок|груш|апельсин|хурм|нектарин/i, unitG: 150, forms: ["шт.", "шт.", "шт."], mode: "pieces" },
-    { match: /киви/i, unitG: 80, forms: ["шт.", "шт.", "шт."], mode: "pieces" },
-    { match: /авокад/i, unitG: 160, forms: ["шт.", "шт.", "шт."], mode: "pieces" },
-    { match: /огурец/i, unitG: 110, forms: ["шт.", "шт.", "шт."], mode: "pieces" },
-    { match: /перец/i, unitG: 140, forms: ["шт.", "шт.", "шт."], mode: "pieces" },
-    { match: /морков/i, unitG: 100, forms: ["шт.", "шт.", "шт."], mode: "pieces" },
-    { match: /кабач|цукини|баклажан/i, unitG: 250, forms: ["шт.", "шт.", "шт."], mode: "pieces" },
-    { match: /картофел|батат|свёкл/i, unitG: 120, forms: ["шт.", "шт.", "шт."], mode: "pieces" },
-    { match: /лук репчат/i, unitG: 80, forms: ["шт.", "шт.", "шт."], mode: "pieces" },
-    { match: /зелень|микрозелен|руккол|шпинат|айсберг|кейл/i, packG: 100, forms: ["пучок", "пучка", "пучков"], packNote: "100 г" },
-    { match: /броккол|цветная капуста|брюссельск|спарж|стручков|ягод|голубик|клубник|малин|вишн|ежевик|гриб|вешенк|шампиньон|квашен/i, packG: 300, forms: ["упаковка", "упаковки", "упаковок"], packNote: "300 г" },
-    { match: /белокочан|тыкв|редьк/i, packG: 500, forms: ["кочан/кусок", "куска", "кусков"], packNote: "~500 г" }
+    { match: /молоко|кефир|ряженк|простокваш|бульон|масло|уксус|сок |сок$/i, packG: 0 },
+    { match: /^яйц/i, packG: 550, mode: "eggs" },
+    { match: /тунец в собств|горбуша в собств|скумбрия в собств|сайра в собств|горошек|кукуруз|белая фасоль в томат|томаты резан/i, packG: 200 },
+    { match: /творог 0\.5|творог 2%|творог 5%|творог безлактоз/i, packG: 180 },
+    { match: /мягкий творог|зернёный творог|йогурт|скир|сметан|пудинг|творожный сыр|рикотт|страчателл|козий сыр|моцарелл/i, packG: 180 },
+    { match: /напиток.*exponenta/i, packG: 250 },
+    { match: /сыр(?!оед|ой|ая|ые|ое)|пармезан|халуми|адыгейск/i, packG: 200 },
+    { match: /соевый соус|тамари|песто|пассата|урбеч|паста арахис|арахисовая паста|томатная паста/i, packG: 250, checkHomeBelow: 0.30 },
+    { match: /гречк|^рис(?:$| )|булгур|киноа|полб|перлов|ячнев|пшен(?!ичн)|кускус|овсян|геркулес|горох|чечевиц|фасоль красн|нут|макарон|паста|фунчоз|мука|отруб/i, packG: 500, checkHomeBelow: 0.30 },
+    { match: /хлебц/i, packG: 100 },
+    { match: /хлеб/i, packG: 350 },
+    { match: /тортиль/i, packG: 260 },
+    { match: /орех|миндал|кешью|фисташ|пекан|семен|семечк|изюм|кураг|какао|шоколад|матча/i, packG: 150, checkHomeBelow: 0.30 },
+    { match: /курин|куриц|индейк|говяд|телят|кролик|утк|фарш|печен|желуд|сердеч|язык|тофу/i, packG: 500 },
+    { match: /форел|лосос|кижуч|судак|минта|хек|треск|камбал|сибас|дорад|палтус|муксун|кревет|кальмар|гребеш|осьминог|краб/i, packG: 400 },
+    { match: /банан/i, unitG: 130, mode: "pieces" },
+    { match: /яблок|груш|апельсин|хурм|нектарин/i, unitG: 150, mode: "pieces" },
+    { match: /киви/i, unitG: 80, mode: "pieces" },
+    { match: /авокад/i, unitG: 160, mode: "pieces" },
+    { match: /огурец/i, unitG: 110, mode: "pieces" },
+    { match: /перец (?:сладк|болгар)|сладкий перец|болгарский перец/i, unitG: 140, mode: "pieces" },
+    { match: /морков/i, unitG: 100, mode: "pieces" },
+    { match: /кабач|цукини|баклажан/i, unitG: 250, mode: "pieces" },
+    { match: /картофел|батат|свёкл/i, unitG: 120, mode: "pieces" },
+    { match: /лук репчат/i, unitG: 80, mode: "pieces" },
+    { match: /зелень|микрозелен|руккол|шпинат|айсберг|кейл/i, packG: 100 },
+    { match: /броккол|цветная капуста|брюссельск|спарж|стручков|ягод|голубик|клубник|малин|вишн|ежевик|гриб|вешенк|шампиньон|квашен/i, packG: 300 },
+    { match: /белокочан|тыкв|редьк/i, packG: 500 }
 ];
 
-export function formatRetailPack(ingName, rawGrams) {
-    const g = Math.max(0, Math.round(Number(rawGrams) || 0));
-    if (g <= 0) {
-        return { packLabel: "по вкусу", gramsSub: "", checkHome: false };
-    }
-    const gramsText = g >= 1000 ? `${(g / 1000).toFixed(2).replace(".", ",")} кг` : `${g} г`;
-    const rule = RETAIL_PACKAGING.find(r => r.match.test(ingName || ""));
+export function formatRetailPack(ingName, rawGrams, packGrams) {
+    const g = Number.isFinite(Number(rawGrams)) ? Math.max(0, Math.round(rawGrams)) : 0;
+    // Пустая настройка оставляет ориентир, явный ноль означает покупку на вес.
+    const rule = packGrams == null ? RETAIL_PACKAGING.find(r => r.match.test(ingName || "")) : null;
+    const size = rule?.packG ?? rule?.unitG ?? (Number.isFinite(Number(packGrams)) ? Math.max(0, Math.round(packGrams)) : 0);
+    const packCount = size ? Math.ceil(g / size) : 0;
+    const purchasedGrams = size ? packCount * size : g;
+    const checkHome = Boolean(g && rule?.checkHomeBelow && g <= size * rule.checkHomeBelow);
+    const pack = {
+        packGrams: size, packCount, purchasedGrams,
+        leftoverGrams: purchasedGrams - g, approximatePack: Boolean(rule && size), checkHome
+    };
+    if (!g) return { ...pack, packLabel: "Вес не указан", gramsSub: "" };
+    if (!size) return { ...pack, packLabel: `${g} г`, gramsSub: "" };
 
-    if (!rule) {
-        return { packLabel: gramsText, gramsSub: "", checkHome: false };
-    }
-
-    if (rule.mode === "eggs") {
-        const pcs = Math.max(1, Math.ceil(g / rule.unitG));
-        const boxes = Math.max(1, Math.ceil(pcs / 10));
-        return {
-            packLabel: formatCountRu(boxes, ...rule.forms),
-            gramsSub: `нужно ${pcs} шт. (~${gramsText})`,
-            checkHome: false
-        };
-    }
-
-    if (rule.mode === "pieces") {
-        const pcs = Math.max(1, Math.ceil(g / rule.unitG));
-        return {
-            packLabel: `~${pcs} шт.`,
-            gramsSub: gramsText,
-            checkHome: false
-        };
-    }
-
-    const ratio = g / rule.packG;
-    const packs = Math.max(1, Math.ceil(ratio));
-    const checkHome = Boolean(rule.checkHomeBelow && ratio <= rule.checkHomeBelow);
+    const label = rule?.mode === "pieces" ? `${packCount} шт.`
+        : rule?.mode === "eggs" ? `${packCount} × 10 шт.` : `${packCount} × ${size} г`;
     return {
-        packLabel: formatCountRu(packs, ...rule.forms),
-        gramsSub: checkHome ? `нужно ${gramsText} · проверь дома` : `нужно ${gramsText}`,
-        checkHome
+        ...pack,
+        packLabel: (rule ? "≈" : "") + label,
+        gramsSub: `нужно ${g} г` + (checkHome ? " · проверь дома" : "")
     };
 }
 
@@ -968,7 +976,7 @@ export function recipeMatchesUserConstraints(recipe, user) {
         || /тофу|сейтан|темпе|соев[оаыуе].*(мяс|фарш|гуляш|биточ)/i.test(blob);
     if (!userIsVegan && isVeganDish) return false;
     if (userIsVegan) {
-        const hasAnimal = /куриц|курин|индейк|говядин|свинин|телятин|кролик|печен|сердечк|желудк|рыб|лосос|форел|семг|сёмг|горбуш|минтай|треск|тунец|скумбр|сельд|сайр|кревет|кальмар|краб|яйц|яичн|омлет|творог|сыр|йогурт|кефир|молок|сметан|ряженк|сливк|масло сливоч|мёд|мед(?!ленно)|желатин|сыворот|казеин|сало|говяж|свин(?!ец)/i.test(blob);
+        const hasAnimal = /куриц|курин|индейк|говядин|свинин|телятин|кролик|печен|сердечк|желудк|рыб|лосос|форел|семг|сёмг|горбуш|минтай|треск|тунец|скумбр|сельд|сайр|кревет|кальмар|краб|яйц|яичн|омлет|мёд|мед(?!ленно)|желатин|сало|говяж|свин(?!ец)/i.test(blob);
         if (hasAnimal) return false;
     }
 
@@ -976,7 +984,21 @@ export function recipeMatchesUserConstraints(recipe, user) {
 
     const { ruleKeys, customStems } = parseUserExclusions(user?.preferencesText || "");
 
+    const noDairy = userIsVegan || ruleKeys.includes("vegan") || ruleKeys.includes("dairy");
+    if (noDairy || ruleKeys.includes("lactose")) {
+        // Проверяем продукты по отдельности. Растительное или безлактозное
+        // молоко в одном ингредиенте ничего не говорит об остальных.
+        const names = (recipe.ingredients || []).map(i => i.name);
+        const labels = [recipe.title_ru, ...(recipe.allergens_ru || [])];
+        if (noDairy && (names.some(containsDairy) || labels.some(containsDairy))) return false;
+        if (ruleKeys.includes("lactose")) {
+            if (names.some(name => !LACTOSE_FREE.test(name) && (containsDairy(name) || /лактоз/i.test(name)))) return false;
+            if (labels.some(name => /лактоз/i.test(name) && !LACTOSE_FREE.test(name))) return false;
+            if (!names.some(containsDairy) && labels.some(containsDairy) && !LACTOSE_FREE.test(dietBlob) && !LACTOSE_FREE.test(recipe.title_ru)) return false;
+        }
+    }
     for (const key of ruleKeys) {
+        if (key === "dairy" || key === "lactose") continue;
         const cfg = EXCLUSION_SYNONYMS[key];
         if (!cfg) continue;
         const explicitlySafe = (cfg.allowIfContains || []).some(re => re.test(blob) || re.test(dietBlob));

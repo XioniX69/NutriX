@@ -9,6 +9,69 @@ const chicken = recipe('chicken', 'Курица с рисом', ['Курица',
 const fish = recipe('fish', 'Рыба с картофелем', ['Рыба', 'Картофель'], 45);
 const tofu = recipe('tofu', 'Тофу с рисом', ['Тофу', 'Рис']);
 
+test('milk protein, lactose and plant milk use the individual ingredients', async () => {
+  globalThis.window ||= {};
+  const {readFileSync} = await import('node:fs');
+  const {parseLiteMasterJson} = await import('../src/storage.js');
+  const db = parseLiteMasterJson(JSON.parse(readFileSync(new URL('../public/nutrix_db_lite_5500.json',import.meta.url),'utf8')));
+  const dairy = db.filter(r => !r.sideDish && r.allergens_ru.includes('Молочный белок') && r.dietary_tags_ru.includes('Без лактозы'));
+  const allowed = (r, preferencesText) => recipeMatchesUserConstraints(r, {preferencesText});
+  assert.ok(dairy.some(r => r.recipe_id === 'RU-RCP-0952'));
+  for (const r of dairy) {
+    assert.equal(allowed(r,'молоко'),false,r.recipe_id);
+    assert.equal(allowed(r,'молочный белок'),false,r.recipe_id);
+    assert.equal(allowed(r,'лактоза'),true,r.recipe_id);
+  }
+  const dal = db.find(r => r.recipe_id === 'RU-RCP-5001');
+  assert.equal(recipeMatchesUserConstraints(dal,{isVegan:true}),true);
+  assert.equal(recipeMatchesUserConstraints(dal,{isVegan:false}),false);
+  for (const ingredients of [['Кокосовое молоко','Молоко 1.5%'], ['Творог безлактозный','Кефир']]) {
+    const mixed = {...recipe('mixed','Тест',ingredients),dietary_tags_ru:['Без лактозы']};
+    assert.equal(allowed(mixed,'лактоза'),false);
+    assert.equal(recipeMatchesUserConstraints(mixed,{isVegan:true}),false);
+  }
+});
+
+test('ingredient substitutions respect personal and shared meal exclusions', async () => {
+  globalThis.window ||= {};
+  const {appState} = await import('../src/storage.js');
+  const {familyStore} = await import('../src/family.js');
+  const {findInlineSubs} = await import('../src/planner.js');
+  const {user,weekPlan} = appState, {family} = familyStore;
+  try {
+    appState.user = {preferencesText:'лактоза'};
+    familyStore.family = {id:'family',sharedSlots:['dinner'],members:[{preferencesText:'молочный белок'}]};
+    appState.weekPlan = [{meals:[{slotKey:'dinner',ingredients:[{name:'Творог'}]}]}];
+    assert.equal(findInlineSubs('Творог','','breakfast')[0].target,'Творог безлактозный 1.8%');
+    assert.deepEqual(findInlineSubs('Творог','','dinner'),[]);
+    assert.deepEqual(findInlineSubs('Творог','Молоко 1,5%, творог безлактозный, кокосовое молоко').map(x => x.target),['кокосовое молоко']);
+    assert.deepEqual(findInlineSubs('Рис басмати','', 'breakfast').map(x => x.target),['Булгур из твёрдой пшеницы']);
+    appState.user = {preferencesText:'глютен'};
+    assert.deepEqual(findInlineSubs('Рис басмати','', 'breakfast'),[]);
+  } finally { Object.assign(appState,{user,weekPlan}); familyStore.family = family; }
+});
+
+test('whole eggs use one serving scale and preserve previously saved portions', async () => {
+  globalThis.window ||= {};
+  const {scaleMasterRecipeToMeal,balanceDayMealPortions} = await import('../src/planner.js');
+  const source = {...recipe('egg','Омлет',[]),ingredients:[{name:'Яйца куриные',amount_g:110,state:'сырой'},{name:'Томаты',amount_g:80}],
+    nutrition:{serving_kcal:400,serving_protein_g:20,serving_fat_g:10,serving_carbs_g:50}};
+  const scale = (kcal,options) => scaleMasterRecipeToMeal(source,'Завтрак','breakfast','id',kcal,options);
+  const meal = scale(555);
+  assert.deepEqual([meal.portionScale,meal.kcal,meal.protein,meal.fat,meal.carbs,...meal.ingredients.map(i => i.weight)],[1.5,600,30,15,75,165,120]);
+  assert.equal(scale(5000).portionScale,2);
+  assert.equal(scale(10).portionScale,0.5);
+  assert.equal(scale(555,{restore:true}).kcal,555);
+  const eaten = {...meal,eaten:true}, pinned = {...meal,isPinned:true};
+  const meals = [meal,eaten,pinned], snapshot = structuredClone(meals);
+  balanceDayMealPortions(meals,{dailyKcal:2000,protein:110,fat:60,carbs:260});
+  assert.deepEqual(meals,snapshot);
+  source.ingredients[0] = {name:'Яйца куриные',amount_g:95,state:'варёный'};
+  assert.equal(scale(555).portionScale,1);
+  source.ingredients[0] = {name:'Яичный белок жидкий',amount_g:110,state:'сырой'};
+  assert.equal(scale(555).kcal,555);
+});
+
 test('synthetic preference corpus: ranking, exclusions and time', () => {
   const cases = [
     {user:{favoriteFoods:['курица']}, winner:chicken, other:fish},

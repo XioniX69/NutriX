@@ -128,6 +128,7 @@ import {
 import {
     registerSmartToolsHooks,
     closeSmartModal,
+    openGroceryInputs,
     openFridgeMatchModal,
     addFridgeRecipeToToday,
     openRebalanceModal,
@@ -424,7 +425,7 @@ Object.assign(window, {
     openBarcodeScanner, openPhotoFoodScanner, closeFoodScanner, runBarcodeLookup,
     setBarcodeWeight, handlePhotoFoodFileChange, runPhotoFoodAnalysis, commitScannedMealToDiary, startLiveBarcodeCamera,
     openSupportModal, selectSupportTopic, submitSupportTicket, openLegalHubModal, toggleMarketingConsentNow, confirmDeleteAccountNow, applyProAutopilotNow,
-    closeSmartModal, openFridgeMatchModal, addFridgeRecipeToToday, openRebalanceModal,
+    closeSmartModal, openGroceryInputs, openFridgeMatchModal, addFridgeRecipeToToday, openRebalanceModal,
     applyZeroGuiltRebalance, openAdaptiveTdeeModal, applyAdaptiveTdeeKcal, toggleTrainingDayMode,
     openDeliveryExportModal, copyCleanGroceryList, openPushPrefsModal, savePushPrefsFromModal,
     generateAndShareStoryCard,

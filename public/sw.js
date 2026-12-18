@@ -6,7 +6,7 @@
    • Пропуск API-запросов Worker / OpenFoodFacts
    ========================================================================= */
 
-const CACHE_NAME = "nutrix-shell-v1.0-r3";
+const CACHE_NAME = "nutrix-shell-v1.0-r5";
 const PRECACHE_URLS = [
     /* build assets */
     "./",

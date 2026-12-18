@@ -12,6 +12,8 @@ import { fetchWithTimeout } from "./network.js";
    ========================================================================= */
 
 import {
+    COOKING_WATER_NAME,
+    recipeMatchesUserConstraints,
     getTodayStr,
     getDateStrForWeekDay,
     toRawStoreGrams
@@ -196,6 +198,12 @@ export function getMergedFamilyPreferences(slotKey) {
     return parts.filter(Boolean).join(", ");
 }
 
+export function userForSlot(slotKey, user = appState.user) {
+    return user && isSlotSharedInFamily(slotKey)
+        ? { ...user, preferencesText: getMergedFamilyPreferences(slotKey) }
+        : user;
+}
+
 function formatVisualFraction(shareRatio) {
     if (shareRatio >= 0.72) return "~3/4 кастрюли";
     if (shareRatio >= 0.62) return "~2/3 кастрюли";
@@ -299,7 +307,7 @@ export function applySharedMealsToLocalWeek() {
             if (meal.recipeId === shared.recipeId) return;
 
             const master = store.MASTER_RECIPES_DB.find(r => r.recipe_id === shared.recipeId);
-            if (!master) return;
+            if (!master || !recipeMatchesUserConstraints(master, userForSlot(meal.slotKey))) return;
             const scaled = famHooks.scaleMasterRecipeToMeal(master, meal.name, meal.slotKey, meal.id, meal.kcal);
             dayObj.meals[mIdx] = scaled;
             changed = true;
@@ -330,7 +338,7 @@ export function buildMyGroceryContribForWorker(daysIndices = null) {
             if (meal.isOffPlan || meal.isCustom) return;
             if (isSlotSharedInFamily(meal.slotKey) && isMeEatingOut(dateStr, meal.slotKey)) return;
             (meal.ingredients || []).forEach(ing => {
-                if (!ing?.name || ing.dept === "Собственные блюда") return;
+                if (!ing?.name || ing.name === COOKING_WATER_NAME || ing.dept === "Собственные блюда") return;
                 const cleanKey = ing.name
                     .replace(/\s*\((?:варёный|запечённый|жареный|отварной|свежий)[^)]*\)/gi, "")
                     .trim();

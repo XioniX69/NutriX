@@ -100,8 +100,13 @@ import {
     getMealPrepPairInfo,
     saveCustomMealToLibrary,
     findInlineSubs,
+    canUseIngredient,
     buildDetailedCookingSteps,
     getIncludedDaysForGrocery,
+    estimateGroceryBudgetAndSavings,
+    formatGroceryRub,
+    groceryBudgetNote,
+    groceryPriceLabel,
     rebuildGroceryList
 } from "./planner.js";
 
@@ -112,6 +117,7 @@ import {
     getMyFamilyMember,
     isFamilyOwner,
     isSlotSharedInFamily,
+    userForSlot,
     isMeEatingOut,
     getActiveParticipantsForSlot,
     getSharedMealInfo,
@@ -2271,7 +2277,9 @@ export function openMealDetail(mealId) {
 
     document.getElementById("detail-time-breakdown").innerText = meal.prepTime || "15 мин";
     document.getElementById("detail-temp").innerText = meal.cookingTempC && meal.cookingTempC > 30 ? `${meal.cookingTempC} °C` : "Без нагрева";
-    document.getElementById("detail-shelf-life").innerText = `до ${meal.shelfLifeHours || 36} ч (+4 °C)`;
+    document.getElementById("detail-shelf-life").innerText = meal.shelfLifeHours === 0
+        ? "Подать сразу"
+        : `до ${meal.shelfLifeHours || 36} ч (+4 °C)`;
 
     const eatBtn = document.getElementById("detail-eat-btn");
     eatBtn.innerHTML = `${renderIcon(meal.eaten ? "checkCircle" : "check", { size: 15, active: Boolean(meal.eaten) })}<span>${meal.eaten ? "Съедено" : "Отметить"}</span>`;
@@ -2352,7 +2360,7 @@ function renderDetailIngredientsWithOneClickSubs(meal) {
             stateLbl = store.detailWeightMode === "raw" ? "сырой (весы)" : "готовый (тарелка)";
         }
 
-        const subs = findInlineSubs(ing.name, ing.alt);
+        const subs = meal.eaten ? [] : findInlineSubs(ing.name, ing.alt, meal.slotKey);
 
         const subChips = subs.map((s, sIdx) => {
             const dK = Math.round((s.dKcal || 0) * ((Number(ing.weight) || 100) / 100));
@@ -2360,7 +2368,7 @@ function renderDetailIngredientsWithOneClickSubs(meal) {
             return `<button type="button" class="inline-sub-chip" onclick="applyInlineDetailSub('${escapeInlineJsString(meal.id)}', ${idx}, ${sIdx})">${renderIcon("swap", { size: 12 })}<span>${escapeHtml(s.target.split("(")[0].trim())}${dStr}</span></button>`;
         }).join("");
 
-        const revertBtn = ing.originalSnapshot
+        const revertBtn = !meal.eaten && canUseIngredient(ing.originalSnapshot?.name, meal.slotKey)
             ? `<button type="button" class="inline-sub-chip revert" onclick="revertInlineDetailSub('${escapeInlineJsString(meal.id)}', ${idx})">${renderIcon("undo", { size: 12 })}<span>Вернуть «${escapeHtml(ing.originalSnapshot.name.split("(")[0].trim())}»</span></button>`
             : "";
 
@@ -2380,9 +2388,9 @@ export function applyInlineDetailSub(mealId, ingIdx, subIdx) {
     syncSelectedDayMeals();
     const meal = appState.meals.find(m => m.id === mealId);
     const ing = meal?.ingredients?.[ingIdx];
-    if (!ing) return;
+    if (!ing || meal.eaten) return;
 
-    const chosen = findInlineSubs(ing.name, ing.alt)[subIdx];
+    const chosen = findInlineSubs(ing.name, ing.alt, meal.slotKey)[subIdx];
     if (!chosen) return;
 
     const scale100 = (Number(ing.weight) || 100) / 100;
@@ -2419,7 +2427,7 @@ export function revertInlineDetailSub(mealId, ingIdx) {
     syncSelectedDayMeals();
     const meal = appState.meals.find(m => m.id === mealId);
     const ing = meal?.ingredients?.[ingIdx];
-    if (!ing?.originalSnapshot) return;
+    if (!ing?.originalSnapshot || meal.eaten || !canUseIngredient(ing.originalSnapshot.name, meal.slotKey)) return;
 
     const snap = ing.originalSnapshot;
     ing.name = snap.name;
@@ -3076,7 +3084,9 @@ export function renderGroceriesList() {
     const hasResettable = checkedItems > 0 || (Array.isArray(appState.customGroceries) && appState.customGroceries.length > 0);
     document.getElementById("btn-reset-grocery-checks")?.classList.toggle("hidden", !hasResettable);
 
-    const pantryTotal = Object.keys(appState.pantryItems || {}).filter(k => appState.pantryItems[k]).length;
+    const covered = new Map((appState.pantryActiveList || []).filter(it => !appState.pantryItems?.[it.name]).map(it => [it.name, it.purchase]));
+    const pantryNames = [...covered.keys(), ...Object.keys(appState.pantryItems || {}).filter(k => appState.pantryItems[k])];
+    const pantryTotal = pantryNames.length;
     const pantryBar = document.getElementById("grocery-pantry-bar");
     if (pantryBar) {
         pantryBar.classList.toggle("hidden", pantryTotal === 0);
@@ -3084,7 +3094,16 @@ export function renderGroceriesList() {
         if (cntEl) cntEl.innerText = String(pantryTotal);
     }
 
-    let html = "";
+    const pending = Object.values(list).flat().filter(item => !item.isChecked && !item.isDeferred);
+    const budget = estimateGroceryBudgetAndSavings(pending);
+    let html = pending.length ? `
+        <section id="grocery-budget" aria-label="Осталось купить">
+            <div class="nx-budget-strip">
+                <div><span>К покупке · ${pending.length} поз.</span><strong>${formatGroceryRub(budget.estimatedRub, budget.approximateCount)}</strong></div>
+                <div><span>По нужному весу</span><strong>${formatGroceryRub(budget.usedRub, budget.approximateCount)}</strong></div>
+            </div>
+            <div class="nx-smart-sub">${groceryBudgetNote(budget)}</div>
+        </section>` : "";
     Object.entries(list).forEach(([group, items]) => {
         const visible = store.hideCheckedGroceries ? items.filter(i => !i.isChecked) : items;
         if (!visible.length) return;
@@ -3094,7 +3113,7 @@ export function renderGroceriesList() {
             const encName = encodeURIComponent(item.name).replace(/'/g, "%27");
             const encAlt = encodeURIComponent(item.alt || "").replace(/'/g, "%27");
             const packMain = item.packLabel || (item.weight > 0 ? `${item.weight} г` : "по вкусу");
-            const packSub = item.gramsSub ? `<div class="g-pack-sub ${item.checkHome ? "home-hint" : ""}">${escapeHtml(item.gramsSub)}</div>` : "";
+            const packSub = item.gramsSub ? `<div class="g-pack-sub ${item.checkHome ? "home-hint" : ""}">${escapeHtml(item.gramsSub).replaceAll(" · ", "<br>")}</div>` : "";
             const hasSubs = findInlineSubs(item.name, item.alt).length > 0;
             const waveHtml = item.waveLabel
                 ? `<span class="wave-badge">${renderIcon("leaf", { size: 11 })}<span>${escapeHtml(item.waveLabel)}</span></span>`
@@ -3117,13 +3136,14 @@ export function renderGroceriesList() {
                     <div class="g-weight-col">
                         <div class="g-pack-main">${escapeHtml(packMain)}</div>
                         ${packSub}
+                        <div class="g-pack-price">${groceryPriceLabel(item.purchase)}</div>
+                        <button type="button" class="grocery-edit text-btn" onclick="event.stopPropagation(); openGroceryInputs('${encName}')">Цена и запас</button>
                     </div>
                 </div>`;
         });
         html += `</div>`;
     });
 
-    const pantryNames = Object.keys(appState.pantryItems || {}).filter(k => appState.pantryItems[k]);
     if (pantryNames.length) {
         html += `<div class="grocery-group grocery-group--pantry">
             <div class="grocery-group-head">
@@ -3132,16 +3152,19 @@ export function renderGroceriesList() {
             </div>`;
         pantryNames.forEach(pName => {
             const pEnc = encodeURIComponent(pName).replace(/'/g, "%27");
+            const stock = covered.get(pName);
             html += `
                 <div class="grocery-row grocery-row--pantry">
                     <div class="g-left">
                         <div class="custom-checkbox" style="border-color:var(--nx-mint); background:var(--nx-mint-dim, rgba(94,194,138,0.15));">${renderIcon("check", { size: 12, strokeWidth: 2.4 })}</div>
                         <div class="nx-minw0">
                             <div class="g-title">${escapeHtml(pName)}</div>
-                            <div class="g-meta-dishes">Есть дома · не нужно покупать</div>
+                            <div class="g-meta-dishes">${stock ? `Дома ${stock.stockGrams} г · нужно ${stock.requiredGrams} г · останется ${stock.leftoverGrams} г` : "Есть дома · не нужно покупать"}</div>
                         </div>
                     </div>
-                    <button type="button" class="sub-trigger-btn" onclick="event.stopPropagation(); unmarkGroceryFromPantry('${pEnc}')">Вернуть</button>
+                    ${stock
+                        ? `<button type="button" class="grocery-edit text-btn" onclick="openGroceryInputs('${pEnc}')">Цена и запас</button>`
+                        : `<button type="button" class="sub-trigger-btn" onclick="unmarkGroceryFromPantry('${pEnc}')">Вернуть</button>`}
                 </div>`;
         });
         html += `</div>`;
@@ -3164,7 +3187,7 @@ export function unmarkGroceryFromPantry(encName) {
     rebuildGroceryList();
     saveState();
     hapticSelect();
-    renderGroceries();
+    renderGroceriesList();
     showToast(`«${name}» возвращено в список покупок`);
 }
 
@@ -3177,7 +3200,7 @@ export function markGroceryAsPantry(encName) {
     rebuildGroceryList();
     saveState();
     haptic("light");
-    renderGroceries();
+    renderGroceriesList();
     showToast(`«${name}» добавлено в «Есть дома»`);
 }
 
@@ -3246,7 +3269,7 @@ function buildPlainGroceryText() {
     const pLbl = store.groceryPeriod === 1 ? "на 1 день" : (store.groceryPeriod === 3 ? "на 3 дня" : "на неделю");
     const lines = [`NutriX · Список покупок ${pLbl}`];
     Object.entries(appState.groceryList || {}).forEach(([group, items]) => {
-        const pending = items.filter(i => !i.isChecked);
+        const pending = items.filter(i => !i.isChecked && !i.isDeferred);
         if (!pending.length) return;
         lines.push(`\n${group}:`);
         pending.forEach(i => {
@@ -3532,6 +3555,10 @@ function applyMasterRecipeToMealSlot(mealId, master) {
     if (idx === -1) return;
     const cur = appState.meals[idx];
     if (cur.eaten) { showToast("Сначала снимите отметку о приёме пищи, чтобы заменить блюдо."); return; }
+    if (!recipeMatchesUserConstraints(master, userForSlot(cur.slotKey))) {
+        showToast("Нет подходящей замены. Измените ограничения и попробуйте снова.");
+        return;
+    }
     rebalanceEditedDay(store.selectedDayIndex, cur.id, [master]);
     rebuildGroceryList();
     saveState();

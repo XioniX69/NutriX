@@ -20,6 +20,7 @@ import {
     formatRetailPack,
     getTodayDayIndex,
     getTodayStr,
+    recipeMatchesUserConstraints,
     computeAdaptiveTdeeAdjustment,
     computeTrainingDayMacros,
     scaleTargetsToKcal
@@ -34,6 +35,7 @@ import {
     syncPushPrefsToWorker,
     recalculateStreakDays,
     getStreakTreeState,
+    getDayNutritionStats,
     calculateFoodWithAI,
     recordTodaySnapshot,
     runWithLoader,
@@ -47,6 +49,7 @@ import {
     calculateGroceryPurchase,
     formatGroceryRub,
     groceryBudgetNote,
+    getGroceryRangeLabel,
     scaleMasterRecipeToMeal,
     rebuildUneatenMealsForWeek,
     rebuildGroceryList,
@@ -125,7 +128,6 @@ export function openGroceryInputs(encName) {
     if (!item) return;
     const saved = appState.groceryInputs?.[name] || {};
     const defaultSize = formatRetailPack(name, item.weight).packGrams;
-    const period = store.groceryPeriod === 7 ? "неделю" : store.groceryPeriod === 3 ? "3 дня" : "1 день";
     const field = (id, label, value, min) => `
         <label class="form-label" for="grocery-${id}">${label}
             <input class="form-input" id="grocery-${id}" type="number" inputmode="numeric" min="${min}" step="1" value="${Number(value) || ""}">
@@ -133,7 +135,7 @@ export function openGroceryInputs(encName) {
 
     showSmartSheet(name, "wallet", `
         <form id="grocery-inputs">
-            <div class="nx-smart-sub">${item.isCustom ? "Своя покупка" : `На ${period} нужно ${item.weight} г`} · ${defaultSize ? `типовая фасовка ≈${defaultSize} г` : "расчёт на вес"}</div>
+            <div class="nx-smart-sub">${item.isCustom ? "Своя покупка" : `${getGroceryRangeLabel()} · нужно ${item.weight} г`} · ${defaultSize ? `типовая фасовка ≈${defaultSize} г` : "расчёт на вес"}</div>
             ${item.isCustom ? field("required", "Нужно купить, г", item.weight, 1) : ""}
             <div class="grocery-input-grid">
                 ${field("stock", "Есть дома, г", saved.stockGrams, 0)}
@@ -404,13 +406,13 @@ export function openFridgeMatchModal() {
             <div class="nx-smart-empty">
                 <img src="${NIKO_POSES.thinking}" width="78" height="78" alt="Нико">
                 <h4>Отметь продукты, которые уже дома</h4>
-                <p>Я сразу подберу блюда с максимальным совпадением из 2 000 рецептов — и уберу эти продукты из Списка покупок.</p>
+                <p>NutriX подберёт блюда из продуктов, которые есть дома.</p>
             </div>
         `);
         return;
     }
 
-    _fridgeCache = rankRecipesByFridge(recipes, fridgeList, 12);
+    _fridgeCache = rankRecipesByFridge(recipes.filter(recipe => recipeMatchesUserConstraints(recipe, appState.user)), fridgeList, 12);
     if (!_fridgeCache.length) {
         showSmartSheet("Что есть в холодильнике", "fridge", `
             ${addBarHtml}
@@ -454,12 +456,8 @@ export function openFridgeMatchModal() {
 export function addFridgeRecipeToToday(cacheIdx) {
     const entry = _fridgeCache[cacheIdx];
     if (!entry?.recipe) return;
-    const dayIdx = Number.isInteger(store.selectedDayIndex)
-        ? store.selectedDayIndex
-        : (Number.isInteger(appState.currentDayIndex) ? appState.currentDayIndex : getTodayDayIndex());
-
-    const planArr = Array.isArray(appState.plan) ? appState.plan : [];
-    const dayObj = planArr[dayIdx] || planArr[0];
+    const dayIdx = getTodayDayIndex();
+    const dayObj = appState.weekPlan?.[dayIdx];
     if (!dayObj) {
         _hooks.onShowToast("Сначала сформируй план питания");
         return;
@@ -467,6 +465,7 @@ export function addFridgeRecipeToToday(cacheIdx) {
     if (!Array.isArray(dayObj.meals)) dayObj.meals = [];
 
     const recipe = entry.recipe;
+    if (!recipeMatchesUserConstraints(recipe, appState.user)) return;
     const dishName = recipe.title_ru || recipe.title || recipe.name || "Блюдо из холодильника";
     const targetKcal = Math.round((Number(appState.targets?.dailyKcal) || 2000) * 0.28);
     const mealId = `fr_${Date.now()}_${cacheIdx}`;
@@ -476,31 +475,9 @@ export function addFridgeRecipeToToday(cacheIdx) {
         meal = scaleMasterRecipeToMeal(recipe, "Из холодильника", "snack", mealId, targetKcal);
         meal.isExtra = true;
         if (!meal.dishTitle) meal.dishTitle = dishName;
-    } catch (e) {
-        const n = recipe.nutrition || {};
-        meal = {
-            id: mealId,
-            name: "Из холодильника",
-            slotKey: "snack",
-            recipeId: recipe.id || "FRIDGE",
-            dishTitle: dishName,
-            shortDescription: "Подобрано из продуктов дома.",
-            primaryCategory: "Из холодильника",
-            prepTime: `${recipe.prep_time_min || 20} мин`,
-            kcal: Math.round(n.serving_kcal || recipe.kcal || 380),
-            protein: Math.round(n.serving_protein_g || recipe.protein || 24),
-            fat: Math.round(n.serving_fat_g || recipe.fat || 12),
-            carbs: Math.round(n.serving_carbs_g || recipe.carbs || 38),
-            fiber: 3,
-            rawWeightG: 280,
-            cookedWeightG: 280,
-            eaten: false,
-            isCustom: false,
-            isOffPlan: false,
-            isExtra: true,
-            ingredients: recipe.ingredients || [],
-            stepsStructured: []
-        };
+    } catch {
+        _hooks.onShowToast("У рецепта неполные данные. Выберите другое блюдо.");
+        return;
     }
 
     dayObj.meals.push(meal);
@@ -521,10 +498,9 @@ export function openRebalanceModal() {
         return;
     }
     hapticSelect();
-    const dayIdx = Number.isInteger(store.selectedDayIndex) ? store.selectedDayIndex : getTodayDayIndex();
-    const meals = Array.isArray(appState.plan?.[dayIdx]?.meals) ? appState.plan[dayIdx].meals : [];
-    const eatenKcal = meals.filter(m => m.eaten).reduce((s, m) => s + (Number(m.kcal) || 0), 0);
-    const targetKcal = Number(appState.targets?.dailyKcal) || 2000;
+    const { eaten, goal } = getDayNutritionStats(getTodayDayIndex());
+    const eatenKcal = eaten.kcal;
+    const targetKcal = goal.kcal;
     const plan = computeZeroGuiltRebalance(eatenKcal, targetKcal, 4);
 
     if (!plan.needed) {

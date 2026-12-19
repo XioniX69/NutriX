@@ -5,7 +5,7 @@
    ========================================================================= */
 
 import { getTodayDayIndex } from "./math.js";
-import { tg, appState, store, haptic } from "./storage.js";
+import { tg, appState, getDayNutritionStats, haptic } from "./storage.js";
 import { estimateWeeklyMenuBudget, formatGroceryRub } from "./planner.js";
 import { NIKO_POSES } from "./mascot.js";
 
@@ -80,12 +80,8 @@ export async function generateAndShareStoryCard() {
     }
 
     // 4. Собираем реальную статистику пользователя
-    const dayIdx = Number.isInteger(store.selectedDayIndex) ? store.selectedDayIndex : getTodayDayIndex();
-    const meals = Array.isArray(appState.plan?.[dayIdx]?.meals) ? appState.plan[dayIdx].meals : [];
-    const eatenKcal = Math.round(meals.filter(m => m.eaten).reduce((s, m) => s + (Number(m.kcal) || 0), 0));
-    const eatenProt = Math.round(meals.filter(m => m.eaten).reduce((s, m) => s + (Number(m.protein) || 0), 0));
-    const targetKcal = Math.round(Number(appState.targets?.dailyKcal) || 2000);
-    const streak = Math.max(1, Math.round(Number(appState.streakDays) || 1));
+    const { eaten } = getDayNutritionStats(getTodayDayIndex());
+    const streak = Math.max(0, Math.round(Number(appState.streakDays) || 0));
     const budget = estimateWeeklyMenuBudget();
     const budgetValue = value => budget.itemsCount && !budget.unknownCount
         ? formatGroceryRub(value, budget.approximateCount) : "Нет данных";
@@ -93,7 +89,7 @@ export async function generateAndShareStoryCard() {
     // Заголовок достижения
     ctx.fillStyle = "#F3F6FA";
     ctx.font = "800 68px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
-    ctx.fillText(`Серия ${streak} дн. в цели`, W / 2, 860);
+    ctx.fillText(`Серия: ${streak} дн.`, W / 2, 860);
 
     ctx.fillStyle = "rgba(246, 245, 240, 0.72)";
     ctx.font = "500 34px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
@@ -108,8 +104,8 @@ export async function generateAndShareStoryCard() {
     ctx.stroke();
 
     const stats = [
-        { label: "СЕГОДНЯ", val: `${eatenKcal || targetKcal} ккал`, x: 295, y: 1150 },
-        { label: "БЕЛОК", val: `${eatenProt || Math.round(appState.targets?.protein || 130)} г`, x: 785, y: 1150 },
+        { label: "СЪЕДЕНО СЕГОДНЯ", val: `${Math.round(eaten.kcal)} ккал`, x: 295, y: 1150 },
+        { label: "БЕЛОК", val: `${Math.round(eaten.protein)} г`, x: 785, y: 1150 },
         { label: "ПОКУПКИ НА НЕДЕЛЮ", val: budgetValue(budget.estimatedRub), x: 295, y: 1340 },
         { label: "ПО НУЖНОМУ ВЕСУ", val: budgetValue(budget.usedRub), x: 785, y: 1340 }
     ];

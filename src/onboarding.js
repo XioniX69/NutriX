@@ -120,6 +120,7 @@ export function quizSelectGoal(goalId) {
 }
 
 export function quizSelectGender(gender) {
+    syncStep2Inputs();
     _draft.gender = gender;
     hapticSelect();
     renderQuizStep();
@@ -175,6 +176,10 @@ function syncStep2Inputs() {
 function syncStep3Input() {
     const el = document.getElementById("nx-q-custom-excl");
     if (el) _draft.customExclusions = String(el.value || "").trim();
+}
+
+function quizSportTypes() {
+    return _draft.activityScore >= 7 ? ["strength"] : ["fitness"];
 }
 
 export function quizNextStep() {
@@ -235,7 +240,7 @@ export async function completeQuickQuiz() {
         planModes: [_draft.planMode],
         isVegan: Boolean(_draft.isVegan),
         preferencesText: mergedPrefs,
-        sportTypes: _draft.activityScore >= 7 ? ["strength"] : ["fitness"],
+        sportTypes: quizSportTypes(),
         dietType: "standard",
         appetite: "normal"
     };
@@ -348,14 +353,10 @@ function renderQuizStep() {
             </label>
         `;
     } else {
-        const preview = calculateTargets(_draft);
+        const preview = calculateTargets({ ..._draft, sportTypes: quizSportTypes() });
         const goalObj = QUIZ_GOALS.find(g => g.id === _draft.goal) || QUIZ_GOALS[0];
-        const weeklyDelta = _draft.goal === "cut" ? "минус ~0.5 кг в неделю"
-            : _draft.goal === "recomp" ? "минус ~0.25 кг в неделю"
-            : _draft.goal === "bulk" ? "плюс ~0.3 кг в неделю"
-            : "стабильный вес";
-        title = "Твой план готов";
-        subtitle = `Цель: ${goalObj.title} (${weeklyDelta}).`;
+        title = "Цель питания на день";
+        subtitle = goalObj.title;
         nextLabel = "Запустить мой план";
         bodyHtml = `
             <div class="nx-quiz-summary">
@@ -370,7 +371,7 @@ function renderQuizStep() {
                 </div>
                 <div class="nx-quiz-meta-note">
                     ${renderIcon("checkCircle", 16)}
-                    <span>Расчёт выполнен по открытой формуле Миффлина–Сан Жеора. Сейчас соберу меню на 7 дней из 5 500 рецептов и 6 500 продуктов.</span>
+                    <span>NutriX рассчитает меню на 7 дней после подтверждения настроек.</span>
                 </div>
                 <div class="nx-consent-box">
                     <label class="nx-consent-row">

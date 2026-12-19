@@ -172,6 +172,12 @@ function hasDish(seen, dish) {
     return seen?.size && (seen.has(baseDishId(dish)) || seen.has(dishTitleKey(dish)));
 }
 
+export function excludeSameDish(recipes, meal) {
+    const current = new Set();
+    markDish(current, meal);
+    return recipes.filter(recipe => !hasDish(current, recipe));
+}
+
 export function scoreRecipeForUser(recipe, user) {
     let score = 10 + scoreTastePreferences(recipe, user);
     const style = user?.cuisineStyle || "balanced";
@@ -1518,14 +1524,23 @@ export function buildDetailedCookingSteps(meal, weightMode = "raw", mult = 1) {
 /* =========================================================================
    УМНАЯ КОРЗИНА ПОКУПОК (ПО ПАЧКАМ + ГРАММОВКА + СКЛЕИВАНИЕ ДУБЛЕЙ)
    ========================================================================= */
+export function getGroceryPeriod() {
+    return store.groceryScope === "family" && isFamilyActive() ? 7 : Number(store.groceryPeriod) || 3;
+}
+
 export function getIncludedDaysForGrocery() {
-    if (!appState.weekPlan?.length) return [];
-    if (store.groceryPeriod === 7) return appState.weekPlan;
-    const out = [];
-    for (let i = 0; i < store.groceryPeriod; i++) {
-        out.push(appState.weekPlan[(store.selectedDayIndex + i) % 7]);
-    }
-    return out;
+    const week = appState.weekPlan || [];
+    const period = getGroceryPeriod();
+    if (period === 7) return week;
+    const start = Number(store.selectedDayIndex) || 0;
+    return week.slice(start, start + period);
+}
+
+export function getGroceryRangeLabel() {
+    if (getGroceryPeriod() === 7) return "Вся неделя";
+    const days = getIncludedDaysForGrocery();
+    if (days.length === 1) return days[0].full;
+    return days.length ? `${days[0].short}–${days.at(-1).short}` : "Нет меню на этот период";
 }
 
 function isPerishableIngredient(dept, ingName) {
@@ -1590,7 +1605,6 @@ function collectGroceries(targetDays, period, isFamilyGrocery, includeCustom) {
 
     if (isFamilyGrocery && familyStore.family?.members?.length) {
         const myId = Number(familyStore.family.myTgId || getCurrentTgUserId());
-        const periodRatio = Math.max(1, Number(period) || 3) / 7;
         familyStore.family.members.forEach(member => {
             if (Number(member.tgId) === myId || member.role === "shopper_only") return;
             const contribs = Array.isArray(member.groceryContrib) ? member.groceryContrib : [];
@@ -1599,7 +1613,7 @@ function collectGroceries(targetDays, period, isFamilyGrocery, includeCustom) {
                 const cleanKey = String(c.n).trim();
                 const groupKey = departments.get(cleanKey) || c.d || "Бакалея и крупы";
                 departments.set(cleanKey, groupKey);
-                const addG = Math.max(5, Math.round(Number(c.g) * periodRatio));
+                const addG = Math.round(Number(c.g));
                 if (!agg[groupKey]) agg[groupKey] = Object.create(null);
                 if (!agg[groupKey][cleanKey]) {
                     agg[groupKey][cleanKey] = {
@@ -1693,14 +1707,7 @@ export function rebuildGroceryList() {
     if (!appState.checkedGroceries) appState.checkedGroceries = {};
     if (!appState.deferredGroceries) appState.deferredGroceries = {};
     const family = store.groceryScope === "family" && isFamilyActive();
-    const { list, pantryActive, reusePct } = collectGroceries(getIncludedDaysForGrocery(), store.groceryPeriod, family, true);
-    const activeItemNames = new Set(Object.values(list).flat().map(item => item.name));
-    Object.keys(appState.checkedGroceries).forEach(key => {
-        if (!activeItemNames.has(key)) delete appState.checkedGroceries[key];
-    });
-    Object.keys(appState.deferredGroceries).forEach(key => {
-        if (!activeItemNames.has(key)) delete appState.deferredGroceries[key];
-    });
+    const { list, pantryActive, reusePct } = collectGroceries(getIncludedDaysForGrocery(), getGroceryPeriod(), family, true);
 
     appState.groceryList = list;
     appState.pantryActiveList = pantryActive;

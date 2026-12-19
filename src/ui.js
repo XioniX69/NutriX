@@ -89,6 +89,7 @@ import {
     getUserPlanModes,
     getMealDistribution,
     filterMasterRecipesForUser,
+    excludeSameDish,
     scoreRecipeForUser,
     scaleMasterRecipeToMeal,
     rebalanceEditedDay,
@@ -102,7 +103,8 @@ import {
     findInlineSubs,
     canUseIngredient,
     buildDetailedCookingSteps,
-    getIncludedDaysForGrocery,
+    getGroceryPeriod,
+    getGroceryRangeLabel,
     estimateGroceryBudgetAndSavings,
     formatGroceryRub,
     groceryBudgetNote,
@@ -1356,7 +1358,7 @@ export function swapSingleMeal(mealId) {
     const usedIds = new Set();
     (appState.weekPlan || []).forEach(d => (d.meals || []).forEach(m => { if (m.recipeId) usedIds.add(m.recipeId); }));
 
-    const pool = filterMasterRecipesForUser(cur.slotKey || "lunch", appState.user, cur.recipeId)
+    const pool = excludeSameDish(filterMasterRecipesForUser(cur.slotKey || "lunch", appState.user, cur.recipeId), cur)
         .sort((a, b) => {
             const aRep = usedIds.has(a.recipe_id) ? -60 : 0;
             const bRep = usedIds.has(b.recipe_id) ? -60 : 0;
@@ -1365,6 +1367,10 @@ export function swapSingleMeal(mealId) {
     if (!pool.length) { showToast("Нет подходящей замены. Измените ограничения и попробуйте снова."); return; }
     rebalanceEditedDay(store.selectedDayIndex, cur.id, pool);
     const replaced = appState.meals[idx];
+    if (!replaced || replaced.recipeId === cur.recipeId) {
+        showToast("Не удалось заменить блюдо. Попробуйте выбрать рецепт вручную.");
+        return;
+    }
 
     rebuildGroceryList();
     saveState();
@@ -1375,7 +1381,7 @@ export function swapSingleMeal(mealId) {
     renderHomeOverview();
     renderNutritionDiary();
     if (store.activeDetailMealId === mealId) openMealDetail(mealId);
-    showToast(`Заменено: ${replaced.dishTitle.slice(0, 36)}…`);
+    showToast(`Заменено: ${replaced.dishTitle}`);
     haptic("medium");
 }
 
@@ -2872,8 +2878,8 @@ export function renderProfileTab() {
    КОРЗИНА ПОКУПОК, ЗАМЕНЫ, КОПИРОВАНИЕ И ШЕРИНГ
    ========================================================================= */
 export function setGroceryPeriod(days) {
+    if (store.groceryScope === "family" && isFamilyActive()) return;
     store.groceryPeriod = days;
-    [1, 3, 7].forEach(d => document.getElementById(`btn-days-${d}`)?.classList.toggle("active", d === days));
     rebuildGroceryList();
     saveState();
     renderGroceriesList();
@@ -2930,8 +2936,7 @@ export function toggleGroceryItem(encodedName) {
         let total = 0, done = 0;
         Object.values(appState.groceryList || {}).forEach(arr => arr.forEach(i => { total++; if (i.isChecked) done++; }));
         if (total >= 2 && done === total) {
-            const pLbl = store.groceryPeriod === 1 ? "1 день" : (store.groceryPeriod === 3 ? "3 дня" : "неделю");
-            notifyFamilyAchievementApi("grocery_done", { periodLabel: pLbl });
+            notifyFamilyAchievementApi("grocery_done", { periodLabel: "неделю" });
             showToast("Семейная закупка завершена");
         }
     }
@@ -3050,16 +3055,15 @@ export function renderGroceriesList() {
     if (!container) return;
     renderFamilyGroceryChrome();
 
-    const incDays = getIncludedDaysForGrocery();
-    let rangeLbl = "Вся неделя";
-    if (store.groceryPeriod === 1 && incDays.length) {
-        rangeLbl = incDays[0].full;
-    } else if (store.groceryPeriod === 3 && incDays.length >= 2) {
-        rangeLbl = `${incDays[0].short}–${incDays[incDays.length - 1].short}`;
-    }
+    const period = getGroceryPeriod();
+    const family = store.groceryScope === "family" && isFamilyActive();
     const titleEl = document.getElementById("grocery-range-title");
-    if (titleEl) titleEl.innerText = rangeLbl;
-    [1, 3, 7].forEach(d => document.getElementById(`btn-days-${d}`)?.classList.toggle("active", d === store.groceryPeriod));
+    if (titleEl) titleEl.innerText = getGroceryRangeLabel();
+    [1, 3, 7].forEach(d => {
+        const button = document.getElementById(`btn-days-${d}`);
+        button?.classList.toggle("active", d === period);
+        button?.classList.toggle("hidden", family && d !== 7);
+    });
 
     const overlapOn = appState.optimizeOverlap !== false;
     const badge = document.getElementById("overlap-toggle-badge");
@@ -3266,8 +3270,7 @@ export function applyIngredientSubstitution(optIdx) {
 }
 
 function buildPlainGroceryText() {
-    const pLbl = store.groceryPeriod === 1 ? "на 1 день" : (store.groceryPeriod === 3 ? "на 3 дня" : "на неделю");
-    const lines = [`NutriX · Список покупок ${pLbl}`];
+    const lines = [`NutriX · Список покупок · ${getGroceryRangeLabel()}`];
     Object.entries(appState.groceryList || {}).forEach(([group, items]) => {
         const pending = items.filter(i => !i.isChecked && !i.isDeferred);
         if (!pending.length) return;

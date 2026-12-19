@@ -40,6 +40,7 @@ import {
 } from "./family.js";
 import {
     rebuildGroceryList,
+    getGroceryRangeLabel,
     groceryPriceLabel,
     findInlineSubs,
     DEFAULT_DEPT_ORDER,
@@ -404,7 +405,7 @@ export async function finishStoreTrip() {
 
     const stats = collectStoreStats();
     const isFam = store.groceryScope === "family" && isFamilyActive();
-    const periodLbl = store.groceryPeriod === 1 ? "1 день" : (store.groceryPeriod === 3 ? "3 дня" : "неделю");
+    const periodLbl = isFam ? "неделю" : getGroceryRangeLabel();
 
     // Автоматически очищаем купленные разовые (ручные) товары, чтобы не висели в следующем походе
     if (Array.isArray(appState.customGroceries) && appState.customGroceries.length) {

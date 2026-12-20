@@ -10,7 +10,7 @@ import { getTodayDayIndex, calculateTargets } from "./math.js";
 import {
     tg,
     TELEGRAM_TEST_MODE,
-    STORAGE_KEY,
+    STORAGE_KEY, WELCOME_KEY,
     appState,
     haptic,
     hapticSelect,
@@ -20,6 +20,8 @@ import {
     initMasterDatabase,
     CloudSync,
     loadState,
+    legacyDiaryRecoveryMode,
+    restoreLegacyBrowserDiary,
     checkAndAdvanceAdaptation,
     sendTelemetryHeartbeat
 } from "./storage.js";
@@ -679,6 +681,53 @@ async function bootstrapDemo() {
     checkNikoReturnGreeting();
 }
 
+function showRestoredCloudDiary() {
+    if (!appState.user) return;
+    applyTheme(appState.theme || "auto", false);
+    checkAndAdvanceAdaptation();
+    document.getElementById("welcome-view").classList.add("hidden");
+    document.getElementById("onboarding-view").classList.add("hidden");
+    document.getElementById("main-view").classList.remove("hidden");
+    document.getElementById("bottom-nav").classList.remove("hidden");
+    renderApp();
+    switchTab("home");
+    checkNikoReturnGreeting();
+}
+
+function offerLegacyDiaryRecovery(readInitialCloud) {
+    const mode = legacyDiaryRecoveryMode();
+    if (!mode) return;
+    const panel = document.getElementById("welcome-diary-recovery");
+    const message = document.getElementById("welcome-diary-message");
+    const button = document.getElementById("welcome-diary-restore");
+    panel.classList.remove("hidden");
+    if (mode === "browser") {
+        message.textContent = "На этом устройстве найден прежний дневник. Его можно вернуть в этом браузере без переноса в Telegram.";
+        button.textContent = "Вернуть дневник";
+        button.classList.remove("hidden");
+        button.onclick = () => {
+            if (restoreLegacyBrowserDiary()) location.reload();
+            else message.textContent = "Не удалось открыть прежний дневник. Исходная копия осталась на устройстве.";
+        };
+        return;
+    }
+    message.textContent = "На устройстве найдена прежняя копия, но в ней не указан аккаунт Telegram. Данные не удалены. Открой NutriX в аккаунте, где ты вёл дневник, чтобы проверить облачную копию.";
+    if (!CloudSync.isSupported()) return;
+    button.textContent = "Проверить облачную копию";
+    button.classList.remove("hidden");
+    button.onclick = async () => {
+        button.disabled = true;
+        try {
+            const loaded = await readInitialCloud();
+            if (loaded || await CloudSync.pull()) {
+                if (document.getElementById("main-view").classList.contains("hidden")) showRestoredCloudDiary();
+            } else message.textContent = "Облачная копия недоступна. Проверь сеть и аккаунт Telegram. Исходная копия осталась на устройстве.";
+        } finally {
+            button.disabled = false;
+        }
+    };
+}
+
 function bootstrapNutriX() {
     if (TELEGRAM_TEST_MODE || (import.meta.env.DEV && new URLSearchParams(location.search).has("demo"))) {
         bootstrapDemo().catch(err => { document.body.textContent = "Не удалось запустить демо: " + err.message; });
@@ -697,11 +746,11 @@ function bootstrapNutriX() {
 
         let demoStored = false;
         if (import.meta.env.DEV) {
-            try { demoStored = JSON.parse(localStorage.getItem("nutrix_v8_state") || "null")?.demoOnly === true; } catch (_) {}
+            try { demoStored = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null")?.demoOnly === true; } catch (_) {}
         }
         const hasLocal = demoStored ? false : loadState();
         let seenWelcome = false;
-        try { seenWelcome = Boolean(localStorage.getItem("nutrix_seen_welcome")); } catch (e) {}
+        try { seenWelcome = Boolean(localStorage.getItem(WELCOME_KEY)); } catch (e) {}
 
         if (hasLocal && appState.user) {
             applyTheme(appState.theme || "auto", false);
@@ -711,8 +760,9 @@ function bootstrapNutriX() {
             renderApp();
             switchTab("home");
             checkNikoReturnGreeting();
-        } else if (!seenWelcome) {
+        } else if (!seenWelcome || legacyDiaryRecoveryMode()) {
             showWelcomeScreen();
+            offerLegacyDiaryRecovery(() => cloudReady);
             if (import.meta.env.DEV && !tg?.initData) {
                 const demoButton = document.createElement("button");
                 demoButton.className = "nx-btn-ghost nx-mt-8";
@@ -731,26 +781,22 @@ function bootstrapNutriX() {
 
         const catalogReady = initMasterDatabase();
         const cloudReady = withTimeout(catalogReady, 2500).then(() => CloudSync.pull());
+        // The timeout below is for loading family data; a late diary restore must
+        // still dismiss the welcome screen and render the actual saved account.
+        cloudReady.then(pulled => {
+            if (pulled && appState.user && document.getElementById("main-view").classList.contains("hidden")) {
+                closeQuickQuiz();
+                showRestoredCloudDiary();
+            }
+        }).catch(() => {});
         // A slow cloud response may still restore a newer week after the UI
         // timeout. Wait for both reads before saving any local upgrade.
         Promise.all([catalogReady, cloudReady, proReady]).then(([loaded]) => {
             if (loaded && !CloudSync._pendingCompactWeek && refreshStoredPlan()) renderApp();
         }).catch(() => console.warn("Не удалось обновить сохранённый план"));
         withTimeout(cloudReady, 4100)
-            .then((pulledCloud) => {
-                if (pulledCloud && appState.user) {
-                    applyTheme(appState.theme || "auto", false);
-                    checkAndAdvanceAdaptation();
-                    document.getElementById("welcome-view").classList.add("hidden");
-                    document.getElementById("onboarding-view").classList.add("hidden");
-                    document.getElementById("main-view").classList.remove("hidden");
-                    document.getElementById("bottom-nav").classList.remove("hidden");
-                    renderApp();
-                    switchTab("home");
-                    checkNikoReturnGreeting();
-                } else if (appState.user) {
-                    renderApp();
-                }
+            .then(() => {
+                if (appState.user) renderApp();
                 return withTimeout(fetchFamilyState(true), 2200);
             })
             .then(() => {

@@ -1,0 +1,12 @@
+[
+ {"id": "maintain-female", "gender": "female", "age": 30, "height": 170, "weight": 65, "goal": "maintain", "activityScore": 4, "mealsCount": 4},
+ {"id": "exclude-fish", "gender": "male", "age": 35, "height": 180, "weight": 80, "goal": "maintain", "activityScore": 5, "mealsCount": 3, "preferencesText": "рыба"},
+ {"id": "vegan", "gender": "female", "age": 25, "height": 165, "weight": 60, "goal": "healthy", "activityScore": 3, "mealsCount": 5, "isVegan": true},
+ {"id": "larger-target", "gender": "male", "age": 25, "height": 190, "weight": 105, "goal": "gain", "activityScore": 7, "mealsCount": 5},
+ {"id": "budget", "gender": "female", "age": 40, "height": 165, "weight": 70, "goal": "cut", "activityScore": 3, "mealsCount": 4, "planModes": ["budget"], "weeklyBudgetRub": 3500},
+ {"id": "quick", "gender": "male", "age": 28, "height": 178, "weight": 78, "goal": "maintain", "activityScore": 4, "mealsCount": 3, "planModes": ["quick"]},
+ {"id": "no-lactose", "gender": "female", "age": 33, "height": 168, "weight": 62, "goal": "maintain", "activityScore": 4, "mealsCount": 4, "preferencesText": "лактоза"},
+ {"id": "no-gluten", "gender": "male", "age": 45, "height": 182, "weight": 90, "goal": "cut", "activityScore": 4, "mealsCount": 4, "preferencesText": "глютен"},
+ {"id": "no-eggs-pork", "gender": "female", "age": 29, "height": 172, "weight": 68, "goal": "maintain", "activityScore": 5, "mealsCount": 4, "preferencesText": "яйца, свинина"},
+ {"id": "vegetarian", "gender": "female", "age": 31, "height": 167, "weight": 58, "goal": "maintain", "activityScore": 3, "mealsCount": 4, "preferencesText": "вегетарианство"}
+]

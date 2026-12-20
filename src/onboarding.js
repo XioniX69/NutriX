@@ -7,8 +7,8 @@
 
 import { renderIcon } from "./icons.js";
 import { calculateTargets, escapeHtml, escapeInlineJsString, getTodayDayIndex } from "./math.js";
-import { tg, appState, saveState, haptic, hapticSelect, runWithLoader, recordOnboardingConsents } from "./storage.js";
-import { generateWeeklyPlanOptimized, rebuildGroceryList } from "./planner.js";
+import { tg, WELCOME_KEY, appState, saveState, haptic, hapticSelect, recordOnboardingConsents } from "./storage.js";
+import { runWeeklyPlanWithLoader } from "./plannerAsync.js";
 import { NIKO_POSES } from "./mascot.js";
 
 let _hooks = {
@@ -245,31 +245,25 @@ export async function completeQuickQuiz() {
         appetite: "normal"
     };
 
-    const previous = { user: appState.user, targets: appState.targets, currentDayIndex: appState.currentDayIndex, weightHistory: appState.weightHistory };
-    const targets = calculateTargets(userPayload);
-    appState.user = { ...(appState.user || {}), ...userPayload };
-    appState.targets = targets;
-    appState.currentDayIndex = getTodayDayIndex();
+    const next = {
+        user: { ...(appState.user || {}), ...userPayload },
+        targets: calculateTargets(userPayload),
+        currentDayIndex: getTodayDayIndex(),
+        weightHistory: Array.isArray(appState.weightHistory) && appState.weightHistory.length
+            ? appState.weightHistory
+            : [{ date: new Date().toISOString().slice(0, 10), weight: _draft.weight }]
+    };
 
-    if (!Array.isArray(appState.weightHistory) || !appState.weightHistory.length) {
-        appState.weightHistory = [{ date: new Date().toISOString().slice(0, 10), weight: _draft.weight }];
-    }
-
-    runWithLoader("Собираем твой идеальный рацион на 7 дней…", () => {
-        try {
-            generateWeeklyPlanOptimized();
-            rebuildGroceryList();
-        } catch (e) {
-            Object.assign(appState, previous);
-            if (submit) submit.disabled = false;
-            alert(e.message || "Не удалось собрать план. Проверьте ограничения и попробуйте снова.");
-            return;
-        }
-        try { localStorage.setItem("nutrix_seen_welcome", "1"); } catch (e) {}
+    try {
+        await runWeeklyPlanWithLoader("Собираю рацион на 7 дней:", next);
+        try { localStorage.setItem(WELCOME_KEY, "1"); } catch (_) {}
         saveState();
         closeQuickQuiz();
         _hooks.onQuizComplete();
-    });
+    } catch (error) {
+        if (submit) submit.disabled = false;
+        alert(error.message || "Не удалось собрать план. Проверьте ограничения и попробуйте снова.");
+    }
 }
 
 function renderQuizStep() {

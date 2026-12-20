@@ -56,7 +56,7 @@ import {
     tg,
     store,
     appState,
-    STORAGE_KEY,
+    STORAGE_KEY, WELCOME_KEY,
     haptic,
     hapticSelect,
     NutriXPerf,
@@ -89,14 +89,12 @@ import {
     getUserPlanModes,
     getMealDistribution,
     filterMasterRecipesForUser,
-    excludeSameDish,
     scoreRecipeForUser,
     scaleMasterRecipeToMeal,
     rebalanceEditedDay,
-    isSlotPinned,
+    replaceMealWithDifferentDish,
     buildPinnedMealForSlot,
     buildMealsForOneDay,
-    generateWeeklyPlanOptimized,
     rebuildUneatenMealsForWeek,
     getMealPrepPairInfo,
     saveCustomMealToLibrary,
@@ -111,6 +109,7 @@ import {
     groceryPriceLabel,
     rebuildGroceryList
 } from "./planner.js";
+import { runWeeklyPlanWithLoader } from "./plannerAsync.js";
 
 import {
     FAMILY_SLOT_LABELS,
@@ -161,58 +160,6 @@ export function showToast(text) {
     clearTimeout(_toastTimer);
     _toastTimer = setTimeout(() => el.classList.remove("show"), 2600);
 }
-
-export const NutriXLoader = {
-    _raf: null,
-    _timer: null,
-    _token: 0,
-    run(stages, onComplete, durationMs = 480) {
-        const overlay = document.getElementById("nx-loader");
-        const arc = document.getElementById("nx-loader-arc");
-        const pctEl = document.getElementById("nx-loader-pct");
-        const titleEl = document.getElementById("nx-loader-title");
-        const subEl = document.getElementById("nx-loader-sub");
-        if (!overlay || !arc) { onComplete?.(); return; }
-
-        const circ = 376.99;
-        overlay.classList.add("visible");
-        const t0 = performance.now();
-        cancelAnimationFrame(this._raf);
-        clearTimeout(this._timer);
-        const token = ++this._token;
-        let finished = false;
-        const finish = () => {
-            if (finished || token !== this._token) return;
-            finished = true;
-            cancelAnimationFrame(this._raf);
-            clearTimeout(this._timer);
-            overlay.classList.remove("visible");
-            try { onComplete?.(); } catch (e) { showToast(e.message || "Не удалось завершить операцию. Повторите попытку."); }
-        };
-        this._timer = setTimeout(finish, Math.max(200, durationMs) + 1000);
-
-        const tick = (now) => {
-            const p = Math.min(1, (now - t0) / Math.max(200, durationMs));
-            const eased = 1 - Math.pow(1 - p, 3);
-            const pct = Math.round(eased * 100);
-            arc.style.strokeDashoffset = (circ * (1 - eased)).toFixed(2);
-            if (pctEl) pctEl.innerText = `${pct}%`;
-
-            const activeStage = stages.find(s => pct <= s.pct) || stages[stages.length - 1];
-            if (activeStage) {
-                if (titleEl) titleEl.innerText = activeStage.title;
-                if (subEl) subEl.innerText = activeStage.sub;
-            }
-
-            if (p < 1) {
-                this._raf = requestAnimationFrame(tick);
-            } else {
-                setTimeout(finish, 90);
-            }
-        };
-        this._raf = requestAnimationFrame(tick);
-    }
-};
 
 export const NutriXMotion = {
     _tweens: new WeakMap(),
@@ -365,7 +312,7 @@ export function showWelcomeScreen() {
 }
 
 export function startFromWelcome() {
-    try { localStorage.setItem("nutrix_seen_welcome", "1"); } catch (e) {}
+    try { localStorage.setItem(WELCOME_KEY, "1"); } catch (e) {}
     document.getElementById("welcome-view")?.classList.add("hidden");
     if (appState.user) {
         document.getElementById("main-view")?.classList.remove("hidden");
@@ -909,7 +856,33 @@ export function wizardSkipStep() {
     wizardNextStep();
 }
 
+const measurementLimits = {
+    age: [14, 90, "Возраст, лет"],
+    height: [130, 225, "Рост, см"],
+    weight: [35, 220, "Вес, кг"],
+    targetWeight: [35, 220, "Целевой вес, кг"],
+    bodyFatPct: [5, 55, "Доля жира, %"],
+    leanBodyMass: [30, 130, "Безжировая масса, кг"],
+    waistCm: [45, 170, "Обхват талии, см"]
+};
+
+function validMeasurement(key, value) {
+    const [min, max, label] = measurementLimits[key];
+    if (value === "" || value == null) {
+        if (!["age", "height", "weight"].includes(key)) return true;
+    } else if (Number(value) >= min && Number(value) <= max && (key !== "age" || Number.isInteger(Number(value)))) {
+        return true;
+    }
+    showToast(`${label} — от ${min} до ${max}`);
+    return false;
+}
+
 export function wizardNextStep() {
+    if (wizardSingleEditField && measurementLimits[wizardSingleEditField]) {
+        if (!validMeasurement(wizardSingleEditField, wizardDraft[wizardSingleEditField])) return;
+    } else if (!wizardSingleEditField && WIZARD_STEPS[wizardStepIdx] === "biometrics") {
+        if (!["age", "height", "weight", "targetWeight"].every(key => validMeasurement(key, wizardDraft[key]))) return;
+    }
     haptic("light");
     if (wizardSingleEditField || wizardStepIdx >= WIZARD_STEPS.length - 1) {
         finishOnboardingWizard();
@@ -923,23 +896,24 @@ export async function finishOnboardingWizard() {
     const wasExistingUser = Boolean(appState.user);
     const isSingle = Boolean(wizardSingleEditField);
 
+    const submit = document.querySelector("#wizard-card-container .nx-cta-pill");
+    if (submit?.disabled) return;
     if (!wasExistingUser) {
         const status = document.getElementById("wizard-consent-status");
         if (!document.getElementById("wizard-agreement")?.checked || !document.getElementById("wizard-consent")?.checked) {
             if (status) status.textContent = "Для создания профиля нужны обе отметки.";
             return;
         }
-        const submit = document.querySelector("#wizard-card-container .nx-cta-pill");
-        if (submit.disabled) return;
-        submit.disabled = true;
+        if (submit) submit.disabled = true;
         try {
             await recordOnboardingConsents();
         } catch (error) {
             status.textContent = error.message;
-            submit.disabled = false;
+            if (submit) submit.disabled = false;
             return;
         }
     }
+    if (submit) submit.disabled = true;
 
     const cleanUser = {
         ...(appState.user || {}),
@@ -966,24 +940,22 @@ export async function finishOnboardingWizard() {
         waistCm: Number(wizardDraft.waistCm) || null
     };
 
-    const applyWizardResult = () => {
+    const applyWizardResult = async () => {
         const goalChanged = appState.user?.goal !== cleanUser.goal;
-        appState.user = cleanUser;
         const freshIdeal = calculateTargets(cleanUser);
+        const next = { user: cleanUser, targets: appState.targets, activeTargets: appState.activeTargets };
 
         if (!wasExistingUser) {
-            appState.startedAt = getTodayStr();
-            appState.weekStartDate = getWeekStartDateStr();
-            appState.activeTargets = null;
-            appState.checkIns = [{ date: appState.startedAt, weight: cleanUser.weight, waist: cleanUser.waistCm, bf: cleanUser.bodyFatPct }];
-            applySmoothTargetTransition(freshIdeal, "Первый расчёт");
-            generateWeeklyPlanOptimized();
+            next.startedAt = getTodayStr();
+            next.weekStartDate = getWeekStartDateStr();
+            next.activeTargets = null;
+            next.checkIns = [{ date: next.startedAt, weight: cleanUser.weight, waist: cleanUser.waistCm, bf: cleanUser.bodyFatPct }];
+            applySmoothTargetTransition(freshIdeal, "Новый профиль", next);
         } else {
             const adjusted = scaleTargetsToKcal(freshIdeal, freshIdeal.dailyKcal + (appState.adaptiveOffsetKcal || 0));
-            applySmoothTargetTransition(adjusted, "Плавная адаптация после правки профиля");
-            if (isSingle) rebuildUneatenMealsForWeek();
-            else { store.variationSeed++; generateWeeklyPlanOptimized(); }
+            applySmoothTargetTransition(adjusted, "Настройки изменены после правки профиля", next);
         }
+        await runWeeklyPlanWithLoader("Собираю рацион на 7 дней:", next, store.variationSeed + (wasExistingUser && !isSingle ? 1 : 0));
 
         document.getElementById("onboarding-view").classList.add("hidden");
         document.getElementById("main-view").classList.remove("hidden");
@@ -1004,13 +976,14 @@ export async function finishOnboardingWizard() {
         NutriXPerf.notify("success");
     };
 
-    if (!isSingle && !wasExistingUser) {
-        NutriXLoader.run([
-            { pct: 45, title: "Считаем КБЖУ", sub: "Расчёт нормы под параметры и активность…" },
-            { pct: 100, title: "Рацион готов", sub: "Меню на 7 дней и корзина собраны" }
-        ], applyWizardResult, 480);
-    } else {
-        applyWizardResult();
+    try {
+        await applyWizardResult();
+    } catch (error) {
+        const status = document.getElementById("wizard-consent-status");
+        if (status && !wasExistingUser) status.textContent = error.message;
+        else showToast(error.message || "Не удалось сохранить профиль.");
+    } finally {
+        if (submit) submit.disabled = false;
     }
 }
 
@@ -1166,7 +1139,7 @@ export function createMealRowElement(meal, isHomePreview = false) {
     shell.className = "nx-swipe-shell";
     const vis = getMealSlotVisual(meal);
     const dayIdx = isHomePreview ? getTodayDayIndex() : store.selectedDayIndex;
-    const pinned = !meal.isOffPlan && !meal.isExtra && isSlotPinned(meal.name);
+    const pinned = isPinnedMeal(meal);
     const mpInfo = getMealPrepPairInfo(dayIdx, meal);
     const canDelete = Boolean(meal.isExtra || meal.isOffPlan);
 
@@ -1358,16 +1331,10 @@ export function swapSingleMeal(mealId) {
     const usedIds = new Set();
     (appState.weekPlan || []).forEach(d => (d.meals || []).forEach(m => { if (m.recipeId) usedIds.add(m.recipeId); }));
 
-    const pool = excludeSameDish(filterMasterRecipesForUser(cur.slotKey || "lunch", appState.user, cur.recipeId), cur)
-        .sort((a, b) => {
-            const aRep = usedIds.has(a.recipe_id) ? -60 : 0;
-            const bRep = usedIds.has(b.recipe_id) ? -60 : 0;
-            return (scoreRecipeForUser(b, appState.user) + bRep) - (scoreRecipeForUser(a, appState.user) + aRep);
-        });
-    if (!pool.length) { showToast("Нет подходящей замены. Измените ограничения и попробуйте снова."); return; }
-    rebalanceEditedDay(store.selectedDayIndex, cur.id, pool);
+    const swapped = replaceMealWithDifferentDish(store.selectedDayIndex, cur.id, usedIds);
+    if (swapped === null) { showToast("Нет подходящей замены. Измените ограничения и попробуйте снова."); return; }
     const replaced = appState.meals[idx];
-    if (!replaced || replaced.recipeId === cur.recipeId) {
+    if (!swapped || !replaced || replaced.recipeId === cur.recipeId) {
         showToast("Не удалось заменить блюдо. Попробуйте выбрать рецепт вручную.");
         return;
     }
@@ -1385,6 +1352,15 @@ export function swapSingleMeal(mealId) {
     haptic("medium");
 }
 
+function isPinnedMeal(meal) {
+    if (meal.isOffPlan || meal.isExtra) return false;
+    const pin = appState.pinnedSlots?.[meal.name];
+    if (!pin) return false;
+    return pin.isCustom
+        ? meal.isCustom && pin.dishTitle === meal.dishTitle
+        : pin.recipeId === meal.recipeId;
+}
+
 export function togglePinMealForWeek(mealId) {
     syncSelectedDayMeals();
     const meal = appState.meals.find(m => m.id === mealId);
@@ -1393,7 +1369,7 @@ export function togglePinMealForWeek(mealId) {
     if (!appState.pinnedSlots) appState.pinnedSlots = {};
     const slotName = meal.name;
 
-    if (appState.pinnedSlots[slotName]) {
+    if (isPinnedMeal(meal)) {
         delete appState.pinnedSlots[slotName];
         (appState.weekPlan || []).forEach(dayObj => {
             (dayObj.meals || []).forEach(m => {
@@ -1429,7 +1405,7 @@ export function togglePinMealForWeek(mealId) {
         if (slotIdx === -1) return;
         const targetMeal = dayObj.meals[slotIdx];
         if (targetMeal.eaten) {
-            targetMeal.isPinned = true;
+            targetMeal.isPinned = isPinnedMeal(targetMeal);
             return;
         }
         const slotShare = dist[slotIdx]?.share || 0.25;
@@ -1735,20 +1711,12 @@ export async function saveMealPreferences() {
         }
     }
     try {
-        await runWithLoader("Подбираем меню с учётом твоих вкусов…", () => {
-            appState.user = next;
-            generateWeeklyPlanOptimized();
-            renderApp();
-        });
+        await runWeeklyPlanWithLoader("Пересобираю меню с учётом твоих вкусов:", { user: next });
+        renderApp();
         syncMenuSettingsSheetState();
         showToast("Предпочтения сохранены, меню обновлено");
         haptic("medium");
     } catch (e) {
-        appState.user = previousUser;
-        appState.weekPlan = previousWeek;
-        syncSelectedDayMeals();
-        rebuildGroceryList();
-        saveState();
         if (error) error.textContent = e.message || "Не удалось обновить меню. Измените настройки и повторите.";
     } finally {
         if (button) button.disabled = false;
@@ -1856,34 +1824,41 @@ export function cycleSelectedDayTrainingType() {
     setDayTrainingType(next);
 }
 
-export function setDayTrainingType(type) {
-    const map = getTrainingDaysMap();
+async function applyMenuChange(overrides, seed = store.variationSeed) {
+    try {
+        await runWeeklyPlanWithLoader("Обновляю рацион:", overrides, seed);
+        syncMenuSettingsSheetState(false);
+        renderApp();
+        return true;
+    } catch (error) {
+        showToast(error.message || "Не удалось обновить меню. Попробуйте снова.");
+        return false;
+    }
+}
+
+export async function setDayTrainingType(type) {
+    if (!appState.user) return;
+    const map = { ...getTrainingDaysMap() };
     if (type === "rest") delete map[store.selectedDayIndex];
     else map[store.selectedDayIndex] = type;
 
-    rebuildUneatenMealsForWeek();
-    rebuildGroceryList();
-    saveState();
-    renderApp();
+    if (!await applyMenuChange({ user: { ...appState.user, trainingDays: map } })) return;
 
     const meta = DAY_TYPE_META[type] || DAY_TYPE_META.rest;
     showToast(meta.toast || "Тип дня обновлён");
     haptic("medium");
 }
 
-export function setCuisineStyle(style) {
+export async function setCuisineStyle(style) {
     if (!appState.user) return;
-    appState.user.cuisineStyle = style;
     const labels = { simple: "Простые блюда", balanced: "Сбалансированное меню", exotic: "Необычные блюда" };
 
-    rebuildUneatenMealsForWeek();
-    syncMenuSettingsSheetState(false);
-    renderApp();
+    if (!await applyMenuChange({ user: { ...appState.user, cuisineStyle: style } })) return;
     showToast(`Стиль: ${labels[style]}`);
     haptic("medium");
 }
 
-export function togglePlanMode(mode) {
+export async function togglePlanMode(mode) {
     if (!appState.user) return;
     let modes = getUserPlanModes(appState.user).slice();
     let conflictMsg = "";
@@ -1901,13 +1876,9 @@ export function togglePlanMode(mode) {
         modes.push(mode);
     }
 
-    appState.user.planModes = modes;
-    appState.user.planMode = modes[0] || null;
-    if (modes.includes("budget") || modes.includes("mealprep")) appState.optimizeOverlap = true;
-
-    generateWeeklyPlanOptimized();
-    syncMenuSettingsSheetState(false);
-    renderApp();
+    const changes = { user: { ...appState.user, planModes: modes, planMode: modes[0] || null } };
+    if (modes.includes("budget") || modes.includes("mealprep")) changes.optimizeOverlap = true;
+    if (!await applyMenuChange(changes)) return;
     if (conflictMsg) {
         showToast(conflictMsg);
     } else if (modes.length) {
@@ -1918,13 +1889,9 @@ export function togglePlanMode(mode) {
     haptic("medium");
 }
 
-export function clearAllPlanModes() {
+export async function clearAllPlanModes() {
     if (!appState.user) return;
-    appState.user.planModes = [];
-    appState.user.planMode = null;
-    generateWeeklyPlanOptimized();
-    syncMenuSettingsSheetState(false);
-    renderApp();
+    if (!await applyMenuChange({ user: { ...appState.user, planModes: [], planMode: null } })) return;
     showToast("Режимы меню сброшены");
     haptic("light");
 }
@@ -2035,16 +2002,13 @@ export function regenerateCurrentDay() {
     }).catch(e => showToast(e.message || "Не удалось обновить меню. Повторите попытку."));
 }
 
-export function regenerateFullWeek() {
-    const previousWeek = appState.weekPlan;
-    return runWithLoader("Пересобираем неделю под БЖУ…", () => {
-
-    store.variationSeed++;
-    generateWeeklyPlanOptimized();
-    renderApp();
-    showToast("Недельный план обновлён");
-    haptic("medium");
-    }).catch(e => { appState.weekPlan = previousWeek; syncSelectedDayMeals(); showToast(e.message || "Не удалось обновить меню. Повторите попытку."); });
+export async function regenerateFullWeek() {
+    try {
+        await runWeeklyPlanWithLoader("Пересобираю неделю для тебя:", {}, store.variationSeed + 1);
+        renderApp();
+        showToast("Недельный план обновлен");
+        haptic("medium");
+    } catch (error) { showToast(error.message || "Не удалось обновить меню. Попробуй снова."); }
 }
 
 /* =========================================================================
@@ -2076,11 +2040,12 @@ export function setDetailPortionMult(mult) {
 }
 
 export function toggleDetailStepDone(mealId, stepIdx) {
-    if (!store.checkedStepsByMeal[mealId]) store.checkedStepsByMeal[mealId] = {};
-    store.checkedStepsByMeal[mealId][stepIdx] = !store.checkedStepsByMeal[mealId][stepIdx];
     syncSelectedDayMeals();
     const meal = appState.meals.find(m => m.id === mealId);
-    if (meal) renderDetailCookingSteps(meal);
+    if (!meal) return;
+    const steps = cookingStepState(meal);
+    steps[stepIdx] = !steps[stepIdx];
+    renderDetailCookingSteps(meal);
     hapticSelect();
 }
 
@@ -2187,12 +2152,20 @@ function renderDetailFamilyBar(meal) {
     }
 }
 
+function cookingStepState(meal) {
+    const key = meal.recipeId || meal.dishTitle;
+    if (store.checkedStepsByMeal[meal.id]?.recipe !== key) {
+        store.checkedStepsByMeal[meal.id] = { recipe: key };
+    }
+    return store.checkedStepsByMeal[meal.id];
+}
+
 function renderDetailCookingSteps(meal) {
     const stepsEl = document.getElementById("detail-steps-list");
     if (!stepsEl) return;
     const mult = getEffectiveDetailMult(meal);
     const steps = buildDetailedCookingSteps(meal, store.detailWeightMode, mult);
-    const doneMap = store.checkedStepsByMeal[meal.id] || {};
+    const doneMap = cookingStepState(meal);
 
     stepsEl.innerHTML = steps.length ? steps.map((st, i) => {
         const isDone = Boolean(doneMap[i]);
@@ -2293,7 +2266,7 @@ export function openMealDetail(mealId) {
 
     const pinBtn = document.getElementById("detail-pin-btn");
     if (pinBtn) {
-        const pinned = !meal.isOffPlan && !meal.isExtra && isSlotPinned(meal.name);
+        const pinned = isPinnedMeal(meal);
         pinBtn.disabled = Boolean(meal.isOffPlan || meal.isExtra);
         pinBtn.innerHTML = `${renderIcon("pin", { size: 15, active: pinned })}<span>${pinned ? "Закреплено" : "На всю неделю"}</span>`;
         pinBtn.classList.toggle("active-pin", pinned);
@@ -2794,13 +2767,23 @@ export function renderCloudStatusCard() {
 
     const supported = CloudSync.isSupported();
     const st = store.cloudSyncStatus;
-    card.classList.toggle("error", st === "error" || st === "limit");
+    card.classList.toggle("error", st === "readError" || st === "error" || st === "limit");
 
     if (!supported) {
         if (iconEl) iconEl.innerHTML = renderIcon("hardDrive", { size: 18, active: true });
         titleEl.innerText = "Сохранено на этом устройстве";
         subEl.innerText = "Открой NutriX через бота в Telegram, чтобы включить автоматический перенос профиля между телефоном и ПК.";
         btn?.classList.add("hidden");
+    } else if (st === "readError") {
+        if (iconEl) iconEl.innerHTML = renderIcon("cloudOff", { size: 18 });
+        titleEl.innerText = "Не удалось загрузить данные из Telegram";
+        subEl.innerText = "Проверь соединение и нажми «Повторить».";
+        btn?.classList.remove("hidden");
+    } else if (st === "local") {
+        if (iconEl) iconEl.innerHTML = renderIcon("hardDrive", { size: 18 });
+        titleEl.innerText = "Данные на этом устройстве";
+        subEl.innerText = "Синхронизация с Telegram пока не подтверждена.";
+        btn?.classList.remove("hidden");
     } else if (st === "error") {
         if (iconEl) iconEl.innerHTML = renderIcon("cloudOff", { size: 18 });
         titleEl.innerText = "Не удалось сохранить в облако";
@@ -2813,9 +2796,9 @@ export function renderCloudStatusCard() {
         btn?.classList.remove("hidden");
     } else {
         if (iconEl) iconEl.innerHTML = renderIcon("cloudCheck", { size: 18, active: true });
-        titleEl.innerText = "Всё сохраняется само";
+        titleEl.innerText = "Данные синхронизированы";
         const timeNote = store.lastCloudSyncTime ? ` · обновлено в ${store.lastCloudSyncTime}` : "";
-        subEl.innerText = `Данные привязаны к аккаунту Telegram — на другом телефоне или ПК всё откроется автоматически${timeNote}.`;
+        subEl.innerText = `Облако Telegram${timeNote}`;
         btn?.classList.add("hidden");
     }
 }
@@ -2886,11 +2869,8 @@ export function setGroceryPeriod(days) {
     hapticSelect();
 }
 
-export function toggleOverlapOptimization() {
-    appState.optimizeOverlap = !(appState.optimizeOverlap !== false);
-    generateWeeklyPlanOptimized();
-    syncMenuSettingsSheetState(false);
-    renderApp();
+export async function toggleOverlapOptimization() {
+    if (!await applyMenuChange({ optimizeOverlap: appState.optimizeOverlap === false })) return;
     showToast(appState.optimizeOverlap ? "Оптимизация остатков включена" : "Оптимизация остатков выключена");
     haptic("light");
 }
@@ -3433,6 +3413,8 @@ export function submitCheckIn() {
 
     const newWaist = parseFloat(document.getElementById("ci-waist-input").value) || null;
     const newBf = parseFloat(document.getElementById("ci-bf-input").value) || null;
+    if (!validMeasurement("waistCm", document.getElementById("ci-waist-input").value)
+        || !validMeasurement("bodyFatPct", document.getElementById("ci-bf-input").value)) return;
     if (!Array.isArray(appState.checkIns)) appState.checkIns = [];
 
     const today = getTodayStr();
@@ -3952,7 +3934,7 @@ export async function handleDatabaseFileUpload(input) {
             showToast("Неизвестный формат JSON");
         }
     } catch (e) {
-        showToast("Ошибка чтения файла базы");
+        showToast(e instanceof RangeError ? e.message : "Ошибка чтения файла базы");
     }
 }
 
@@ -4015,7 +3997,7 @@ export function simulateCheckInPromptAdmin() {
 export function resetAllAppStateAdmin() {
     if (!confirm("Сбросить локальные данные NutriX на этом устройстве?")) return;
     localStorage.removeItem(STORAGE_KEY);
-    localStorage.removeItem("nutrix_seen_welcome");
+    localStorage.removeItem(WELCOME_KEY);
     location.reload();
 }
 
@@ -4270,6 +4252,13 @@ export async function submitAddMeal() {
 }
 
 export async function forceCloudSyncNow() {
+    if (store.cloudSyncStatus === "readError") {
+        if (await CloudSync.pull()) {
+            renderApp();
+            return;
+        }
+        if (store.cloudSyncStatus === "readError") return;
+    }
     const ok = await CloudSync.push();
     showToast(ok ? "Данные сохранены в облако Telegram" : "Не удалось сохранить — проверь сеть или открой в Telegram");
     haptic("medium");
@@ -4643,8 +4632,12 @@ export async function notifyDetailDinnerReady() {
     const res = await notifyFamilyDinnerReadyApi(meal.dishTitle, portions);
     if (btn) btn.disabled = false;
     if (res?.ok) {
-        showToast(res.data?.sent > 0 ? "Нико позвал семью к столу" : "Других участников пока нет в семье");
-        NutriXPerf.notify("success");
+        if (res.data?.sent > 0) {
+            showToast("Уведомление об ужине отправлено");
+            NutriXPerf.notify("success");
+        } else {
+            showToast(res.data?.duplicate ? "Уведомление уже отправлено" : "Нет других получателей");
+        }
     } else {
         showToast(res?.error || "Не удалось отправить уведомление");
     }
@@ -4795,8 +4788,8 @@ export async function startNewFamilyDinnerVote() {
 }
 
 export async function castFamilyVoteClick(voteId, recipeId, score) {
-    const ok = await castDinnerVoteApi(voteId, recipeId, score);
-    if (ok) renderDinnerVoteModal();
+    await castDinnerVoteApi(voteId, recipeId, score);
+    renderDinnerVoteModal();
     hapticSelect();
 }
 
@@ -4816,22 +4809,16 @@ export async function applyFamilyVoteWinner() {
         renderApp();
         showToast(`Ужин выбран: ${best.title_ru.slice(0, 32)}`);
         NutriXPerf.notify("success");
+    } else {
+        renderDinnerVoteModal();
     }
 }
-export function toggleVeganMode() {
+export async function toggleVeganMode() {
     if (!appState.user) return;
-    const previous = Boolean(appState.user.isVegan);
-    appState.user.isVegan = !previous;
+    const isVegan = !appState.user.isVegan;
     hapticSelect();
-    return runWithLoader(
-        appState.user.isVegan ? "Собираем веганский рацион…" : "Возвращаем стандартный рацион…",
-        () => {
-            store.variationSeed = (Number(store.variationSeed) || 0) + 1;
-            generateWeeklyPlanOptimized();
-            renderApp();
-            showToast(appState.user.isVegan ? "Веганское меню включено" : "Веганское меню выключено — веган-блюда скрыты");
-        }
-    ).catch(e => { appState.user.isVegan = previous; showToast(e.message || "Не удалось обновить меню."); });
+    if (!await applyMenuChange({ user: { ...appState.user, isVegan } }, (Number(store.variationSeed) || 0) + 1)) return;
+    showToast(isVegan ? "Веганское меню включено" : "Веганское меню выключено");
 }
 
 // 38-ФЗ (ОРД / erid): обязательная маркировка любых рекламных и партнёрских карточек

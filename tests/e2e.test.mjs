@@ -145,7 +145,7 @@ test('mocked Telegram: onboarding, core interactions and responsive layouts', { 
       await page.locator('#nx-quiz-primary-btn').click();
       await page.locator('#main-view').waitFor({ state: 'visible', timeout: 30000 });
       await page.evaluate(() => document.querySelector('#nx-niko-stage-close')?.click());
-      const state = await page.evaluate(() => JSON.parse(localStorage.getItem('nutrix_v8_state')));
+      const state = await page.evaluate(() => JSON.parse(localStorage.getItem('nutrix_v8_state:tg:12345')));
       assert.equal(state.user.isVegan, vegan);
       assert.equal(state.weekPlan.length, 7);
       assert.ok(state.weekPlan.every(day => day.meals.length > 0));
@@ -155,7 +155,7 @@ test('mocked Telegram: onboarding, core interactions and responsive layouts', { 
         const name = row.querySelector('.store-item-title').firstChild.textContent;
         row.click();
         closeStoreMode();
-        return JSON.parse(localStorage.getItem('nutrix_v8_state')).checkedGroceries[name];
+        return JSON.parse(localStorage.getItem('nutrix_v8_state:tg:12345')).checkedGroceries[name];
       });
       assert.equal(bought, true, 'exiting immediately after a tap must preserve the purchase');
       const mismatches = await page.evaluate(async () => {
@@ -183,23 +183,26 @@ test('mocked Telegram: onboarding, core interactions and responsive layouts', { 
       }
       await page.evaluate(() => { switchTab('home'); quickAddWater250(); });
       assert.equal(await page.locator('#home-greeting').innerText(), 'Привет, Test!');
-      assert.ok(await page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('nutrix_v8_state')).waterLog).some(v => v >= .25)));
+      assert.ok(await page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('nutrix_v8_state:tg:12345')).waterLog).some(v => v >= .25)));
       await page.evaluate(() => { switchTab('nutrition'); switchNutritionSubtab('diary'); selectDay(0); });
       await page.evaluate(() => { document.querySelector('#nx-niko-stage-close')?.click(); document.querySelector('#nx-niko-coach-close')?.click(); });
       await page.locator('#meals-container .nx-meal-card-lg [data-act="eat"]').first().click();
-      assert.ok(await page.evaluate(() => JSON.parse(localStorage.getItem('nutrix_v8_state')).weekPlan[0].meals.some(m => m.eaten)));
-      const eatenBefore = await page.evaluate(() => JSON.parse(localStorage.getItem('nutrix_v8_state')).weekPlan[0].meals.find(m => m.eaten).dishTitle);
+      assert.ok(await page.evaluate(() => JSON.parse(localStorage.getItem('nutrix_v8_state:tg:12345')).weekPlan[0].meals.some(m => m.eaten)));
+      const eatenBefore = await page.evaluate(() => JSON.parse(localStorage.getItem('nutrix_v8_state:tg:12345')).weekPlan[0].meals.find(m => m.eaten).dishTitle);
       await page.evaluate(() => openMenuSettingsModal());
       await page.locator('#pref-favorites').fill('гречка, яблоко');
       await page.locator('#pref-less').fill('грибы');
       await page.locator('#pref-meal-count').selectOption('3');
       await page.locator('#pref-cook-time').selectOption('30');
       await page.locator('#meal-pref-save').click();
-      await page.waitForTimeout(1200);
+      await page.waitForFunction(() => {
+        const data = JSON.parse(localStorage.getItem('nutrix_v8_state:tg:12345'));
+        return data?.user.mealsCount === 3 || document.querySelector('#meal-pref-error')?.textContent;
+      }, null, { timeout: 30000 });
       assert.equal(await page.locator('#meal-pref-error').textContent(), '');
       assert.ok(await page.locator('#tab-meal-settings').isVisible());
       const saved = await page.evaluate(async () => {
-        const state = JSON.parse(localStorage.getItem('nutrix_v8_state'));
+        const state = JSON.parse(localStorage.getItem('nutrix_v8_state:tg:12345'));
         const { CloudSync } = await import('/src/storage.js');
         return { state, cloud: CloudSync.packState() };
       });
@@ -230,7 +233,7 @@ test('mocked Telegram: onboarding, core interactions and responsive layouts', { 
       const page = await ctx.newPage();
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));
-      await page.addInitScript(value => localStorage.setItem('nutrix_v8_state', value), invalid);
+      await page.addInitScript(value => localStorage.setItem('nutrix_v8_state:web', value), invalid);
       await page.route('**/*', route => {
         if (route.request().url().startsWith(base)) return route.continue();
         if (route.request().url().startsWith('https://telegram.org/js/')) return route.fulfill({ status: 200, contentType: 'application/javascript', body: '' });

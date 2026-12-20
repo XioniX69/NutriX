@@ -21,7 +21,7 @@ import {
     haptic,
     hapticSelect,
     NutriXPerf,
-    getCurrentTgUserId,
+    accountKey, getCurrentTgUserId,
     saveState
 } from "./storage.js";
 import {
@@ -47,7 +47,7 @@ import {
     getAllManagedDepartments
 } from "./planner.js";
 
-const OFFLINE_QUEUE_KEY = "nutrix_store_offline_queue_v1";
+const OFFLINE_QUEUE_KEY = accountKey("nutrix_store_offline_queue_v1");
 
 const smHooks = {
     onExitStoreMode: null,

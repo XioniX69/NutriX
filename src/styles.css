@@ -116,6 +116,8 @@ body {
     text-rendering: optimizeLegibility;
 }
 
+/* У body не должно появляться собственного вертикального контейнера прокрутки. */
+body { overflow-x: clip; overscroll-behavior-y: auto; }
 html { scroll-padding-block: calc(10px + var(--nx-safe-top)) calc(80px + var(--nx-safe-bottom)); }
 body {
     min-height: 100dvh;
@@ -5977,7 +5979,9 @@ html.nx-low-power .nx-niko-coach-img.is-pop {
     width: 100%;
     max-width: 500px;
     max-height: 88vh;
+    max-height: 88dvh;
     overflow-y: auto;
+    overscroll-behavior: contain;
     border-radius: 22px 22px 0 0;
     background: var(--nx-bg);
     border-top: 1px solid var(--nx-border-strong, var(--nx-border));
@@ -8749,7 +8753,9 @@ html.nx-low-power .nav-item::before {
     border: 0;
 }
 #water-modal::backdrop { background: transparent; }
-html:has(#water-modal[open]) { overflow: hidden; }
+html:has(#water-modal[open], .modal-overlay:not(.hidden, dialog), .nx-scanner-modal:not(.hidden), .nx-pro-overlay:not(.hidden)) {
+    overflow: hidden;
+}
 #water-modal :focus-visible { outline: 2px solid var(--nx-mint); outline-offset: 2px; }
 #wm-undo:disabled { opacity: .55; cursor: default; }
 .water-glass-btn { margin: 0 0 16px; }

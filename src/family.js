@@ -25,14 +25,14 @@ import {
     appState,
     getWorkerUrl,
     getWorkerHeaders,
-    getCurrentTgUserId,
+    accountKey, getCurrentTgUserId,
     getDayTypeTargets,
     syncSelectedDayMeals,
     saveState
 } from "./storage.js";
 
-const FAMILY_CACHE_KEY = "nutrix_family_cache_v1";
-const PENDING_INVITE_KEY = "nutrix_pending_family_invite";
+const FAMILY_CACHE_KEY = accountKey("nutrix_family_cache_v1");
+const PENDING_INVITE_KEY = accountKey("nutrix_pending_family_invite");
 
 export const FAMILY_SLOT_LABELS = {
     breakfast: "Завтрак",
@@ -526,11 +526,13 @@ export async function startDinnerVoteApi(dayIdx, slotKey, candidates) {
 
 export async function castDinnerVoteApi(voteId, recipeId, score) {
     const res = await familyApiRequest("/family/vote/cast", "POST", { voteId, recipeId, score });
+    if (res.status === 409) await fetchFamilyState(true);
     return handleFamilySnapshotResponse(res, false);
 }
 
 export async function applyDinnerVoteApi(voteId, recipeId, dishTitle) {
     const res = await familyApiRequest("/family/vote/apply", "POST", { voteId, recipeId, dishTitle });
+    if (res.status === 409) await fetchFamilyState(true);
     return handleFamilySnapshotResponse(res, false);
 }
 

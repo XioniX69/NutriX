@@ -33,6 +33,7 @@ import {
     haptic,
     hapticSelect,
     syncPushPrefsToWorker,
+    accountKey, STORAGE_KEY, WELCOME_KEY,
     recalculateStreakDays,
     getStreakTreeState,
     getDayNutritionStats,
@@ -198,13 +199,15 @@ export function openGroceryInputs(encName) {
         }
         preview.textContent = details.join("\n");
     }
+    let byPack = Boolean(pack.value);
     pack.addEventListener("input", () => {
-        // Цена старой упаковки не должна стать ценой за килограмм (или наоборот).
-        if (Boolean(pack.value) !== Boolean(saved.packGrams) && Number(price.value) === saved.priceRub) price.value = "";
+        if (byPack !== Boolean(pack.value)) price.value = "";
+        byPack = Boolean(pack.value);
     });
     form.addEventListener("input", updatePreview);
     form.querySelector("#grocery-reset").onclick = () => {
         pack.value = defaultSize || "";
+        byPack = Boolean(pack.value);
         price.value = stock.value = "";
         if (required) required.value = "";
         updatePreview();
@@ -244,11 +247,13 @@ export function closeSmartModal() {
     const el = document.getElementById("nx-smart-modal");
     if (!el) return;
     el.classList.remove("is-visible");
-    setTimeout(() => el.classList.add("hidden"), 200);
+    clearTimeout(el.hideTimer);
+    el.hideTimer = setTimeout(() => el.classList.add("hidden"), 200);
 }
 
 function showSmartSheet(title, iconName, bodyHtml) {
     const el = ensureSmartModal();
+    clearTimeout(el.hideTimer);
     el.innerHTML = `
         <div class="nx-scanner-backdrop" onclick="closeSmartModal()"></div>
         <div class="nx-scanner-sheet">
@@ -1014,21 +1019,22 @@ export function openPushPrefsModal() {
     showSmartSheet("Напоминания Нико", "bell", `
         <div class="nx-smart-hero-row">
             <img src="${NIKO_POSES.idle}" width="72" height="72" alt="Нико">
-            <p class="nx-smart-copy">Нико пишет в Telegram только по делу и по твоему часовому поясу — никакого спама.</p>
+            <p class="nx-smart-copy">Время напоминаний в Telegram указано по часовому поясу устройства.</p>
         </div>
         <label class="nx-push-row">
-            <div><strong>Утренний план (08:30)</strong><small>Напоминание о завтраке и цели дня</small></div>
+            <div><strong>Утренний план с 8 до 10 часов</strong><small>Напоминание о завтраке и цели дня</small></div>
             <input id="nx-push-morning" type="checkbox" ${p.morningEnabled !== false ? "checked" : ""}>
         </label>
         <label class="nx-push-row">
-            <div><strong>Вечернее спасение серии (20:30)</strong><small>Только если день ещё не закрыт</small></div>
+            <div><strong>Напоминание с 20 до 22 часов</strong><small>Только если день ещё не закрыт</small></div>
             <input id="nx-push-evening" type="checkbox" ${p.eveningEnabled !== false ? "checked" : ""}>
         </label>
         <label class="nx-push-row">
-            <div><strong>Воскресная закупка (17:00)</strong><small>Собрать меню и список покупок на неделю</small></div>
+            <div><strong>Воскресные покупки с 17 до 19 часов</strong><small>Собрать меню и список покупок на неделю</small></div>
             <input id="nx-push-sunday" type="checkbox" ${p.sundayEnabled !== false ? "checked" : ""}>
         </label>
-        <button type="button" class="nx-scan-submit" style="margin-top:14px;" onclick="savePushPrefsFromModal()">
+        <div id="nx-push-error" class="nx-sup-status" role="alert"></div>
+        <button type="button" class="nx-scan-submit" style="margin-top:14px;" id="nx-push-save" onclick="savePushPrefsFromModal()">
             ${renderIcon("check", 18)}<span>Сохранить настройки</span>
         </button>
     `);
@@ -1040,9 +1046,23 @@ export async function savePushPrefsFromModal() {
         eveningEnabled: Boolean(document.getElementById("nx-push-evening")?.checked),
         sundayEnabled: Boolean(document.getElementById("nx-push-sunday")?.checked)
     };
+    const button = document.getElementById("nx-push-save");
+    if (!button || button.disabled) return;
+    const error = document.getElementById("nx-push-error");
+    const controls = button.closest(".nx-scanner-body").querySelectorAll("input, button");
+    error.textContent = "";
+    controls.forEach(control => { control.disabled = true; });
+    const result = await syncPushPrefsToWorker(prefs);
+    controls.forEach(control => { control.disabled = false; });
+    if (!result.ok) {
+        error.textContent = result.offline
+            ? "Чтобы настроить напоминания, открой NutriX в Telegram."
+            : "Не удалось сохранить напоминания. Попробуй ещё раз.";
+        return;
+    }
     appState.pushPrefs = prefs;
     saveState();
-    await syncPushPrefsToWorker(prefs);
+    if (!button.isConnected) return;
     haptic("medium");
     closeSmartModal();
     _hooks.onShowToast("Настройки напоминаний сохранены");
@@ -2597,7 +2617,12 @@ export async function confirmDeleteAccountNow() {
             headers: { "Content-Type": "application/json", "X-Telegram-Init-Data": tg?.initData || "" }
         });
         if (!response.ok) throw new Error("delete failed");
-        try { localStorage.clear(); } catch (e) {}
+        try {
+            for (const key of [STORAGE_KEY, WELCOME_KEY, accountKey("nutrix_family_cache_v1"),
+                accountKey("nutrix_pending_family_invite"), accountKey("nutrix_store_offline_queue_v1")]) {
+                localStorage.removeItem(key);
+            }
+        } catch (e) {}
         try { indexedDB.deleteDatabase("NutriX_MasterDB_v5"); } catch (e) {}
         _hooks.onShowToast("Аккаунт и персональные данные удалены");
         setTimeout(() => window.location.reload(), 650);

@@ -50,6 +50,13 @@ const SIMPLE_KEYWORDS = ["курин", "индейк", "греч", "рис", "о
 const BUDGET_KEYWORDS = ["курин", "яйц", "творог", "греч", "овсян", "перлов", "ячнев", "пшен", "минтай", "горбуш", "сайр", "скумбр", "капуст", "огурец", "томат", "морков", "банан", "кефир", "ряженк", "простокваш"];
 const PREMIUM_KEYWORDS = ["лосос", "сёмг", "форел", "кревет", "кальмар", "тунец", "авокад", "артишок", "амарант", "тахини", "конопл", "голубик", "кешью", "фисташк", "краб", "осьминог", "гребеш", "страчателл", "муксун", "палтус", "дорадо", "сибас"];
 
+// Familiar dishes are listed in data/nutrition/familiar-meals-ledger.json and carry is_familiar.
+// The ranking bonus is smaller than the weekly repeat penalties.
+const FAMILIAR_SCORE_BONUS = 36;
+const FAMILIAR_MENU_TARGET = 0.8;
+const FAMILIAR_MENU_BUFFER_TARGET = 0.85;
+const MIN_FAMILIAR_SWAP_POOL = 3;
+
 export function getUserPlanModes(user) {
     if (!user) return [];
     if (Array.isArray(user.planModes)) return user.planModes;
@@ -104,7 +111,7 @@ export function hasUsableRecipeNutrition(recipe) {
     });
 }
 
-export function filterMasterRecipesForUser(slotKey, user, excludeId = null) {
+export function filterMasterRecipesForUser(slotKey, user, excludeId = null, { includeFamiliarMain = false } = {}) {
     const slotMap = {
         breakfast: ["Завтрак"],
         lunch: ["Обед"],
@@ -117,7 +124,10 @@ export function filterMasterRecipesForUser(slotKey, user, excludeId = null) {
     const filtered = store.MASTER_RECIPES_DB.filter(r => {
         if (!hasUsableRecipeNutrition(r)) return false;
         if (excludeId && r.recipe_id === excludeId) return false;
-        if (!allowedTypes.includes(r.meal_type)) return false;
+        if (!allowedTypes.includes(r.meal_type)) {
+            const otherMain = slotKey === "lunch" ? "Ужин" : slotKey === "dinner" ? "Обед" : null;
+            if (!includeFamiliarMain || r.meal_type !== otherMain || !familiarFits(r, user)) return false;
+        }
         return recipeMatchesUserConstraints(r, effectiveUser);
     });
     if (filtered.length > 0) return filtered;
@@ -178,6 +188,97 @@ export function excludeSameDish(recipes, meal) {
     return recipes.filter(recipe => !hasDish(current, recipe));
 }
 
+// A plan mode can rule a familiar dish out: a premium price tier in budget mode, a long cooking time in quick mode.
+function familiarFits(recipe, user) {
+    if (!recipe?.is_familiar) return false;
+    const modes = getUserPlanModes(user);
+    if (modes.includes("budget") && (Number(recipe.price_tier) || 0) >= 2) return false;
+    if (modes.includes("quick") && (Number(recipe.total_time_min) || 20) > 20) return false;
+    return true;
+}
+
+const TITLE_STOP_WORDS = new Set(["и", "с", "со", "на", "из", "по", "в", "под", "без", "для", "к", "а", "или", "от"]);
+const ADJECTIVE_ENDING = /(ый|ий|ой|ая|яя|ое|ее|ые|ие)$/;
+// Names that do not say what the dish is made of. Two such dishes need one more shared word to be alike.
+const GENERIC_HEADS = new Set(["суп", "салат", "каша", "рагу", "филе", "стейк", "завтр", "перек", "десер", "ролл", "боул", "бутер", "сэндв", "паста", "смузи", "напит", "запек", "блюдо"]);
+const GENERIC_INGREDIENT = /^(вода|соль|сахар|перец|масло|подсолнечн|оливков|специи|зелень|петрушка|укроп|чеснок|лук|уксус|лимон|сода|мука)/;
+const dishInfoCache = new WeakMap();
+
+function dishInfo(dish) {
+    let info = dishInfoCache.get(dish);
+    if (info) return info;
+    const words = String(dish.title_ru || dish.dishTitle || "").toLowerCase().replace(/ё/g, "е")
+        .split(/[^а-я]+/).filter(word => word.length >= 3 && !TITLE_STOP_WORDS.has(word));
+    const stems = words.map(word => word.slice(0, 5));
+    const head = stems[Math.max(0, words.findIndex(word => word.length < 6 || !ADJECTIVE_ENDING.test(word)))] || "";
+    const core = new Map();
+    for (const ing of dish.ingredients || []) {
+        const key = String(ing.name || "").toLowerCase().replace(/ё/g, "е").replace(/\(.*?\)/g, " ")
+            .replace(/[^а-я\s]/g, " ").replace(/\s+/g, " ").trim();
+        if (!key || GENERIC_INGREDIENT.test(key)) continue;
+        core.set(key, (core.get(key) || 0) + (Number(ing.amount_g ?? ing.weight) || 0));
+    }
+    let main = "", mass = -1;
+    for (const [key, grams] of core) if (grams > mass) { main = key; mass = grams; }
+    info = { stems: new Set(stems), head, core, main };
+    dishInfoCache.set(dish, info);
+    return info;
+}
+
+// Two dishes are alike when they are the same dish, share the dish name, share two title words,
+// share the main ingredient and a title word, or are made of mostly the same products.
+// With composition = false only the names are compared.
+export function dishesAreAlike(a, b, composition = true) {
+    const idA = baseDishId(a);
+    if (idA && idA === baseDishId(b)) return true;
+    const titleA = dishTitleKey(a);
+    if (titleA && titleA === dishTitleKey(b)) return true;
+    const x = dishInfo(a), y = dishInfo(b);
+    let shared = 0;
+    for (const stem of x.stems) if (y.stems.has(stem)) shared++;
+    if (shared >= 2) return true;
+    if (x.head && x.head === y.head && !GENERIC_HEADS.has(x.head)) return true;
+    if (!composition) return false;
+    if (shared >= 1 && x.main && x.main === y.main) return true;
+    if (x.core.size >= 3 && y.core.size >= 3) {
+        let common = 0;
+        for (const key of x.core.keys()) if (y.core.has(key)) common++;
+        if (common / (x.core.size + y.core.size - common) >= 0.6) return true;
+    }
+    return false;
+}
+
+// Replacement candidates for a meal, best first. The dish must differ from the one it replaces and from
+// the other dishes of the day. Familiar dishes come as a separate, shorter list when there are enough of them.
+// "relaxed" drops the comparison with the other dishes of the day. "loose" also compares only the names with the
+// replaced dish. Both are used only when the stricter lists cannot match the day targets.
+export function swapCandidates(meal, dayMeals, user, usedIds = new Set()) {
+    const source = store.MASTER_RECIPES_DB.find(r => r.recipe_id === meal.recipeId) || meal;
+    const others = (dayMeals || []).filter(m => m.id !== meal.id);
+    const dayProteins = new Set(others.map(m => extractMainProteinKey(m)));
+    const base = excludeSameDish(filterMasterRecipesForUser(meal.slotKey || "lunch", user, meal.recipeId), meal);
+    const different = base.filter(recipe => !dishesAreAlike(recipe, source));
+    const varied = different.filter(recipe => !others.some(m => dishesAreAlike(recipe, m)));
+    const pool = varied.length ? varied : (different.length ? different : base);
+    const rank = recipes => rankRecipesOnce(recipes, recipe => {
+        const protein = extractMainProteinKey(recipe);
+        return scoreRecipeForUser(recipe, user)
+            + (familiarFits(recipe, user) ? FAMILIAR_SCORE_BONUS : 0)
+            - (usedIds.has(recipe.recipe_id) ? 60 : 0)
+            - (protein !== "dairy" && protein !== "other" && dayProteins.has(protein) ? 42 : 0);
+    });
+    const general = rank(pool);
+    const familiar = general.filter(recipe => familiarFits(recipe, user));
+    const relaxedPool = different.length ? different : base;
+    const loosePool = base.filter(recipe => !dishesAreAlike(recipe, source, false));
+    return {
+        familiar: familiar.length >= MIN_FAMILIAR_SWAP_POOL ? familiar : [],
+        general,
+        relaxed: relaxedPool === pool ? [] : rank(relaxedPool),
+        loose: loosePool.length > relaxedPool.length ? rank(loosePool) : []
+    };
+}
+
 export function scoreRecipeForUser(recipe, user) {
     let score = 10 + scoreTastePreferences(recipe, user);
     const style = user?.cuisineStyle || "balanced";
@@ -225,7 +326,7 @@ export function scoreRecipeWithModeAndOverlap(
     let base = weekScores?.get(recipe);
     if (!base) {
         base = {
-            score: scoreRecipeForUser(recipe, user),
+            score: scoreRecipeForUser(recipe, user) + (familiarFits(recipe, user) ? FAMILIAR_SCORE_BONUS : 0),
             protein: extractMainProteinKey(recipe),
             roots: (recipe.ingredients || []).map(i => normalizeIngRoot(i.name))
         };
@@ -313,7 +414,7 @@ function portionScale(requested, step) {
     return units * step;
 }
 
-export function scaleMasterRecipeToMeal(master, slotName, slotKey, mealId, targetKcal, { restore = false } = {}) {
+export function scaleMasterRecipeToMeal(master, slotName, slotKey, mealId, targetKcal, { restore = false, savedScale } = {}) {
     if (!hasUsableRecipeNutrition(master)) throw new Error("У рецепта отсутствуют данные КБЖУ; выберите другое блюдо.");
     const n = master.nutrition;
     const baseKcal = Number(n.serving_kcal);
@@ -321,6 +422,9 @@ export function scaleMasterRecipeToMeal(master, slotName, slotKey, mealId, targe
     let scale = portionScale(targetKcal / baseKcal, step);
     // В сохранённом до изменения меню могла быть дробная порция.
     if (restore && step && Math.round(baseKcal * scale) !== targetKcal) scale = portionScale(targetKcal / baseKcal);
+    // Округлённые калории не восстанавливают исходную массу с точностью до грамма.
+    if (restore && Number.isFinite(savedScale) && savedScale >= MIN_PORTION && savedScale <= MAX_PORTION
+        && Math.round(baseKcal * savedScale) === targetKcal) scale = savedScale;
     // Одна порция масштабируется целиком: нельзя подгонять БЖУ отдельно от состава.
     const nutrient = value => Number(value);
     const exact = {
@@ -989,7 +1093,7 @@ function planTargetForDay(dayT, source) {
     return { dayType, dailyKcal, protein, fat, carbs, source, revision: hasFullRecipeCatalog() ? PLAN_REVISION : 0 };
 }
 
-function planFromRankedPools(dayIdx, dist, dayT, pools, locked, seed, usedWeek, extras) {
+function planFromPools(dayIdx, dist, dayT, pools, locked, seed, usedWeek, extras) {
     const seen = new Set(usedWeek);
     Object.values(locked).concat(extras).forEach(m => markDish(seen, m));
     const solve = ranked => optimizeDayMealsForMacros(dayIdx, dist, dayT,
@@ -1008,6 +1112,83 @@ function planFromRankedPools(dayIdx, dist, dayT, pools, locked, seed, usedWeek, 
     if (!current) return meals;
     const fallback = solve(pools);
     return dayTargetError(fallback.concat(extras), dayT) < current ? fallback : meals;
+}
+
+// True when two dishes of the day are alike or lean on the same main protein.
+function hasAlikeDishes(meals) {
+    const list = meals.filter(m => !m.isOffPlan && !m.isExtra);
+    for (let i = 0; i < list.length; i++) {
+        const protein = extractMainProteinKey(list[i]);
+        for (let j = i + 1; j < list.length; j++) {
+            if (dishesAreAlike(list[i], list[j])) return true;
+            if (protein !== "dairy" && protein !== "other" && protein === extractMainProteinKey(list[j])) return true;
+        }
+    }
+    return false;
+}
+
+// Prefer familiar dishes only among solutions that respect the day’s actual nutrition targets.
+
+function planFromRankedPools(dayIdx, dist, dayT, pools, locked, seed, usedWeek, extras) {
+    const plan = source => planFromPools(dayIdx, dist, dayT, source, locked, seed, usedWeek, extras);
+    const seen = new Set(usedWeek);
+    Object.values(locked).concat(extras).forEach(m => markDish(seen, m));
+    const preferred = pools.map(pool => pool.filter(recipe => familiarFits(recipe, appState.user)));
+    const constrained = preferred.map((pool, i) => pool.length && pool.length < pools[i].length ? i : -1).filter(i => i >= 0);
+    if (!constrained.length) return plan(pools);
+    const fresh = preferred.map(pool => pool.filter(recipe => !hasDish(seen, recipe)));
+    const familiarIds = new Set(preferred.flat().map(recipe => baseDishId(recipe)));
+    const rate = meals => ({
+        meals, error: dayTargetError(meals.concat(extras), dayT),
+        familiar: meals.filter((meal, i) => !locked[i] && familiarIds.has(baseDishId(meal))).length,
+        repeats: meals.filter((meal, i) => !locked[i] && hasDish(seen, meal)).length,
+        alike: hasAlikeDishes(meals)
+    });
+    const better = (a, b) => !b || a.error < b.error || a.error === b.error &&
+        (a.familiar > b.familiar || a.familiar === b.familiar &&
+            (a.repeats < b.repeats || a.repeats === b.repeats && !a.alike && b.alike));
+    let best = null;
+    const tryPlan = source => {
+        const result = rate(plan(source));
+        if (better(result, best)) best = result;
+        return result;
+    };
+    const narrow = pools.map((pool, i) => fresh[i].length ? fresh[i] : pool);
+    const automaticSlots = dist.length - Object.keys(locked).length;
+    const dayGoal = Math.ceil(automaticSlots * FAMILIAR_MENU_TARGET);
+    // Find an exact fit with fresh familiar dishes before allowing ordinary alternatives.
+    const first = tryPlan(narrow);
+    if (!first.error && first.familiar >= dayGoal) return best.meals;
+    const released = constrained.filter(i => narrow[i] !== pools[i]).sort((a, b) => preferred[a].length - preferred[b].length);
+    for (const i of first.error ? released : []) {
+        const mixed = narrow.slice();
+        mixed[i] = pools[i];
+        if (!tryPlan(mixed).error && best.familiar >= dayGoal) return best.meals;
+    }
+    const mixed = narrow.slice();
+    for (const i of released.slice(0, 2)) mixed[i] = pools[i];
+    if (best.error) {
+        if (released.length > 2) tryPlan(mixed);
+        if (best.error) tryPlan(pools);
+    }
+    // A small buffer makes up for days where exact portions require ordinary dishes.
+    // Permit one additional weekly repeat in a day only if the familiar count is lagging.
+    const softTarget = automaticSlots * FAMILIAR_MENU_BUFFER_TARGET;
+    const minimum = Math.ceil((dayIdx + 1) * softTarget) - Math.ceil(dayIdx * softTarget);
+    if (best.familiar < minimum) {
+        const shortages = preferred.map((pool, i) => ({ i, size: fresh[i].length, pool }))
+            .filter(({ i, pool }) => pool.length > fresh[i].length && !locked[i] && !familiarIds.has(baseDishId(best.meals[i])))
+            .sort((a, b) => a.size - b.size);
+        for (const { i, pool } of shortages.slice(0, 2)) {
+            const candidate = narrow.slice();
+            candidate[i] = pool;
+            const before = best;
+            const trial = rate(plan(candidate));
+            if (trial.repeats <= Math.max(1, before.repeats + 1) && better(trial, before)) best = trial;
+            if (!best.error && best.familiar >= minimum) break;
+        }
+    }
+    return best.meals;
 }
 
 export function buildMealsForOneDay(dayIdx, seed = 0, migrationTarget = null) {
@@ -1063,7 +1244,7 @@ export function buildMealsForOneDay(dayIdx, seed = 0, migrationTarget = null) {
                 return [];
             }
         }
-        return rankRecipesOnce(filterMasterRecipesForUser(slotObj.slot, user), recipe =>
+        return rankRecipesOnce(filterMasterRecipesForUser(slotObj.slot, user, null, { includeFamiliarMain: true }), recipe =>
             scoreRecipeWithModeAndOverlap(recipe, user, anchor, usedWeek, prevDayIds, weekProteinCounts, todayProteins, seed * 17 + dayIdx + mIdx)
             + (isPro ? scoreRecipeMicronutrientBonus(recipe, weekMicroHits, Math.max(1, (appState.weekPlan || []).length)) : 0)
         );
@@ -1077,7 +1258,7 @@ export function buildMealsForOneDay(dayIdx, seed = 0, migrationTarget = null) {
     return meals.concat(extras);
 }
 
-export function generateWeeklyPlanOptimized() {
+export function* computeWeeklyPlanSteps() {
     const user = appState.user;
     if (!user) return;
     const isPro = Boolean(store.proStatus?.isPro);
@@ -1094,6 +1275,7 @@ export function generateWeeklyPlanOptimized() {
     const eligible = new Map(), weekScores = new WeakMap();
 
     for (let dayIdx = 0; dayIdx < 7; dayIdx++) {
+        yield dayIdx;
         const winIdx = dayIdx <= 2 ? 0 : 1;
         let dayT = getDayTypeTargets(dayIdx);
         if (isPro) {
@@ -1142,7 +1324,7 @@ export function generateWeeklyPlanOptimized() {
 
             const seedHash = (store.variationSeed + 1) * 37 + dayIdx * 13 + mIdx * 7;
             // В течение одного подбора состав семьи и ограничения слота постоянны.
-            if (!eligible.has(slotObj.slot)) eligible.set(slotObj.slot, filterMasterRecipesForUser(slotObj.slot, user));
+            if (!eligible.has(slotObj.slot)) eligible.set(slotObj.slot, filterMasterRecipesForUser(slotObj.slot, user, null, { includeFamiliarMain: true }));
             return rankRecipesOnce(eligible.get(slotObj.slot), recipe =>
                 scoreRecipeWithModeAndOverlap(recipe, user, windowAnchors[winIdx], usedWeek, prevDayIds, weekProteinCounts, todayProteins, seedHash, weekScores)
                 + (isPro ? scoreRecipeMicronutrientBonus(recipe, weekMicroHits, dayIdx + 1) : 0)
@@ -1171,15 +1353,29 @@ export function generateWeeklyPlanOptimized() {
         });
     }
 
-    appState.weekPlan = newWeek;
+    let proLog = null;
     if (isPro) {
         autopilotNotes.add("Микронутриенты (Омега-3, железо, кальций, клетчатка, D, калий) учтены в рационе автоматически");
-        appState.proAutopilotLog = { updatedAt: Date.now(), notes: Array.from(autopilotNotes) };
+        proLog = { updatedAt: Date.now(), notes: Array.from(autopilotNotes) };
     }
+    return { week: newWeek, proLog, trainingDays: user.trainingDays };
+}
+
+export function commitWeeklyPlan(plan) {
+    if (!plan) return;
+    appState.weekPlan = plan.week;
+    if (plan.proLog) appState.proAutopilotLog = plan.proLog;
     if (!appState.weekStartDate) appState.weekStartDate = getWeekStartDateStr();
     syncSelectedDayMeals();
     rebuildGroceryList();
     saveState();
+}
+
+export function generateWeeklyPlanOptimized() {
+    const steps = computeWeeklyPlanSteps();
+    let step;
+    do { step = steps.next(); } while (!step.done);
+    commitWeeklyPlan(step.value);
 }
 
 export function rebuildUneatenMealsForWeek() {
@@ -1298,6 +1494,37 @@ export function rebalanceEditedDay(dayIdx, replaceId = null, alternatives = []) 
             ? { ...next[i], id: current.id }
             : { ...current, ...next[i], id: current.id };
     });
+}
+
+// Swaps one meal for a different dish and rebalances the day. Familiar dishes are tried first and kept
+// unless the full list matches the day targets better. Returns the new meal, false when no swap was possible,
+// or null when there is nothing to swap in.
+export function replaceMealWithDifferentDish(dayIdx, mealId, usedIds = new Set()) {
+    const meals = appState.weekPlan?.[dayIdx]?.meals;
+    const meal = meals?.find(m => m.id === mealId);
+    if (!meal || meal.eaten) return false;
+    const { familiar, general, relaxed, loose } = swapCandidates(meal, meals, appState.user, usedIds);
+    if (!general.length) return null;
+    const before = meals.slice();
+    const dayError = () => {
+        const { goal, planned } = getDayNutritionStats(dayIdx);
+        return ["kcal", "protein", "fat", "carbs"].reduce((sum, key) => sum + ((planned[key] - goal[key]) / Math.max(1, goal[key])) ** 2, 0);
+    };
+    const attempt = pool => {
+        meals.splice(0, meals.length, ...before);
+        rebalanceEditedDay(dayIdx, mealId, pool);
+        const next = meals.find(m => m.id === mealId);
+        return next && next.recipeId !== meal.recipeId ? { error: dayError(), meals: meals.slice() } : null;
+    };
+    let best = null;
+    for (const pool of [familiar, general, relaxed, loose]) {
+        if (!pool.length) continue;
+        const result = attempt(pool);
+        if (result && (!best || result.error < best.error)) best = result;
+        if (best && !best.error) break;
+    }
+    meals.splice(0, meals.length, ...(best ? best.meals : before));
+    return best ? meals.find(m => m.id === mealId) : false;
 }
 
 export function getMealPrepPairInfo(dayIdx, meal) {

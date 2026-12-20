@@ -80,7 +80,8 @@ export function closeFoodScanner() {
     const el = document.getElementById("nx-scanner-modal");
     if (!el) return;
     el.classList.remove("is-visible");
-    setTimeout(() => el.classList.add("hidden"), 200);
+    clearTimeout(el.hideTimer);
+    el.hideTimer = setTimeout(() => el.classList.add("hidden"), 200);
 }
 
 /* -------------------------------------------------------------------------
@@ -98,6 +99,7 @@ export function openBarcodeScanner() {
 
     const modal = ensureScannerModal();
     renderScannerModal();
+    clearTimeout(modal.hideTimer);
     modal.classList.remove("hidden");
     requestAnimationFrame(() => modal.classList.add("is-visible"));
 
@@ -224,6 +226,7 @@ export function openPhotoFoodScanner() {
 
     const modal = ensureScannerModal();
     renderScannerModal();
+    clearTimeout(modal.hideTimer);
     modal.classList.remove("hidden");
     requestAnimationFrame(() => modal.classList.add("is-visible"));
 }

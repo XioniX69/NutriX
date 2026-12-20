@@ -1,5 +1,6 @@
 import { fetchWithTimeout } from "./network.js";
 import { withRiceSides } from "./recipeVariants.js";
+import { CloudSnapshotTooLarge, readCloudSnapshot, writeCloudSnapshot } from "./cloudSnapshot.js";
 /* =========================================================================
    NUTRIX v10 — src/storage.js
    Состояние (appState), IndexedDB, парсеры JSON, загрузка кулинарной базы
@@ -12,7 +13,6 @@ import {
     DAY_TYPE_META,
     EMBEDDED_MASTER_V4,
     SUBSTITUTIONS_V4,
-    byteLengthUtf8,
     formatDateYmd,
     getTodayStr,
     getTodayDayIndex,
@@ -26,7 +26,7 @@ import {
 
 // Отдельная тестовая сборка не получает идентификаторы и CloudStorage от Telegram.
 export const TELEGRAM_TEST_MODE = import.meta.env?.VITE_NUTRIX_TEST_MODE === "true";
-const realTelegram = window.Telegram?.WebApp || null;
+const realTelegram = globalThis.window?.Telegram?.WebApp || null;
 export const tg = TELEGRAM_TEST_MODE && realTelegram ? new Proxy(realTelegram, {
     get(target, key) {
         if (key === "initData") return "";
@@ -41,7 +41,14 @@ if (tg) {
 }
 export const ADMIN_TG_IDS = [1696224717];
 export const DEFAULT_WORKER_URL = "https://nutrix.zaharshitov222.workers.dev";
-export const STORAGE_KEY = TELEGRAM_TEST_MODE ? "nutrix_telegram_test_state" : "nutrix_v8_state";
+// Старый общий ключ не содержит владельца. Нельзя отдать его первому вошедшему.
+export function accountKey(key) {
+    if (TELEGRAM_TEST_MODE) return key + ":test";
+    const id = getCurrentTgUserId();
+    return key + (id ? ":tg:" + id : ":web");
+}
+export const STORAGE_KEY = TELEGRAM_TEST_MODE ? "nutrix_telegram_test_state" : accountKey("nutrix_v8_state");
+export const WELCOME_KEY = accountKey("nutrix_seen_welcome");
 export const WORKER_STORAGE_KEY = "nutrix_worker_url";
 export const IDB_NAME = TELEGRAM_TEST_MODE ? "NutriX_Test_MasterDB_v1" : "NutriX_MasterDB_v5";
 export const IDB_STORE = "recipes";
@@ -71,7 +78,7 @@ export const store = {
     variationSeed: 0,
     activeDetailMealId: null,
     checkedStepsByMeal: {},
-    cloudSyncStatus: "local", // "synced" | "local" | "error" | "limit"
+    cloudSyncStatus: "local", // "synced" | "local" | "readError" | "error" | "limit"
     lastCloudSyncTime: null
 };
 
@@ -296,8 +303,16 @@ function decodeBitmask(mask, refList) {
     return out;
 }
 
+function assertUniqueRecipeIds(ids) {
+    if (new Set(ids).size !== ids.length) {
+        throw new RangeError("В файле повторяются идентификаторы рецептов.");
+    }
+}
+
 export function parseLiteMasterJson(lite) {
     if (!lite || lite.v !== "4-lite" || !Array.isArray(lite.r)) return null;
+    const ids = lite.r.map((row, idx) => row[13] || `RCP-${String(idx + 1).padStart(5, "0")}`);
+    assertUniqueRecipeIds(ids);
     const depts = lite.depts || [];
     const meals = lite.meals || ["Завтрак", "Обед", "Ужин", "Перекус", "Десерт"];
     const states = lite.states || ["сырой", "варёный", "запечённый", "жареный"];
@@ -306,6 +321,7 @@ export function parseLiteMasterJson(lite) {
     const algs = lite.algs || [];
     const ingDict = lite.ings || [];
     const stepDict = lite.steps || [];
+    const familiarIds = new Set(Array.isArray(lite.fam) ? lite.fam : []);
 
     if (Array.isArray(lite.subs) && lite.subs.length) {
         store.DYNAMIC_SUBS_V4 = lite.subs.map(s => ({
@@ -345,7 +361,7 @@ export function parseLiteMasterJson(lite) {
         const prepMin = Math.max(3, Math.round(totalMin * 0.3));
         const priceTier = typeof row[14] === "number" ? row[14] : 1;
         return {
-            recipe_id: row[13] || `RCP-${String(idx + 1).padStart(5, "0")}`,
+            recipe_id: ids[idx],
             title_ru: row[0],
             short_description: `Блюдо категории «${row[2] || "Сбалансированное питание"}».`,
             meal_type: meals[row[1]] || "Обед",
@@ -374,6 +390,7 @@ export function parseLiteMasterJson(lite) {
             steps_structured: stepsStructured,
             serving_recommendation: row[12] || "",
             micro_portion: Array.isArray(row[15]) ? { omega3_g: row[15][0] || 0, iron_mg: row[15][1] || 0, calcium_mg: row[15][2] || 0, vitD_mcg: row[15][3] || 0, potassium_mg: row[15][4] || 0 } : null,
+            is_familiar: familiarIds.has(row[13]),
             is_family_pot: Boolean(row[16]),
             cost_rub: Number(row[17]) || 0
         };
@@ -383,6 +400,7 @@ export function parseLiteMasterJson(lite) {
 
 export function parseRelationalMasterJson(json) {
     if (!json?.tables?.recipes) return null;
+    assertUniqueRecipeIds(json.tables.recipes.map(row => row.recipe_id));
     const nutMap = {};
     (json.tables.nutrition || []).forEach(n => { nutMap[n.recipe_id] = n; });
     const ingCat = {};
@@ -451,6 +469,9 @@ export async function initCookingGuides() {
     return false;
 }
 
+// The last recipe id of the bundled release. A cached database without it is refreshed from the bundle.
+const MASTER_RELEASE_MARKER = "RU-DAILY-0268";
+
 export async function tryAutoFetchMasterDb(notifyUser = false, appendToCached = false) {
     const paths = ["./nutrix_db_lite_5500.json", "./nutrix_db_lite_2000.json"];
     for (const path of paths) {
@@ -462,7 +483,7 @@ export async function tryAutoFetchMasterDb(notifyUser = false, appendToCached = 
             if (parsed && parsed.length > 0) {
                 if (appendToCached) {
                     const release = parsed.filter(recipe => /^RU-(?:RCP|DAILY)-/.test(recipe.recipe_id));
-                    if (!release.some(recipe => recipe.recipe_id === "RU-DAILY-0130")) continue;
+                    if (!release.some(recipe => recipe.recipe_id === MASTER_RELEASE_MARKER)) continue;
                     const releasedIds = new Set(release.map(recipe => recipe.recipe_id));
                     const localRecipes = store.MASTER_RECIPES_DB.filter(recipe => !releasedIds.has(recipe.recipe_id));
                     store.MASTER_RECIPES_DB = release.concat(localRecipes);
@@ -489,7 +510,7 @@ export async function initMasterDatabase() {
         if (Array.isArray(cached.subs) && cached.subs.length) store.DYNAMIC_SUBS_V4 = cached.subs;
         hooks.onDbUpdated?.();
         CloudSync.rehydratePendingWeek();
-        if (!store.MASTER_RECIPES_DB.some(recipe => recipe.recipe_id === "RU-DAILY-0130")) {
+        if (!store.MASTER_RECIPES_DB.some(recipe => recipe.recipe_id === MASTER_RELEASE_MARKER)) {
             await tryAutoFetchMasterDb(false, true);
         }
         return true;
@@ -865,7 +886,7 @@ export const CloudSync = {
                     missingIds++;
                     return null;
                 }
-                const sc = hooks.scaleMasterRecipeToMeal(master, row[1], row[2], mealId, row[4], { restore: true });
+                const sc = hooks.scaleMasterRecipeToMeal(master, row[1], row[2], mealId, row[4], { restore: true, savedScale: row[10] });
                 if (row.length >= 10 && row.slice(7, 10).every(v => typeof v === "number" && Number.isFinite(v) && v >= 0)) {
                     sc.kcal = Number(row[4]); sc.protein = Number(row[7]); sc.fat = Number(row[8]); sc.carbs = Number(row[9]);
                 }
@@ -925,90 +946,79 @@ export const CloudSync = {
 
         const compactWeek = (appState.weekPlan || []).map(d =>
             (d.meals || []).map(m => m.isCustom
-                ? [1, m.name, (m.dishTitle || "").slice(0, 42), m.kcal, m.protein, m.fat, m.carbs, m.eaten ? 1 : 0, m.isOffPlan ? 1 : 0, m.isExtra ? 1 : 0,
+                ? [1, m.name, m.dishTitle || "", m.kcal, m.protein, m.fat, m.carbs, m.eaten ? 1 : 0, m.isOffPlan ? 1 : 0, m.isExtra ? 1 : 0,
                     Number(m.rawWeightG) > 0 ? Number(m.rawWeightG) : null,
                     encodeNutritionProvenance(m.nutritionProvenance)]
-                : [0, m.name, m.slotKey || "lunch", m.recipeId, m.kcal, m.eaten ? 1 : 0, m.isExtra ? 1 : 0, m.protein, m.fat, m.carbs]
+                : [0, m.name, m.slotKey || "lunch", m.recipeId, m.kcal, m.eaten ? 1 : 0, m.isExtra ? 1 : 0, m.protein, m.fat, m.carbs, m.portionScale]
             )
         );
 
-        const buildMetaJson = (daysHistLimit, waterDaysLimit, waterHistLimit, checkInsLimit, savedLimit, includeChecked) => {
-            const wKeys = Object.keys(appState.waterLog || {}).sort().slice(-waterDaysLimit);
+        const buildMetaJson = () => {
+            const wKeys = Object.keys(appState.waterLog || {}).sort().slice(-7);
             const recentW = {};
             wKeys.forEach(k => { recentW[k] = appState.waterLog[k]; });
 
-            const hKeys = Object.keys(appState.dailyHistory || {}).sort().slice(-daysHistLimit);
+            const hKeys = Object.keys(appState.dailyHistory || {}).sort().slice(-14);
             const recentH = {};
             hKeys.forEach(k => { recentH[k] = appState.dailyHistory[k]; });
 
             const checkedOnlyTrue = {};
-            if (includeChecked) {
-                Object.entries(appState.checkedGroceries || {}).forEach(([k, v]) => {
-                    if (v) checkedOnlyTrue[k] = 1;
-                });
-            }
+            Object.entries(appState.checkedGroceries || {}).forEach(([k, v]) => {
+                if (v) checkedOnlyTrue[k] = 1;
+            });
 
             return JSON.stringify({
                 w: recentW,
-                wh: (appState.waterHistory?.[getTodayStr()] || []).slice(-waterHistLimit),
+                wh: (appState.waterHistory?.[getTodayStr()] || []).slice(-10),
                 cg: checkedOnlyTrue,
                 cu: (appState.customGroceries || []).slice(0, 15),
                 pi: Object.keys(appState.pantryItems || {}).filter(k => appState.pantryItems[k]).slice(0, 30),
                 do: (appState.deptOrder || []).slice(0, 12),
                 gn: appState.groceryNotes || {},
-                ci: (appState.checkIns || []).slice(-checkInsLimit),
+                ci: (appState.checkIns || []).slice(-12),
                 dh: recentH,
-                sm: (appState.savedCustomMeals || []).slice(0, savedLimit).map(s => [
+                sm: (appState.savedCustomMeals || []).slice(0, 15).map(s => [
                     (s.title || "").slice(0, 42), s.kcal, s.protein, s.fat, s.carbs, s.weight || 250, encodeNutritionProvenance(s.nutritionProvenance)
                 ])
             });
         };
 
-        let metaStr = buildMetaJson(14, 7, 10, 12, 15, true);
-        if (byteLengthUtf8(metaStr) > this.MAX_VALUE_BYTES) metaStr = buildMetaJson(7, 5, 6, 8, 8, true);
-        if (byteLengthUtf8(metaStr) > this.MAX_VALUE_BYTES) metaStr = buildMetaJson(4, 3, 4, 6, 0, false);
-
         return {
             nx_p: JSON.stringify(profilePayload),
             nx_w: JSON.stringify(compactWeek),
-            nx_m: metaStr
+            nx_m: buildMetaJson()
         };
     },
 
     async push() {
+        if (this._pushInFlight) {
+            this._pushAgain = true;
+            return this._pushInFlight;
+        }
+        this._pushInFlight = (async () => {
+            let written;
+            do {
+                this._pushAgain = false;
+                written = await this._pushSnapshot();
+            } while (this._pushAgain);
+            return written;
+        })();
+        try { return await this._pushInFlight; }
+        finally { this._pushInFlight = null; }
+    },
+
+    async _pushSnapshot() {
         if (!this.isSupported()) {
             setCloudStatus("local");
             return false;
         }
-        if (!appState.user) return false;
-        const payload = this.packState();
-
-        for (const [, v] of Object.entries(payload)) {
-            if (byteLengthUtf8(v) > this.MAX_VALUE_BYTES) {
-                setCloudStatus("limit");
-                return false;
-            }
-        }
-
+        if (!appState.user || store.cloudSyncStatus === "readError" || this._pendingCompactWeek) return false;
         try {
-            const results = await Promise.all(
-                Object.entries(payload).map(([k, v]) =>
-                    new Promise((res) => {
-                        tg.CloudStorage.setItem(k, v, (err, stored) => {
-                            res({ key: k, ok: !err && stored !== false, err: err || null });
-                        });
-                    })
-                )
-            );
-            const failed = results.find(r => !r.ok);
-            if (failed) {
-                setCloudStatus("error");
-                return false;
-            }
+            await writeCloudSnapshot(tg.CloudStorage, this.packState(), this.MAX_VALUE_BYTES);
             setCloudStatus("synced");
             return true;
         } catch (e) {
-            setCloudStatus("error");
+            setCloudStatus(e instanceof CloudSnapshotTooLarge ? "limit" : "error");
             return false;
         }
     },
@@ -1019,16 +1029,25 @@ export const CloudSync = {
             return false;
         }
         try {
-            const data = await new Promise(res => {
-                tg.CloudStorage.getItems(["nx_p", "nx_w", "nx_m"], (err, vals) => res(err ? null : vals));
-            });
-            if (!data?.nx_p) {
-                setCloudStatus("synced");
+            const data = await readCloudSnapshot(tg.CloudStorage);
+            if (!data.nx_p) {
+                setCloudStatus("local");
                 return false;
             }
             const p = JSON.parse(data.nx_p);
+            if (!p?.u || typeof p.u !== "object" || Array.isArray(p.u)) {
+                setCloudStatus("readError");
+                return false;
+            }
 
             if (!appState.user || (p.ts && p.ts >= (appState.updatedAt || 0))) {
+                const m = data.nx_m ? JSON.parse(data.nx_m) : null;
+                const cw = data.nx_w ? JSON.parse(data.nx_w) : null;
+                if ((m != null && (typeof m !== "object" || Array.isArray(m))) || (cw != null &&
+                    (!Array.isArray(cw) || ![0, 7].includes(cw.length) || !cw.every(day =>
+                        Array.isArray(day) && day.every(row => Array.isArray(row) && (row[0] === 0 || row[0] === 1)))))) {
+                    throw new Error("Invalid cloud diary");
+                }
                 const localTaste = appState.user ? {
                     favoriteFoods: appState.user.favoriteFoods, lessPreferredFoods: appState.user.lessPreferredFoods,
                     preferredCookMinutes: appState.user.preferredCookMinutes
@@ -1065,8 +1084,7 @@ export const CloudSync = {
                     });
                 }
 
-                if (data.nx_m) {
-                    const m = JSON.parse(data.nx_m);
+                if (m) {
                     appState.waterLog = m.w || {};
                     appState.waterHistory = { [getTodayStr()]: m.wh || [] };
                     appState.checkedGroceries = m.cg || {};
@@ -1087,8 +1105,7 @@ export const CloudSync = {
 
                 let degradedWeek = false;
                 this._cloudPlanTargets = Array.isArray(p.pt) ? p.pt : [];
-                if (data.nx_w) {
-                    const cw = JSON.parse(data.nx_w);
+                if (cw?.length) {
                     const hyd = this.hydrateCompactWeek(cw);
                     if (hyd.hydrated) {
                         appState.weekPlan = hyd.weekPlan;
@@ -1111,9 +1128,9 @@ export const CloudSync = {
                 setCloudStatus("synced");
                 return true;
             }
-            setCloudStatus("synced");
+            setCloudStatus("local");
         } catch (e) {
-            setCloudStatus("error");
+            setCloudStatus("readError");
         }
         return false;
     }
@@ -1131,6 +1148,48 @@ export function saveState() {
     appState.updatedAt = Date.now();
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(appState)); } catch (e) {}
     scheduleCloudPush();
+}
+
+// The old diary has no verified account owner. A standalone browser may keep
+// it locally after an explicit restore; a Telegram session must use its cloud copy.
+const LEGACY_DIARY_KEY = "nutrix_v8_state";
+const LEGACY_WEB_RESTORED = "nutrix_legacy_diary_restored:web";
+
+function readLegacyDiary() {
+    if (TELEGRAM_TEST_MODE) return null;
+    try {
+        if (localStorage.getItem(STORAGE_KEY) || (!getCurrentTgUserId() && localStorage.getItem(LEGACY_WEB_RESTORED))) return null;
+        const raw = localStorage.getItem(LEGACY_DIARY_KEY);
+        const saved = JSON.parse(raw);
+        return saved?.user && typeof saved.user === "object" && !Array.isArray(saved.user) && !saved.demoOnly ? raw : null;
+    } catch (_) { return null; }
+}
+
+function hasTelegramLaunchContext() {
+    if (tg?.initData || getCurrentTgUserId() || (tg?.platform && tg.platform !== "unknown")) return true;
+    const loc = globalThis.location;
+    if (!loc) return false;
+    return [loc.search, loc.hash.slice(1)].some(value => {
+        const params = new URLSearchParams(value);
+        return params.has("tgWebAppData") || params.has("tgWebAppPlatform");
+    });
+}
+
+export function legacyDiaryRecoveryMode() {
+    if (!readLegacyDiary()) return null;
+    return hasTelegramLaunchContext() ? "telegram" : "browser";
+}
+
+export function restoreLegacyBrowserDiary() {
+    if (hasTelegramLaunchContext()) return false;
+    const raw = readLegacyDiary();
+    if (!raw) return false;
+    try {
+        localStorage.setItem(STORAGE_KEY, raw);
+        // Never delete the only original backup. A deliberate reset should not offer it again.
+        try { localStorage.setItem(LEGACY_WEB_RESTORED, "1"); } catch (_) {}
+        return true;
+    } catch (_) { return false; }
 }
 
 export function loadState() {
@@ -1178,17 +1237,17 @@ export function loadState() {
     }
 }
 
-export function applySmoothTargetTransition(newIdealTargets, reasonText = "Обновление замеров") {
-    const prevActive = appState.activeTargets || appState.targets;
-    appState.idealTargets = newIdealTargets;
+export function applySmoothTargetTransition(newIdealTargets, reasonText = "Обновление замеров", state = appState) {
+    const prevActive = state.activeTargets || state.targets;
+    state.idealTargets = newIdealTargets;
 
     if (!prevActive) {
-        const appLvl = Number(appState.user?.appetiteLevel) || 3;
-        const factor = (appState.user?.goal !== "cut") ? (appLvl === 1 ? 0.82 : (appLvl === 2 ? 0.88 : 1.0)) : 1.0;
+        const appLvl = Number(state.user?.appetiteLevel) || 3;
+        const factor = (state.user?.goal !== "cut") ? (appLvl === 1 ? 0.82 : (appLvl === 2 ? 0.88 : 1.0)) : 1.0;
         const startKcal = Math.round(newIdealTargets.dailyKcal * factor);
-        appState.activeTargets = scaleTargetsToKcal(newIdealTargets, startKcal);
-        appState.targets = appState.activeTargets;
-        appState.adaptation = factor < 1.0 ? {
+        state.activeTargets = scaleTargetsToKcal(newIdealTargets, startKcal);
+        state.targets = state.activeTargets;
+        state.adaptation = factor < 1.0 ? {
             active: true, reason: "Плавная раскачка аппетита",
             startKcal, targetKcal: newIdealTargets.dailyKcal,
             stepKcal: 90, intervalDays: 4, lastStepDate: getTodayStr()
@@ -1199,14 +1258,14 @@ export function applySmoothTargetTransition(newIdealTargets, reasonText = "Об�
     const diff = newIdealTargets.dailyKcal - prevActive.dailyKcal;
     const cap = Math.min(140, Math.round(prevActive.dailyKcal * 0.05));
     if (Math.abs(diff) <= cap) {
-        appState.activeTargets = newIdealTargets;
-        appState.targets = newIdealTargets;
-        appState.adaptation = null;
+        state.activeTargets = newIdealTargets;
+        state.targets = newIdealTargets;
+        state.adaptation = null;
     } else {
         const nextKcal = prevActive.dailyKcal + (diff > 0 ? cap : -cap);
-        appState.activeTargets = scaleTargetsToKcal(newIdealTargets, nextKcal);
-        appState.targets = appState.activeTargets;
-        appState.adaptation = {
+        state.activeTargets = scaleTargetsToKcal(newIdealTargets, nextKcal);
+        state.targets = state.activeTargets;
+        state.adaptation = {
             active: true, reason: reasonText,
             startKcal: prevActive.dailyKcal, targetKcal: newIdealTargets.dailyKcal,
             stepKcal: cap, intervalDays: 4, lastStepDate: getTodayStr()
@@ -1382,7 +1441,7 @@ export async function syncPushPrefsToWorker(prefs = {}) {
                 lastDayDoneDate: String(prefs.lastDayDoneDate || "")
             })
         });
-        return { ok: res.ok };
+        return { ok: res.ok && (await res.json()).ok === true };
     } catch (e) {
         return { ok: false };
     }
@@ -1479,14 +1538,14 @@ export function hideGlobalLoader() {
     }, 180);
 }
 
-export async function runWithLoader(text, taskFn) {
+export async function runWithLoader(text, taskFn, { timeoutMs = 30000 } = {}) {
     showGlobalLoader(text);
     let closed = false;
     const close = () => {
         if (!closed) { closed = true; hideGlobalLoader(); }
     };
     // Не удерживаем экран заблокированным, если задача или кадр браузера зависли.
-    const safetyTimer = setTimeout(close, 30000);
+    const safetyTimer = setTimeout(close, timeoutMs);
     try {
         await new Promise(resolve => {
             const fallback = setTimeout(resolve, 100);

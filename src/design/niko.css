@@ -1,0 +1,18 @@
+/* Единый росток в углах баланса. */
+.dt-preview, .nx-kit {
+  --niko-sprout-opacity:.5;
+}
+.dt-preview[data-theme="daylight"], .nx-kit[data-theme="daylight"] {
+  --niko-sprout-opacity:.44;
+}
+.nx-fronds::before,.nx-fronds::after {
+  content:"";
+  position:absolute;
+  bottom:-3px;
+  width:clamp(42px,calc(50% - 102px),96px);
+  aspect-ratio:96/112;
+  background:url("./sprout.svg") no-repeat center / contain;
+  opacity:var(--niko-sprout-opacity);
+}
+.nx-fronds::before {left:-3px}
+.nx-fronds::after {right:-3px;transform:scaleX(-1)}

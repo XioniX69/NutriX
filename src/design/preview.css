@@ -1,0 +1,258 @@
+@import "./niko.css";
+/* Интерактивный просмотр и сборка redesign. Цвета согласованы с разделом «Детали». */
+:root.dt-preview {
+  --nx-bg:#101011;--nx-surface:#1d1d1f;--nx-surface-2:#2b2b2d;--nx-text:#f6f6f6;
+  --nx-text-muted:#ababaf;--nx-mint:#9ed58a;--nx-on-mint:#101011;--nx-border:#313133;
+  --nx-border-strong:#49494b;--nx-surface-tint:#232625;--nx-mint-line:#45503f;--dt-warm:#fce5c3;
+  --nx-nav-bg:var(--nx-surface);--dt-action:#f3f3f3;--dt-inverse:#101011;
+  --dt-lift:0 2px 5px #00000008;
+}
+:root.dt-preview[data-theme="daylight"] {
+  --nx-bg:#f5f5f5;--nx-surface:white;--nx-surface-2:#eee;--nx-text:#141416;
+  --nx-text-muted:#5f6064;--nx-mint:#336c44;--nx-on-mint:white;--nx-border:#e6e6e6;
+  --nx-border-strong:#ccc;--nx-surface-tint:#f5f8f6;--nx-mint-line:#bdcebf;--dt-warm:#a45b2d;
+  --dt-action:#1a1a1c;--dt-inverse:white;
+}
+.dt-preview #main-view {max-width:480px;margin-inline:auto;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;font-variant-numeric:tabular-nums}
+.dt-preview #bottom-nav {max-width:512px;margin-inline:auto}
+.dt-preview #main-view [hidden] {display:none!important}
+.dt-preview #main-view :is(.nx-screen-head,.nx-home-head){margin:0 3px 12px;min-height:44px}
+.dt-preview #main-view .nx-h1 {font-size:28px;font-weight:600;letter-spacing:-.75px}
+.dt-preview #main-view .nx-home-head {display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.dt-preview #main-view .nx-home-head .nx-h1,.dt-preview .nx-brand-bar + h1,.dt-preview .nx-ring-center svg {display:none}
+.dt-preview #main-view .nx-brand-bar {margin:0;display:flex;align-items:center;gap:5px}
+.dt-preview .nx-brand-word {font-size:17px;letter-spacing:-.4px}
+.dt-preview .nx-date-label {font-size:12px;line-height:1.3}
+.dt-preview .dt-settings,.dt-editor button,.dt-editor input,.dt-preview .dt-more {color:inherit;border:none;background:none;min-width:44px;min-height:44px;cursor:pointer}
+.dt-preview .dt-settings {display:grid;place-items:center}
+.dt-blocks {display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
+.dt-preview #main-view .dt-blocks>* {margin:0}
+.dt-preview #main-view :is(.dt-blocks>.nx-ring-card,.dt-blocks>.nx-next-meal,.dt-blocks>.nx-mini-widget,.nx-hero-macro-col,.dt-fold,.nx-meal-card-lg,.nx-day-energy-compact,.grocery-hero-v10,.grocery-dept-card) {
+  position:relative;isolation:isolate;background:linear-gradient(140deg,#80808008,transparent 60%),var(--nx-surface);
+  color:var(--nx-text);border:1px solid var(--nx-border);border-radius:20px;box-shadow:var(--dt-lift)
+}
+.dt-preview .nx-art {position:absolute;inset:0;overflow:hidden;border-radius:inherit;pointer-events:none;z-index:-1;color:var(--nx-mint)}
+.dt-preview .nx-art svg {position:absolute;opacity:.14;display:block}
+.dt-preview .nx-detail-art svg {width:42px;right:-4px;top:-5px}
+.dt-preview .nx-horizon svg {width:156px;top:10px;right:-12px;color:var(--dt-warm)}
+.dt-preview .nx-ripples svg {bottom:0;width:100%;height:24px}
+.dt-preview #main-view .dt-blocks>.nx-ring-card {
+  --nx-text:inherit;--nx-text-muted:inherit;--nx-border:inherit;--nx-mint:inherit;--nx-warning:inherit;--nx-danger:inherit;
+  display:grid;grid-template-columns:1fr;grid-template-rows:1fr;justify-items:center;align-items:center;height:236px;padding:0
+}
+.dt-preview #main-view .nx-ring-card :is(.nx-ring-wrap,.nx-ring-footer,.nx-ring-head) {grid-area:1/1;align-self:center}
+.dt-preview #main-view .nx-ring-card .nx-ring-wrap {width:226px;height:226px;max-width:100%;margin:0}
+.dt-preview #main-view .nx-ring-svg {transform:none;--nx-mint:var(--dt-action)}
+.dt-preview #main-view .nx-ring-track {stroke:var(--nx-surface-2);stroke-linecap:round}
+.dt-preview #main-view #home-ring-arc {stroke:var(--dt-action)}
+.dt-preview #main-view .nx-ring-scale {stroke:var(--nx-text-muted);stroke-width:2;opacity:.6}
+.dt-preview #main-view .nx-ring-card .nx-ring-footer {width:100%;pointer-events:none;position:relative;z-index:2;display:flex;align-items:baseline;justify-content:center;gap:20px;margin:0;align-self:end;padding-bottom:12px}
+.dt-preview #main-view .nx-ring-footer>div {display:flex;align-items:baseline;flex-direction:row-reverse;gap:5px}
+.dt-preview #main-view .nx-ring-footer>div:first-child {position:absolute;bottom:86px;display:block;text-align:center}
+.dt-preview #main-view .nx-ring-footer .nx-ring-stat-val {font-size:14px}
+.dt-preview #main-view .nx-ring-footer #home-kcal-rem {font-size:42px;font-weight:600}
+.dt-preview #main-view .nx-ring-head {position:absolute;top:61px;pointer-events:none;z-index:2}
+.dt-preview #main-view .nx-ring-title {font-size:13px}
+.dt-preview #main-view .nx-ring-center {inset:0;justify-content:flex-end;padding-bottom:60px}
+.dt-preview #main-view .nx-ring-pct {font-weight:400;font-size:12px}
+.dt-preview #main-view .nx-hero-macros {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;border:0;padding:0}
+.dt-preview #main-view .nx-hero-macro-col {display:block;text-align:left;padding:12px;min-width:0}
+.dt-preview #main-view .nx-macro-lbl {font-size:13px;font-weight:500;color:var(--nx-text-muted);margin:0 0 5px}
+.dt-preview #main-view .nx-macro-num {font-size:19px;display:inline;color:inherit}
+.dt-preview #main-view .nx-macro-of {font-size:12px;white-space:nowrap;color:var(--nx-text-muted);margin:0}
+.dt-preview #main-view .nx-hero-macro-col .nx-bar-track {margin-top:8px;height:4px;background:var(--nx-surface-2)}
+.dt-preview #main-view .nx-hero-macro-col .nx-bar-fill {background:var(--dt-action)}
+.dt-preview .nx-hero-macro-col:nth-child(2) .nx-art {color:var(--dt-warm)}
+.dt-preview #main-view .nx-next-meal {padding:14px 16px 4px}
+.dt-preview #main-view .nx-next-head {grid-template-columns:1fr;padding:0;border:0;min-height:0}
+.dt-preview #main-view .nx-next-head>div {display:flex;justify-content:space-between;align-items:center;gap:8px}
+.dt-preview #main-view .nx-next-head h2 {font-size:14px;font-weight:500}
+.dt-preview #main-view .nx-next-head p {margin:0;flex:none;font-size:12px}
+.dt-preview #main-view .nx-next-mascot {position:absolute;right:18px;top:42px;width:68px;height:74px;pointer-events:none}
+.dt-preview #main-view .nx-next-mascot img,.dt-niko {display:block;object-fit:contain;width:68px;height:74px;transform:scaleX(-1)}
+.dt-preview #main-view .nx-next-mascot img[src$="rest.webp"] {transform:scale(-1.225,1.225)}
+.dt-preview #main-view .nx-next-mascot img[src$="first-meal.webp"] {transform:scale(-1.22,1.22)}
+.dt-preview #main-view #home-meals-preview .nx-meal-card-lg {background:none;border:0;box-shadow:none;padding:10px 0 0}
+.dt-preview #home-meals-preview .mc-top {padding-right:86px;min-height:80px}
+.dt-preview #main-view .nx-next-menu {margin:0}
+.dt-preview #main-view .dt-blocks .nx-mini-widget {padding:10px 16px;min-height:64px}
+.dt-preview .dt-blocks .nx-mini-content {display:flex;align-items:center;gap:12px;min-height:44px}
+.dt-preview .dt-blocks .nx-bento-top {display:contents}
+.dt-preview .dt-blocks :is(.nx-bento-arrow,.nx-bento-circle) {order:3;margin-left:auto}
+.dt-preview #main-view .dt-blocks :is(.nx-bento-chip,.nx-bento-unit,.nx-bento-num) {font-size:15px;color:var(--nx-text);margin:0}
+.dt-preview .dt-blocks .nx-bento-metric {margin:0;gap:4px}
+.dt-preview .dt-blocks :is(.nx-bento-tile--water .nx-bento-foot,.nx-tile-meter,.nx-water-bg) {display:none}
+.dt-preview #main-view .dt-blocks .nx-bento-circle {position:relative;z-index:2;color:var(--nx-mint);background:transparent;width:44px;height:44px}
+.dt-preview .dt-blocks .nx-bento-tile--water .nx-mini-content {position:static}
+.dt-preview #main-view .dt-fold {margin:12px 0;padding:0 14px}
+.dt-preview summary {min-height:48px;display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;font-size:15px;font-weight:500}
+.dt-preview summary::-webkit-details-marker {display:none}
+.dt-preview summary::after {content:"+";color:var(--nx-text-muted);font-size:20px;font-weight:400}
+.dt-preview details[open]>summary::after {content:"−"}
+.dt-editor {width:min(92%,380px);border:1px solid var(--nx-border);color:var(--nx-text);background:var(--nx-surface);border-radius:22px;margin:auto;padding:20px}
+.dt-editor::backdrop {background:#0006}
+.dt-editor h2 {font-size:21px;margin:0 0 10px}
+.dt-option,.dt-between,.dt-option label {display:flex;align-items:center;justify-content:space-between}
+.dt-option label {justify-content:start;flex:1;gap:12px;font-size:15px}
+.dt-editor .dt-option input {min-width:20px;width:20px;accent-color:var(--nx-mint)}
+.dt-editor .dt-option button {font-size:20px}
+.dt-editor :disabled {opacity:.35}
+.dt-editor .nx-cta-pill {background:var(--dt-action);color:var(--dt-inverse);margin-top:14px}
+.dt-preview #home-meals-preview .nx-swipe-shell {background:none}
+.dt-preview #main-view .nx-next-mascot {grid-area:auto;z-index:3}
+.dt-preview #main-view .nx-next-meal .nx-next-menu {justify-content:center;font-weight:500}
+.dt-preview #main-view .dt-blocks .nx-mini-content {flex-direction:row;justify-content:flex-start;flex-wrap:wrap;gap:8px;min-height:44px;padding:0}
+.dt-preview #main-view .dt-blocks .nx-bento-chip {background:none;text-transform:none;letter-spacing:0;padding:0;font-weight:500}
+.dt-preview #main-view .dt-blocks .nx-bento-num {font-size:17px}
+.dt-preview #main-view .dt-blocks .nx-bento-unit {color:var(--nx-text-muted);font-size:14px}
+.dt-preview #main-view .dt-blocks .nx-bento-foot {margin:0;white-space:normal}
+.dt-preview #main-view .dt-blocks .nx-bento-tile--act .nx-mini-content {padding-right:25px;position:relative}
+.dt-preview .dt-blocks .nx-bento-arrow {position:absolute;right:0}
+.dt-preview #main-view .dt-blocks .nx-bento-tile--act .nx-bento-foot {order:2}
+.dt-preview #main-view .dt-blocks .nx-bento-tile {height:auto}
+.dt-preview #main-view .dt-blocks>.dt-fold {margin:0}
+.dt-preview #main-view .dt-blocks .nx-bento-tile--water .nx-bento-foot {display:none}
+.dt-preview #tab-nutrition:not(.dt-shopping) #btn-hide-checked,
+.dt-shopping :is(.nut-settings-btn,#nut-active-mode-chip,.nx-seg-bar) {display:none!important}
+.dt-preview #main-view .nut-head-actions {position:static;transform:none}
+.dt-preview #main-view :is(#btn-hide-checked,.nut-settings-btn) {background:none;border:0;color:var(--nx-text-muted);padding:0 3px;font-size:14px;font-weight:400;min-height:44px}
+.dt-preview #main-view .nx-screen-head--center {display:flex;justify-content:space-between;gap:6px}
+.dt-preview #main-view .nut-head-title-wrap {justify-content:start;flex-wrap:wrap}
+.dt-preview #main-view :is(.nx-seg-bar,#subtab-groceries>.period-switch) {
+ display:grid;grid-auto-flow:column;grid-auto-columns:1fr;grid-template-columns:none;gap:4px;margin:0 0 12px;padding:3px;width:100%;background:var(--nx-border);border:0;border-radius:15px
+}
+.dt-preview #main-view :is(.nx-seg-btn,#subtab-groceries>.period-switch .period-btn) {
+ border:0;background:none;font-size:14px;font-weight:500;min-height:44px;color:var(--nx-text-muted);border-radius:12px
+}
+.dt-preview #main-view :is(.nx-seg-btn.active,#subtab-groceries>.period-switch .active) {color:var(--nx-text);background:var(--nx-surface);font-weight:600}
+.dt-preview .nx-day-oval {background:none;border:0;min-width:0;flex:1;min-height:52px}
+.dt-preview .nx-day-oval.active {background:var(--dt-action);color:var(--dt-inverse)}
+.dt-preview .nx-day-oval.active :is(.d-let,.d-num,.nx-day-train-badge) {color:inherit}
+.dt-preview #main-view .nx-day-energy-compact {display:block;padding:14px 16px 0;background-color:var(--nx-surface-tint)}
+.dt-preview #main-view .nx-day-energy-compact .nx-bento-top {display:flex;align-items:center;justify-content:space-between;margin:0}
+.dt-preview #main-view .nx-day-energy-compact .nx-bento-metric {display:flex;align-items:baseline;gap:4px;margin:6px 0 10px}
+.dt-preview #main-view .nx-day-energy-compact .nx-bento-num {font-size:24px;color:var(--nx-text)}
+.dt-preview #main-view .dt-plan {font-weight:500;font-size:14px;border-left:1px solid var(--nx-border-strong);padding-left:14px;margin-left:auto}
+.dt-preview #main-view .dt-fold:is(.dt-facts,.dt-cost) {border:0;background:none;box-shadow:none;margin:0;padding:0;color:var(--nx-text-muted)}
+.dt-preview #main-view .dt-facts summary {font-size:14px;min-height:42px}
+.dt-preview .dt-facts[open] {padding-bottom:12px!important}
+.dt-preview .nx-day-energy-compact .nx-bar-track {height:4px;margin-bottom:0}
+.dt-preview #nut-kcal-bar {background-color:var(--dt-action)}
+.dt-preview #main-view .day-header-inline {margin:0 6px 8px;gap:6px;flex-wrap:wrap}
+.dt-preview #main-view .day-title-group {gap:6px;flex-wrap:wrap}
+.dt-preview #main-view .nx-meal-card-lg {padding:12px 15px;overflow:hidden}
+.dt-preview #main-view #meals-container .nx-swipe-shell {border-radius:20px;margin-bottom:12px}
+.dt-preview #main-view .nx-meal-card-lg.dt-next {border-color:var(--nx-mint-line)}
+.dt-preview .mn-art svg {width:76px;right:6px;top:3px;opacity:.23}
+.dt-preview .mn-art-0 svg {color:var(--dt-warm)}
+.dt-preview .mn-art-2 svg {color:var(--nx-text-muted)}
+.dt-preview .nx-meal-card-lg :is(.meal-slot-icon,.mc-kcal-pill,.mc-macros-row),.dt-preview .dt-compact .mc-actions-bar {display:none}
+.dt-preview #main-view .mc-top {margin:0;align-items:center;gap:6px}
+.dt-preview .mc-header-info {min-width:0;flex:1}
+.dt-preview .mc-slot-label {font-size:14px;font-weight:500;color:var(--nx-text)}
+.dt-preview .dt-next-tag {font-size:12px;font-weight:400;margin-left:7px;padding-left:7px;border-left:1px solid var(--nx-border-strong);color:var(--nx-text-muted)}
+.dt-preview #main-view .nx-meal-card-lg .mc-dish-title {display:block;padding:0;background:none;border:0;width:100%;text-align:left;color:var(--nx-text);font-size:17px;line-height:1.26;font-weight:600;cursor:pointer;text-wrap:balance}
+.dt-preview #main-view :is(.dt-next,.nx-next-meal) .mc-dish-title {font-size:19px}
+.dt-preview #main-view .mc-header-info .mc-meta-right {text-align:left;font-size:13px;color:var(--nx-text-muted);font-weight:400;white-space:normal;margin-top:4px}
+.dt-preview #main-view .mc-actions-bar {margin-top:10px;padding:0;border:0;gap:8px}
+.dt-preview #main-view .mc-actions-bar .mc-eat-toggle {flex:1;justify-content:center;background:var(--dt-action);color:var(--dt-inverse);font-size:16px;border:0;border-radius:14px;min-height:46px}
+.dt-preview .mc-actions-bar .mc-eat-check-dot:empty {display:none}
+.dt-preview #main-view .dt-next .mc-top {align-items:flex-start}
+.dt-preview .dt-next .dt-niko {margin-top:22px;width:60px;height:65px}
+.dt-preview #main-view .dt-compact .mc-eat-toggle {background:none;border:none;display:grid;place-items:center;padding:0;width:44px;min-height:44px;margin:22px 0 0 -8px}
+.dt-preview #main-view .dt-compact .mc-eat-toggle span+span {display:none}
+.dt-preview #main-view .dt-compact .mc-eat-check-dot {display:grid;place-items:center;border:0;background:var(--nx-surface-2);width:28px;height:28px;color:var(--nx-text)}
+.dt-preview #main-view .eaten .mc-eat-check-dot {background:var(--nx-mint);color:var(--nx-on-mint)}
+.dt-preview #main-view .dt-compact .mc-icon-actions {margin-top:26px;gap:0}
+.dt-preview #main-view .dt-compact .mc-icon-actions .mc-icon-btn {background:none;border:0;width:44px;height:44px}
+.dt-preview #main-view .eaten .mc-dish-title {font-weight:500;color:var(--nx-text-muted)}
+.dt-preview #main-view :is(#tab-home,#tab-nutrition) .nx-cta-pill {background:var(--dt-action);color:var(--dt-inverse);border:0}
+.dt-preview #main-view .grocery-hero-v10 {padding:14px 104px 16px 16px;margin-bottom:10px;background-color:var(--nx-surface-tint);min-height:96px}
+.dt-preview .grocery-hero-v10 .dt-niko {position:absolute;right:18px;top:10px}
+.dt-preview .grocery-hero-v10 .grocery-range-title {font-size:14px;color:var(--nx-text-muted);font-weight:400}
+.dt-preview #main-view .grocery-top-line {margin-bottom:4px}
+.dt-preview #grocery-progress-text {font-size:22px;font-weight:600;letter-spacing:-.5px}
+.dt-preview .grocery-prog-line {flex-wrap:wrap;gap:3px}
+.dt-preview .dt-shop-actions {display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:start;margin-bottom:10px}
+.dt-preview #main-view .dt-shop-actions>* {margin:0;min-height:46px;border-radius:14px;padding:0 8px}
+.dt-preview .dt-shop-actions .store-launch-cta {justify-content:center;background:var(--dt-action);color:var(--dt-inverse);font-size:14px;box-shadow:none}
+.dt-preview .dt-shop-actions .store-launch-cta-sub {display:none}
+.dt-preview .dt-shop-actions summary {min-height:44px;justify-content:center;font-size:14px}
+.dt-preview #main-view .dt-shop-actions details[open] {grid-column:1/-1;padding:0 12px 12px}
+.dt-preview .dt-shop-actions:has(details[open]) .store-launch-cta {grid-column:1/-1}
+.dt-preview .dt-shop-actions .grocery-toolbar {display:flex;flex-wrap:wrap;margin:0 0 8px}
+.dt-preview .dt-shop-actions .grocery-toolbar>* {flex:auto}
+.dt-preview #main-view .dt-cost summary {font-size:13px;min-height:42px}
+.dt-preview #grocery-budget {margin:0 0 6px}
+.dt-preview #main-view .nx-budget-strip {gap:8px;margin-bottom:0}
+.dt-preview #main-view .nx-budget-strip>div {padding:10px 14px;border-radius:16px}
+.dt-preview #main-view .nx-budget-strip strong {font-size:18px;font-weight:600}
+.dt-preview #main-view .dept-header {position:relative;background:var(--nx-surface);padding:16px 68px 8px 16px;margin:0;border:1px solid var(--nx-border);border-bottom:0;border-radius:20px 20px 0 0;color:var(--nx-text);font-size:17px;font-weight:600;line-height:1.26}
+.dt-preview .dt-dept-art {position:absolute;right:10px;top:4px;width:62px;stroke:currentColor;fill:none;stroke-linecap:round;stroke-width:1.6;opacity:.2}
+.dt-art-0 {color:var(--nx-mint)}
+.dt-art-3 {color:var(--dt-warm)}
+.dt-art-5 {color:var(--nx-mint)}
+.dt-preview #main-view #groceries-container .grocery-dept-card {border-radius:0 0 20px 20px;border-top:0;margin-bottom:12px;background:var(--nx-surface)}
+.dt-preview #main-view .grocery-dept-card .grocery-row {padding:6px 4px 6px 14px;align-items:center;display:grid;grid-template-columns:minmax(0,1fr) minmax(60px,32%) 44px;gap:0}
+.dt-preview .grocery-dept-card .g-left {align-items:center;min-width:0;padding-right:4px}
+.dt-preview .grocery-dept-card .custom-checkbox {background:transparent}
+.dt-preview .grocery-dept-card .checked .custom-checkbox {background:var(--nx-mint)}
+.dt-preview .grocery-dept-card .g-title {font-size:16px;font-weight:500;overflow-wrap:anywhere}
+.dt-preview .grocery-dept-card .g-missing {font-size:13px;line-height:1.35;color:var(--nx-text-muted)}
+.dt-preview .grocery-dept-card .dt-open .g-missing {display:none}
+.dt-preview .grocery-dept-card .g-weight-col {max-width:none;width:100%;min-width:0}
+.dt-preview #main-view .g-pack-main {font-weight:400;color:var(--nx-text-muted);white-space:normal}
+.dt-preview .grocery-dept-card .grocery-row:not(.dt-open) :is(.g-meta-dishes,.g-inline-actions,.g-pack-price,.g-pack-sub) {display:none}
+.dt-preview .grocery-dept-card .g-inline-actions {grid-column:1/-1;gap:6px;flex-wrap:wrap}
+.dt-preview .g-inline-actions button {min-height:44px}
+.dt-preview .dt-open .dt-more svg {transform:rotate(180deg)}
+.dt-preview .dt-more {display:grid;place-items:center;color:var(--nx-text-muted)}
+@media(max-width:365px){
+ .dt-preview #main-view .nx-hero-macro-col {padding:10px 8px}
+ .dt-preview #main-view .mc-slot-label {font-size:12px}
+ .dt-preview .dt-next-tag {display:block;border:0;padding:0;margin:2px 0}
+ .dt-preview #main-view .dt-compact .mc-top {display:grid;grid-template-columns:36px 1fr}
+ .dt-preview #main-view .dt-compact .mc-icon-actions {grid-column:2;justify-self:end;margin:0}
+ .dt-preview #main-view .dt-plan {font-size:13px;padding-left:6px}
+ .dt-preview #main-view .nx-bento-metric {flex-wrap:wrap}
+ .dt-preview #main-view .dt-shop-actions summary,.dt-preview #main-view .store-launch-cta {font-size:13px;gap:4px}
+ .dt-preview #grocery-progress-text {font-size:18px}
+ .dt-preview .grocery-dept-card .g-title {font-size:14px}
+ .dt-preview #main-view .g-pack-main {font-size:13px}
+ .dt-preview #main-view #btn-hide-checked {font-size:12px}
+}
+@media(forced-colors:active){.dt-preview .nx-art,.dt-dept-art{display:none}}
+.dt-preview #main-view .nx-next-meal:has(#home-meals-preview .nx-cta-pill) {min-height:160px;display:flex;flex-direction:column;justify-content:space-between;padding:16px}
+.dt-preview #main-view .nx-next-meal:has(.nx-cta-pill) .nx-next-mascot {top:12px}
+.dt-preview #main-view .nx-next-meal:has(.nx-cta-pill) .nx-next-head>div {display:block;padding-right:72px}
+.dt-preview #main-view #home-meals-preview:has(.nx-cta-pill) {margin-bottom:0}
+.dt-preview .nx-next-meal .nx-cta-pill {margin:0;width:100%}
+.dt-preview #main-view .nx-next-meal .nx-next-head h2 {letter-spacing:-.25px}
+.dt-preview #main-view #home-complete-day-btn {margin-top:12px}
+.dt-preview .dt-fold .nx-tools-label {text-transform:none;letter-spacing:0;font-size:13px;font-weight:400}
+.dt-preview .dt-fold .nx-tools-group:first-of-type .nx-tools-label {display:none}
+.dt-preview .dt-fold .nx-v15-tools {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));overflow:visible;gap:8px;padding:0}
+.dt-preview #main-view .dt-fold .nx-v15-pill {width:100%;border:0;border-radius:13px;text-align:left;background:var(--nx-surface-2);font-size:13px;gap:5px;padding:5px 7px;white-space:normal;justify-content:start;flex-wrap:wrap}
+.dt-preview .dt-fold .nx-pro-inline-tag {background:transparent;color:var(--nx-mint);padding:0;font-size:10px}
+.dt-preview .dt-fold .nx-action-strip {border:0;padding:0}
+.dt-preview #main-view .dt-fold .nx-tools-group {margin:0 0 12px}
+.dt-preview #main-view .dt-fold .nx-tools-group + .nx-tools-group {padding-top:0}
+.dt-preview #main-view .dt-blocks .nx-streak-tree-card {--nx-streak-art:var(--nx-surface-tint)}
+.dt-preview #tab-nutrition .nx-week-ovals .nx-day-oval.active .nx-day-train-badge {color:var(--dt-inverse)}
+.dt-preview #main-view .dt-shop-actions .store-launch-cta .nx-icon {color:inherit}
+.dt-preview .dt-shop-actions .grocery-toolbar .btn-small {min-height:44px}
+.dt-preview #main-view .grocery-dept-card .dt-open .g-inline-actions button {min-height:44px;background:var(--nx-surface-2);border-radius:12px;padding:6px 10px;text-decoration:none}
+.dt-preview .dt-open .g-inline-actions {display:flex;gap:6px}
+.dt-preview .dt-editor {max-height:90%;overflow:auto}
+.dt-preview .dt-editor .nx-cta-pill {width:100%;border-radius:14px}
+@media(max-width:365px){
+ .dt-preview #main-view .nx-next-head h2 {font-size:13px}
+ .dt-preview #main-view .nx-next-head p {font-size:11px}
+ .dt-preview #main-view .nx-hero-macro-col .nx-detail-art svg {width:32px;top:-4px;right:-7px;opacity:.09}
+ .dt-preview #main-view .nx-next-meal .nx-horizon svg {width:122px;top:24px}
+ .dt-preview #main-view .dt-fold .nx-v15-pill {font-size:12px}
+ .dt-preview #main-view .dt-fold .nx-v15-pill .nx-icon {width:15px}
+ .dt-preview #main-view .dt-shop-actions .grocery-toolbar {gap:6px}
+}
+
+.dt-preview #main-view .nx-bento-tile--water .nx-bento-chip {display:inline-flex;align-items:center;gap:5px}

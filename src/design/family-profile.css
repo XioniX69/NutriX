@@ -1,0 +1,183 @@
+/* Семья. Название или код на отрывной части приглашения. */
+.dt-preview :is(.dt-family,.dt-family-tools,.dt-wizard) {
+  --nx-mint:var(--dt-action);--nx-on-mint:var(--dt-inverse);
+  --nx-mint-line:var(--nx-border-strong);--nx-surface-tint:var(--nx-surface);
+}
+
+/* Общее блюдо в рецепте и дополнительные товары семьи. */
+.dt-preview #main-view #family-diary-name {white-space:normal;line-height:1.2;font-size:14px}
+.dt-preview #main-view #family-vote-trigger-btn.active-eat {background:var(--nx-surface-2);border:none}
+.dt-preview #main-view #detail-family-pot-switch {width:100%;padding:3px;border-radius:16px;display:flex}
+.dt-preview #detail-family-pot-switch .wm-btn {flex:1;min-height:42px;border-radius:13px}
+.dt-preview #main-view .detail-family-actions .btn-small {flex:1;justify-content:center;min-width:78px;font-size:13px;padding-inline:7px}
+.dt-preview #main-view #detail-family-plates-box {border:1px solid var(--nx-border);border-radius:16px 28px 16px 16px;background:var(--nx-surface);padding:15px;overflow-wrap:anywhere}
+.dt-preview #main-view .family-plates-head {flex-wrap:wrap;gap:5px;margin-bottom:12px}
+.dt-preview #main-view :is(.family-plates-title,.family-urgent-head,.store-urgent-head) {font-size:15px;letter-spacing:0;text-transform:none;color:var(--nx-text);font-weight:600}
+.dt-preview #main-view .family-plate-row {font-size:14px;padding:12px 0;border-top:1px dashed var(--nx-border-strong)}
+.dt-preview #main-view .family-plate-sub {font-size:13px;line-height:1.4;font-weight:400}
+.dt-preview #main-view .family-urgent-head {background:none;padding:14px}
+.dt-preview #store-mode-view .store-urgent-box {background:var(--nx-surface);border:1px solid var(--nx-border-strong);border-radius:16px 28px 16px 16px}
+.dt-preview #store-mode-view .store-urgent-head {background:none;color:var(--nx-text);font-size:15px;text-transform:none;letter-spacing:0}
+.dt-preview .dt-family-tools .nx-pot-row span {font-size:12px;line-height:1.3}
+@media(max-width:370px){
+  .dt-preview .dt-family .modal-title {font-size:20px}
+  .dt-preview .dt-family .sheet-handle + .nx-row-between .precision-pill {font-size:12px;padding:6px 8px}
+}
+.dt-preview .dt-family :is(.precision-pill,.family-avatar,.nx-seg-bar) {
+  background:var(--nx-surface-2);border:none;color:var(--nx-text);flex:none;
+}
+.dt-preview .dt-family .nx-seg-bar {margin-bottom:14px;border-radius:18px;padding:4px}
+.dt-preview .dt-family .nx-seg-btn {min-height:42px;border-radius:15px;font-size:14px;font-weight:500;color:var(--nx-text-muted)}
+.dt-preview .dt-family .nx-seg-btn.active {background:var(--nx-surface);color:var(--nx-text);box-shadow:var(--dt-lift)}
+.dt-preview .dt-family .form-group,.dt-preview .dt-wizard .dt-ticket {
+  position:relative;min-height:110px;padding:16px 110px 16px 18px;margin:0 0 16px;
+}
+.dt-preview :is(.dt-family,.dt-wizard) .dt-niko {position:absolute;right:14px;top:calc(50% - 37px)}
+.dt-preview .dt-family .form-group .form-label {color:var(--nx-text-muted);font-size:13px;margin-bottom:3px}
+.dt-preview .dt-family .form-group .form-input {width:100%;background:none;padding:0;border:0;border-bottom:1px dashed var(--nx-text-muted);border-radius:0;font-size:21px;font-weight:600}
+.dt-preview #family-join-code-input {font-family:var(--nx-font-mono);letter-spacing:.12em}
+.dt-preview #family-setup-pane .hint-ref-box,.dt-preview .dt-family .family-invite-hint {
+  background:none;border:0;color:var(--nx-text-muted);font-size:13px;line-height:1.42;padding:0 2px;margin:10px 0;
+}
+.dt-preview :is(.dt-family,.dt-wizard) .nx-cta-pill,.dt-preview #welcome-diary-restore {
+  background:var(--dt-action);color:var(--dt-inverse);border:0;min-height:50px;box-shadow:none;font-size:16px;font-weight:600;
+}
+.dt-preview .dt-family .family-slot-pill {background:var(--nx-surface);font-size:14px;font-weight:500;min-height:46px;border-radius:14px 21px 14px 14px;color:var(--nx-text);padding-inline:14px}
+.dt-preview .dt-family .family-slot-pill:not(.active) svg {visibility:hidden}
+.dt-preview .dt-family .family-slot-pill.active {background:var(--dt-action);color:var(--dt-inverse);border-color:transparent}
+.dt-preview .dt-family .family-code-box {--stub:115px;display:grid;grid-template-columns:minmax(0,1fr) 95px;gap:19px;padding:10px 10px 10px 17px;min-height:92px}
+.dt-preview .dt-family .family-code-val {font-size:clamp(18px,6vw,24px);color:inherit;letter-spacing:.1em}
+.dt-preview .dt-family .family-code-box .bio-label {font-size:12px;margin-bottom:5px;color:var(--nx-text-muted)}
+.dt-preview .dt-family .family-code-box .nx-row {flex-direction:column;gap:3px}
+.dt-preview .dt-family .family-code-box .btn-small {width:100%;background:transparent;color:inherit;border:none;padding:4px;font-size:13px;min-height:44px}
+.dt-preview .dt-family .family-code-box .btn-small svg {display:none}
+.dt-preview .dt-family .family-code-box .active-eat {background:var(--nx-surface-2);border-radius:22px}
+.dt-preview .dt-family .family-code-box .precision-pill {justify-content:center;max-width:none;font-size:12px;padding:9px 4px}
+.dt-preview .dt-family :is(.family-members-list,.nx-check-row,.vote-option-card) {background:var(--nx-surface);border:1px solid var(--nx-border);border-radius:16px 25px 16px 16px}
+.dt-preview .dt-family .family-member-row {padding:8px 12px;min-height:59px;border-bottom-style:dashed}
+.dt-preview .dt-family .family-member-row:last-child {border-bottom:none}
+.dt-preview .dt-family .saved-meal-del,.dt-preview .dt-family .text-btn {min-height:44px;color:var(--nx-text);font-size:13px}
+.dt-preview .dt-family .saved-meal-del {width:44px;border:0;background:none;flex:none}
+.dt-preview .dt-family .nx-check-row {font-size:14px;font-weight:500}
+.dt-preview .dt-family .ing-meta {margin-top:3px;font-size:12.5px;line-height:1.35}
+.dt-preview .dt-family .vote-option-card {padding:12px}
+.dt-preview .dt-family .vote-option-card.leader {border-color:var(--nx-text);box-shadow:inset 0 0 0 1px var(--nx-text)}
+.dt-preview .dt-family .sheet-handle + .nx-row-between {gap:8px;margin-bottom:5px}
+.dt-preview .dt-family .modal-title {flex:1;min-width:0;text-wrap:balance}
+.dt-preview .dt-family .vote-btns-row {grid-template-columns:.76fr 1fr 1.08fr;background:var(--nx-bg);border-radius:15px;gap:2px}
+.dt-preview .dt-family .vote-btn {min-height:44px;border-radius:14px;font-size:13px;font-weight:500;padding:4px 2px;color:var(--nx-text);border:0;background:none}
+.dt-preview .dt-family :is(.vote-btn.active,.leader .precision-pill) {background:var(--dt-action);color:var(--dt-inverse);border-color:transparent}
+.dt-preview #family-vote-body .hint-ref-box {background:var(--nx-surface);color:var(--nx-text);padding:18px;line-height:1.5}
+.dt-preview .dt-family .modal-btns button {flex:1;padding-inline:8px;font-size:14px}
+.dt-preview .dt-family .modal-btns button:only-child,.dt-preview #family-vote-modal .modal-btns:has(.hidden) .btn-cancel {background:var(--dt-action);color:var(--dt-inverse)}
+
+/* Одна кнопка открытия магазина. Дублирующий вход виден при активном статусе. */
+.dt-preview #btn-family-instore:not(.active-eat) {display:none}
+.dt-preview #main-view :is(#family-grocery-scope-bar,#family-instore-banner,#family-diary-bar,#family-urgent-container,#detail-family-bar) {
+  --nx-mint:var(--dt-action);--nx-on-mint:var(--dt-inverse);--nx-mint-line:var(--nx-border);
+  --nx-surface-tint:var(--nx-surface);overflow-wrap:anywhere;
+}
+.dt-preview #main-view :is(#family-instore-banner,#family-diary-bar,.family-urgent-card,#detail-family-bar) {
+  background:var(--nx-surface);border:1px solid var(--nx-border);border-radius:16px 26px 16px 16px;
+}
+.dt-preview #family-grocery-scope-bar .period-switch {flex:1;display:flex;min-width:0;padding:4px;border-radius:18px;background:var(--nx-surface-2)}
+.dt-preview #family-grocery-scope-bar .period-btn {flex:1;min-height:40px;font-weight:500;border-radius:14px;font-size:14px}
+.dt-preview #family-grocery-scope-bar .period-btn.active {background:var(--nx-surface);color:var(--nx-text)}
+.dt-preview #family-instore-banner {padding:8px 12px;font-size:13.5px;line-height:1.35}
+.dt-preview #family-instore-banner button,.dt-preview #family-vote-trigger-btn {flex:none;min-height:44px;font-size:14px;color:var(--nx-text)}
+.dt-preview #family-instore-banner button {border-bottom:1px dashed var(--nx-border-strong)}
+.dt-preview #family-diary-bar .family-diary-icon {background:var(--nx-surface-2);color:var(--nx-text)}
+.dt-preview .dt-family-tools .nx-budget-range-wrap {display:block;padding:18px 16px 6px;--stub:90px}
+.dt-preview .dt-family-tools .nx-budget-range-wrap span {display:grid;grid-template-columns:1fr 58px;gap:30px;align-items:center;font-weight:500}
+.dt-preview .dt-family-tools .nx-budget-range-wrap strong {font-size:18px;white-space:nowrap;justify-self:center}
+.dt-preview .dt-family-tools .nx-budget-range-wrap input {width:calc(100% - 91px);accent-color:var(--nx-text)}
+.dt-preview .dt-family-tools .nx-pot-presets {grid-template-columns:repeat(3,minmax(0,1fr))}
+.dt-preview .dt-family-tools .nx-budget-preset {display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;padding:11px 8px;text-align:left;min-height:84px}
+.dt-preview .dt-family-tools .nx-budget-preset strong {font-size:14px}
+.dt-preview .dt-family-tools .nx-budget-preset small {font-size:12px;color:var(--nx-text-muted)}
+.dt-preview .dt-family-tools .nx-pot-list {background:var(--nx-surface);border-radius:18px 30px 18px 18px;padding:2px 15px;gap:0}
+.dt-preview .dt-family-tools .nx-pot-row {background:none;border:0;padding:13px 0;border-radius:0;gap:8px}
+.dt-preview .dt-family-tools .nx-pot-row + .nx-pot-row {border-top:1px dashed var(--nx-border-strong)}
+.dt-preview .dt-family-tools .nx-pot-grams {flex:none}
+.dt-preview .dt-family-tools .nx-pot-grams strong {font-size:20px;color:var(--nx-text);font-weight:600}
+
+/* Общие элементы анкеты и редактора одного параметра. */
+.dt-preview body:has(.nx-demo-banner) .dt-wizard {padding-top:calc(32px + var(--nx-safe-top))}
+.dt-preview .dt-wizard .wizard-shell {max-width:480px;margin:auto;min-height:calc(100dvh - 65px - var(--nx-safe-top) - var(--nx-safe-bottom));overflow-wrap:anywhere}
+.dt-preview .dt-wizard .wizard-top-bar {margin:0 0 15px}
+.dt-preview .dt-wizard .nx-icon-circle {width:44px;height:44px;background:var(--nx-surface);color:var(--nx-text);border:1px solid var(--nx-border)}
+.dt-preview .dt-wizard .wizard-step-counter {font-size:13px;color:var(--nx-text);font-weight:500;letter-spacing:0}
+.dt-preview .dt-wizard .precision-pill {background:none;max-width:none;border:none;color:var(--nx-text-muted);padding:2px;font-weight:400;font-size:13px}
+.dt-preview .dt-single .wizard-progress-track {display:none}
+.dt-preview .dt-wizard .wizard-shell > a {order:1;padding:14px;font-size:13px!important;color:var(--nx-text-muted)!important}
+.dt-preview .dt-wizard .wizard-card {background:none;padding:0;box-shadow:none;border:0}
+.dt-preview .dt-wizard .dt-ticket {color:var(--nx-text);min-height:134px;display:flex;flex-direction:column;justify-content:center;padding-block:20px}
+.dt-preview .dt-wizard .wizard-badge {color:var(--nx-text-muted);font-size:12px;font-weight:500;letter-spacing:0;text-transform:none;margin:0 0 6px}
+.dt-preview .dt-wizard .wizard-q-title {color:inherit;font-size:clamp(21px,5.9vw,25px);font-weight:600;line-height:1.14;letter-spacing:-.5px;margin:0;text-wrap:balance}
+.dt-preview .dt-wizard .wizard-q-desc {font-size:13px;line-height:1.42;color:var(--nx-text-muted);margin:8px 0 0}
+.dt-preview .dt-wizard .choice-stack {gap:8px}
+.dt-preview .dt-wizard .choice-card,.dt-preview .dt-wizard .nx-act-hero,.dt-preview .dt-wizard .big-num-box {
+  padding:14px 15px;border-radius:16px 28px 16px 16px;background:var(--nx-surface);border:1px solid var(--nx-border);
+}
+.dt-preview .dt-wizard .choice-card.active {border-color:var(--nx-text);box-shadow:inset 0 0 0 1px var(--nx-text)}
+.dt-preview .dt-wizard .choice-title {font-size:15px;font-weight:600}
+.dt-preview .dt-wizard .choice-sub {font-size:13px;line-height:1.38}
+.dt-preview .dt-wizard .big-num-box {gap:6px;justify-content:space-between;padding:23px 14px}
+.dt-preview .dt-wizard .big-num-input-wrap {min-width:0;background:none;border:0;padding:8px 0;align-items:center}
+.dt-preview .dt-wizard .big-num-input {font-size:34px;min-width:0;font-weight:600;letter-spacing:-1px;max-width:115px;width:100%}
+.dt-preview .dt-wizard .stepper-btn {width:48px;height:48px;flex:none;border:0;background:var(--nx-surface-2);font-size:24px;border-radius:50%}
+.dt-preview .dt-wizard .btn-small {min-height:44px;background:var(--nx-surface);font-weight:500;color:var(--nx-text)}
+.dt-preview .dt-wizard .nx-btn-ghost {background:transparent;border:0;color:var(--nx-text);font-size:15px;font-weight:500}
+.dt-preview .dt-wizard .nx-act-hero {padding:18px;display:grid;align-items:center;text-align:left;grid-template-columns:auto 1fr;gap:4px 15px}
+.dt-preview .dt-wizard .nx-act-score-big {grid-row:1/3;font-size:44px;letter-spacing:-1px;margin:0;line-height:1.1;font-weight:600;color:var(--nx-text)}
+.dt-preview .dt-wizard .nx-act-tier-title {font-size:16px;font-weight:600;margin:0}
+.dt-preview .dt-wizard .nx-act-tier-desc {font-size:13px;margin:0}
+.dt-preview .dt-wizard .nx-act-pal-pill {grid-column:1/-1;background:none;border:0;border-top:1px dashed var(--nx-border-strong);border-radius:0;margin:9px 0 0;padding:12px 0 0;font-size:13px;color:var(--nx-text-muted);font-weight:500}
+.dt-preview .dt-wizard .nx-slider-ticks {margin-top:0}
+.dt-preview .dt-wizard .nx-tick-num {padding-block:12px;font-size:14px}
+.dt-preview .dt-wizard :is(.choice-card,button,input):focus-visible {outline:2px solid var(--nx-text);outline-offset:2px}
+
+/* Напоминания, поддержка, документы и управление копиями. */
+.dt-preview .dt-family-tools .nx-smart-hero-row img {width:72px;height:74px;object-fit:contain;flex:none;transform:scaleX(-1)}
+.dt-preview .dt-family-tools .nx-smart-hero-row .nx-smart-copy {margin:0;font-size:14px;line-height:1.45;color:var(--nx-text)}
+.dt-preview .dt-family-tools .nx-smart-badge {font-size:18px;margin:0 0 6px}
+.dt-preview .dt-family-tools .nx-push-row {border-radius:16px 26px 16px 16px;gap:14px;padding:16px 14px;background:var(--nx-surface);border:1px solid var(--nx-border)}
+.dt-preview .dt-family-tools .nx-push-row strong {font-size:15px;line-height:1.3;font-weight:600}
+.dt-preview .dt-family-tools .nx-push-row small {font-size:13px;display:block;margin-top:4px;line-height:1.35}
+.dt-preview .dt-family-tools .nx-push-row input[type=checkbox] {
+  appearance:none;width:44px;height:26px;border-radius:14px;margin:0;background:var(--nx-surface-2);border:1px solid var(--nx-border-strong);cursor:pointer;
+}
+.dt-preview .dt-family-tools .nx-push-row input::before {content:"";display:block;margin:3px;width:18px;height:18px;border-radius:50%;background:var(--nx-text-muted)}
+.dt-preview .dt-family-tools .nx-push-row input:checked {background:var(--dt-action);border-color:transparent}
+.dt-preview .dt-family-tools .nx-push-row input:checked::before {transform:translateX(18px);background:var(--dt-inverse)}
+.dt-preview .dt-family-tools .nx-sup-chip {background:var(--nx-surface);color:var(--nx-text);border:1px solid var(--nx-border);border-radius:15px;font-size:13px;font-weight:500;min-height:44px;padding:8px 12px}
+.dt-preview .dt-family-tools .nx-sup-chip.is-active {background:var(--dt-action);color:var(--dt-inverse);border-color:transparent}
+.dt-preview #nx-sup-text {background:var(--nx-surface);border-radius:16px 26px 16px 16px;border:1px solid var(--nx-border-strong);font-size:16px;padding:14px;line-height:1.45}
+.dt-preview .dt-family-tools .nx-sup-status:empty {display:none}
+.dt-preview .dt-family-tools .nx-legal-hub-list {background:var(--nx-surface);padding:1px 16px;border-radius:18px 30px 18px 18px;gap:0}
+.dt-preview .dt-family-tools .nx-legal-hub-row {border:0;border-radius:0;background:none;font-size:14px;color:var(--nx-text);line-height:1.35;text-align:left;min-height:49px;padding:10px 0;font-weight:500}
+.dt-preview .dt-family-tools .nx-legal-hub-row + .nx-legal-hub-row {border-top:1px solid var(--nx-border)}
+.dt-preview .dt-family-tools .nx-consent-row {font-size:13px;line-height:1.4;min-height:44px}
+.dt-preview #nx-del-acc-btn {min-height:46px;border-radius:24px;font-size:14px;color:#ffbcb9}
+.dt-preview[data-theme="daylight"] #nx-del-acc-btn {color:#a21e38}
+.dt-preview dialog:has(> iframe[title="Документы NutriX"]) {background:var(--nx-bg);color:var(--nx-text)}
+.dt-preview dialog:has(> iframe[title="Документы NutriX"]) > button {background:var(--dt-action)!important;color:var(--dt-inverse)!important;border:0;font:500 15px system-ui!important}
+.dt-preview #main-view :is(#cloud-status-card,#profile-family-card),.dt-preview #welcome-diary-recovery {
+  background:var(--nx-surface);border:1px solid var(--nx-border);border-radius:16px 28px 16px 16px;padding:15px;gap:10px;
+}
+.dt-preview #cloud-status-card {flex-wrap:wrap;overflow-wrap:anywhere}
+.dt-preview #main-view #cloud-status-icon {background:var(--nx-surface-2);color:var(--nx-text)}
+.dt-preview #main-view #cloud-status-card.error #cloud-status-icon {color:var(--nx-danger)}
+.dt-preview #main-view :is(#cloud-status-card,#profile-family-card) .cloud-sync-title {font-size:15px;line-height:1.3;font-weight:600}
+.dt-preview #main-view :is(#cloud-status-card,#profile-family-card) .cloud-sync-sub {font-size:13px;line-height:1.4;color:var(--nx-text-muted)}
+.dt-preview #main-view :is(#cloud-retry-btn,#cloud-local-backup-btn) {min-height:44px;width:100%;border-radius:22px;font-size:14px;white-space:normal}
+.dt-preview #main-view #cloud-retry-btn {background:var(--dt-action);color:var(--dt-inverse);border:none}
+.dt-preview #main-view #cloud-local-backup-btn {color:var(--nx-text);background:var(--nx-surface);margin-bottom:14px}
+.dt-preview #welcome-diary-message {color:var(--nx-text);line-height:1.45;font-size:14px;text-align:left}
+@media(max-width:359px){
+  .dt-preview .dt-wizard .dt-ticket {--stub:80px;padding-right:91px}
+  .dt-preview .dt-wizard .dt-niko {right:6px}
+  .dt-preview .dt-family .vote-btn {font-size:12px}
+  .dt-preview .dt-family-tools .nx-pot-presets {grid-template-columns:1fr}
+  .dt-preview .dt-family-tools .nx-budget-preset {min-height:46px;flex-direction:row;align-items:center;padding:9px 12px}
+}

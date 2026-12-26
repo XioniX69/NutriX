@@ -1,0 +1,138 @@
+/* Рецепт */
+.dt-preview #tab-meal-detail {overflow-wrap:anywhere}
+.dt-preview #main-view #tab-meal-detail > .nx-card {
+  background:none;border:0;padding:0;box-shadow:none;overflow:visible;
+}
+.dt-preview #tab-meal-detail .back-bar {gap:8px;margin:0 2px 12px;flex-wrap:wrap}
+.dt-preview #tab-meal-detail .back-btn {
+  margin-right:auto;padding:0 4px 0 0;min-height:44px;background:none;
+  color:var(--nx-text);border:0;font-size:16px;font-weight:500;
+}
+.dt-preview #detail-slot-badge {background:none;color:var(--nx-text-muted);border:0;padding:0;font-size:14px}
+.dt-preview #detail-status-tag {color:var(--nx-text);background:var(--nx-surface);padding:6px 10px;border-radius:16px;font-size:12px}
+.dt-preview #tab-meal-detail .recipe-hero-banner {position:relative;padding:17px 16px 15px;margin-bottom:10px;color:var(--nx-text)}
+.dt-preview .recipe-meta-line {text-transform:none;letter-spacing:0;font-size:12px;font-weight:400;gap:4px;margin-bottom:10px}
+.dt-preview .dt-dish-name {display:flex;align-items:center;gap:6px;justify-content:space-between}
+.dt-preview .dt-dish-name .mn-art {position:static;flex:none;width:23%;max-width:96px;z-index:0}
+.dt-preview .dt-dish-name .mn-art svg {position:static;width:100%;opacity:.54;color:var(--nx-text)}
+.dt-preview #detail-dish-title {font-size:22px;font-weight:600;letter-spacing:-.55px;text-wrap:balance;margin:0}
+.dt-preview .dt-dish-facts {
+  --edge:-16px;--seam:0px;position:relative;display:flex;gap:8px;
+  justify-content:space-between;align-items:start;margin-top:16px;padding-top:12px;
+}
+.dt-preview .dt-dish-facts > div {display:flex;flex-direction:column;gap:2px;background:none;border:0;padding:0;min-width:0;text-align:left}
+.dt-preview .dt-dish-facts > div:last-child {text-align:right}
+.dt-preview #tab-meal-detail :is(.r-macro-lbl,.passport-lbl) {font-size:12px;font-weight:400;letter-spacing:0;text-transform:none;color:var(--nx-text-muted);margin:0}
+.dt-preview #tab-meal-detail .r-macro-lbl {order:-1}
+.dt-preview .dt-dish-facts :is(.r-macro-val,.passport-val) {font-size:16px;font-weight:600;color:var(--nx-text)}
+.dt-preview #tab-meal-detail .highlight .r-macro-val {color:var(--nx-text)}
+.dt-preview #tab-meal-detail :is(.recipe-spec-card,.recipe-macros-5) {background:none;border:0;overflow:visible}
+.dt-preview #tab-meal-detail .recipe-spec-card {margin:0 0 12px}
+.dt-preview #tab-meal-detail .recipe-macros-5 .r-macro-box {display:flex;flex-direction:column;gap:4px;text-align:left}
+.dt-preview #tab-meal-detail .recipe-macros-5 .r-macro-val {font-size:18px;font-weight:600;padding-right:19px}
+.dt-preview #tab-meal-detail .meal-actions-3 {margin:0 0 12px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.dt-preview #tab-meal-detail .meal-actions-3 button {
+  min-height:44px;border-radius:23px;border:1px solid var(--nx-border);background:var(--nx-surface);
+  color:var(--nx-text);padding:6px;white-space:normal;gap:6px;font-size:14px;font-weight:500;
+}
+.dt-preview #tab-meal-detail .meal-actions-3 #detail-eat-btn {background:var(--dt-action);color:var(--dt-inverse);border:0;font-weight:600}
+.dt-preview #tab-meal-detail .meal-actions-3 :is(#detail-eat-btn.active-eat,#detail-pin-btn.active-pin) {background:var(--nx-mint);color:var(--nx-on-mint)}
+.dt-preview #tab-meal-detail .meal-actions-3 button:disabled {opacity:.48}
+.dt-preview #tab-meal-detail .passport-grid {grid-template-columns:1fr;gap:0;background:none}
+.dt-preview .passport-grid .passport-cell {display:flex;flex-wrap:wrap;justify-content:space-between;gap:5px;padding:10px 0;border:0;border-top:1px dashed var(--nx-border)}
+.dt-preview #detail-short-desc:not(:empty) {margin:0;padding:5px 0 14px}
+.dt-preview #tab-meal-detail :is(.dt-ingredients,.step-item,.editorial-callout) {
+  padding:14px 15px;background:var(--nx-surface);border:1px solid var(--nx-border);border-radius:18px 30px 18px 18px;
+}
+.dt-preview #tab-meal-detail .section-title {font-size:17px;font-weight:600;letter-spacing:-.3px}
+.dt-preview #tab-meal-detail .dt-ingredients {margin-bottom:18px;padding-bottom:0}
+.dt-preview .detail-ing-head {display:grid;gap:12px;grid-template-columns:1fr;margin-bottom:10px}
+.dt-preview #tab-meal-detail .weight-mode-switch {background:var(--nx-border);padding:3px;border:0;border-radius:15px;display:flex}
+.dt-preview #tab-meal-detail .wm-btn {flex:1;min-height:44px;font-size:14px;font-weight:500;padding:4px 6px;border-radius:12px}
+.dt-preview #tab-meal-detail .wm-btn.active {background:var(--nx-surface);color:var(--nx-text);font-weight:600}
+.dt-preview #tab-meal-detail :is(.detail-family-top,.detail-mealprep-bar,.detail-family-actions) {flex-wrap:wrap}
+.dt-preview #tab-meal-detail .detail-family-actions .btn-small {min-height:44px}
+.dt-preview #detail-ingredients-list {margin:0;border-bottom:0}
+.dt-preview .dt-ingredients .ing-row {border-bottom-style:dashed;gap:8px}
+.dt-preview .dt-ingredients .ing-row:last-child {border-bottom:0}
+.dt-preview .dt-ingredients .ing-name {font-size:15px;font-weight:500}
+.dt-preview .dt-ingredients .ing-meta {font-size:12px}
+.dt-preview .dt-ingredients .ing-qty-col {max-width:42%}
+.dt-preview .dt-ingredients .ing-qty-main {font-size:15px;font-weight:600;color:var(--nx-text);white-space:normal}
+.dt-preview .dt-ingredients .ing-qty-sub {white-space:normal}
+.dt-preview .dt-ingredients .inline-sub-chip {min-height:38px;font-size:12px;font-weight:500;border:0;max-width:100%}
+.dt-preview #tab-meal-detail .step-stage-header {font-size:14px;font-weight:600;color:var(--nx-text);flex-wrap:wrap}
+.dt-preview #tab-meal-detail .step-item.done {opacity:1}
+.dt-preview #tab-meal-detail .step-item.done .step-text {color:var(--nx-text-muted)}
+.dt-preview #tab-meal-detail .step-item:not(.done) .step-num {background:var(--dt-action);color:var(--dt-inverse);border:0}
+.dt-preview #tab-meal-detail .steps-head-hint {font-size:12px;font-weight:400}
+.dt-preview #tab-meal-detail .chip-item {white-space:normal}
+.dt-preview #tab-meal-detail .editorial-callout {margin-top:12px}
+.dt-preview #tab-meal-detail .editorial-callout-head {text-transform:none;letter-spacing:0;font-size:14px}
+
+/* Выбор другого блюда остаётся в штатном нижнем окне. */
+.dt-preview :is(#add-meal-modal,#edit-meal-modal,#choose-meal-modal,#catalog-item-preview) {justify-content:center}
+.dt-preview :is(#add-meal-modal,#edit-meal-modal,#choose-meal-modal,#catalog-item-preview) .modal-sheet {
+  max-width:512px;background:var(--nx-bg);border-radius:28px 28px 0 0;overflow-wrap:anywhere;
+}
+.dt-preview :is(#edit-meal-modal,#add-meal-modal) .sheet-handle {margin-bottom:8px}
+.dt-preview .dt-edit-head {display:flex;align-items:center;justify-content:space-between;gap:8px}
+.dt-preview .dt-edit-head .modal-title {font-size:22px;letter-spacing:-.6px;font-weight:600;margin:0}
+.dt-preview .dt-edit-head .btn-cancel {border:0;color:var(--nx-text-muted);padding:0 2px;flex:none;font-size:14px;font-weight:500}
+.dt-preview :is(#edit-meal-modal,#add-meal-modal) .modal-sub {font-size:14px;margin:0 0 14px}
+.dt-preview #edit-meal-modal .dt-quick {
+  position:relative;display:flex;align-items:center;justify-content:start;gap:9px;
+  min-height:96px;width:100%;padding:14px 108px 14px 16px;text-align:left;
+  color:var(--nx-text);font-size:17px;line-height:1.25;font-weight:600;white-space:normal;
+}
+.dt-preview #edit-meal-modal .dt-quick .nx-icon {color:inherit;flex:none;width:20px;height:20px}
+.dt-preview :is(#edit-meal-modal,#add-meal-modal) :is(.modal-sheet > .form-group,.dt-fold) {
+  margin:0 0 10px;padding:14px;background:var(--nx-surface);border:1px solid var(--nx-border);border-radius:16px 26px 16px 16px;
+}
+.dt-preview :is(#edit-meal-modal,#add-meal-modal) .modal-sheet .dt-fold {padding-block:0;margin:0;border-radius:18px}
+.dt-preview :is(#edit-meal-modal,#add-meal-modal) summary {min-height:52px}
+.dt-preview :is(#edit-meal-modal,#add-meal-modal) .form-label {font-size:14px;font-weight:500;color:var(--nx-text);text-transform:none;letter-spacing:0}
+.dt-preview :is(#edit-meal-modal,#add-meal-modal) .form-input {min-width:0;border-radius:14px;font-size:16px;min-height:46px}
+.dt-preview :is(#edit-meal-modal,#add-meal-modal) :is(.form-input,.mini-inp):not(:focus) {background:var(--nx-bg);border-color:var(--nx-border)}
+.dt-preview :is(#edit-meal-modal,#add-meal-modal) .brand-weight-grid {grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}
+.dt-preview :is(#edit-meal-modal,#add-meal-modal) .brand-weight-grid .form-label {font-size:12px;margin:0}
+.dt-preview :is(#edit-meal-modal,#add-meal-modal) .brand-weight-grid input {display:block;margin-top:4px;padding-inline:9px}
+.dt-preview :is(#edit-meal-modal,#add-meal-modal) .manual-macros-grid {grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+.dt-preview :is(#edit-meal-modal,#add-meal-modal) .mini-inp-wrap label {font-size:11px}
+.dt-preview :is(#edit-meal-modal,#add-meal-modal) .modal-btns {margin:10px 0 14px}
+.dt-preview :is(#edit-meal-submit-btn,#add-meal-submit-btn) {background:var(--dt-action);color:var(--dt-inverse);border:0}
+.dt-preview :is(#edit-meal-modal,#add-meal-modal) .db-search-results {max-height:240px;background:transparent;border:0;border-radius:0}
+.dt-preview :is(#edit-meal-modal,#add-meal-modal) .db-search-item {min-height:48px;padding:9px 0;border-bottom-style:dashed}
+.dt-preview :is(#edit-meal-modal,#add-meal-modal) .saved-meal-del {min-width:44px;min-height:44px}
+.dt-preview #edit-meal-modal .dt-niko {transform:scale(-1.18,1.18)}
+.dt-preview #catalog-item-preview #catalog-preview-title {
+  padding:20px 16px;border-radius:20px 32px 20px 20px;font-size:22px;line-height:1.2;
+  background:var(--dt-action);color:var(--dt-inverse);font-weight:600;letter-spacing:-.5px;
+}
+.dt-preview #catalog-item-preview .modal-sheet > p {font-size:14px;line-height:1.45}
+.dt-preview #catalog-item-preview h3 {font-size:17px;font-weight:600;margin-top:18px}
+.dt-preview #catalog-item-preview :is(ul,ol) {
+  background:var(--nx-surface);border:1px solid var(--nx-border);border-radius:20px;padding:4px 14px;
+  font-size:15px;line-height:1.5;list-style-position:inside;
+}
+.dt-preview #catalog-item-preview ul {list-style:none}
+.dt-preview #catalog-item-preview li {padding:10px 0}
+.dt-preview #catalog-item-preview li + li {border-top:1px dashed var(--nx-border)}
+.dt-preview #catalog-item-preview [data-catalog-confirm] {width:100%;background:var(--dt-action);color:var(--dt-inverse);border-radius:24px;border:0;min-height:46px}
+.dt-preview #catalog-item-preview [data-catalog-close] {
+  display:block;width:100%;min-height:44px;margin-top:8px;border-radius:22px;
+  font:inherit;font-size:15px;background:var(--nx-surface);color:var(--nx-text);border:1px solid var(--nx-border);
+}
+.dt-preview #choose-meal-modal .nx-cat-slot {background:var(--nx-surface);border:1px solid var(--nx-border);border-radius:16px 28px 16px 16px;min-height:60px}
+.dt-preview #choose-meal-modal .nx-cat-slot:disabled {opacity:.6}
+.dt-preview #choose-meal-modal .nx-cat-slot .choice-title {font-weight:600}
+.dt-preview #choose-meal-modal .nx-cat-slot .choice-sub {font-size:13px}
+@media(max-width:365px) {
+  .dt-preview #detail-dish-title {font-size:20px}
+  .dt-preview .dt-dish-facts :is(.r-macro-val,.passport-val) {font-size:14px}
+  .dt-preview #tab-meal-detail .recipe-macros-5 .r-macro-val {font-size:16px;padding-right:13px}
+  .dt-preview #tab-meal-detail :is(.wm-btn,.meal-actions-3 button) {font-size:13px}
+  .dt-preview #edit-meal-modal .dt-quick {font-size:15px;padding-left:12px;gap:5px}
+  .dt-preview :is(#edit-meal-modal,#add-meal-modal) .manual-macros-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .dt-preview :is(#edit-meal-modal,#add-meal-modal) .brand-weight-grid {grid-template-columns:minmax(0,1fr)}
+}

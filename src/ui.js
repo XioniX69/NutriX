@@ -15,7 +15,7 @@ import {
     startNikoOnboardingTour, maybeShowNikoHint, showNikoMoment, recordFirstMeal,
     updateHomeNiko, updateRecipeNiko, showNikoReaction, clearNikoReaction
 } from "./mascot.js";
-import { renderHomeStreakTreeCard } from "./smartTools.js";
+import { renderHomeStreakTreeCard } from "./streak.js";
 import { fetchProStatus } from "./pro.js";
 
 import {
@@ -152,6 +152,21 @@ import {
    ТОСТ, КРУГОВОЙ ЗАГРУЗЧИК И 60 FPS АНИМАЦИИ
    ========================================================================= */
 let _toastTimer = null;
+// В базовом оформлении, в том числе при сбое загрузки темы, остаётся системный диалог.
+function askForConfirmation(message, action, destructive = false) {
+    if (document.documentElement.classList.contains("dt-preview")) {
+        return import("./design/states.js").then(({ confirmSheet }) => confirmSheet(message, action, destructive));
+    }
+    return window.confirm(message);
+}
+
+function afterConfirmation(message, action, apply, destructive = false) {
+    const result = askForConfirmation(message, action, destructive);
+    if (typeof result === "boolean") {
+        if (result) apply();
+    } else result.then(accepted => { if (accepted) apply(); });
+}
+
 export function showToast(text) {
     const el = document.getElementById("nx-toast");
     if (!el) return;
@@ -509,6 +524,7 @@ export function updateWizardPrecisionBadge() {
 export function renderWizardStep() {
     const isSingle = Boolean(wizardSingleEditField);
     const key = isSingle ? wizardSingleEditField : WIZARD_STEPS[wizardStepIdx];
+    if (document.documentElement.classList.contains("dt-preview")) document.getElementById("onboarding-view").classList.toggle("dt-single", isSingle);
     const total = WIZARD_STEPS.length;
 
     document.getElementById("wizard-step-counter").innerText = isSingle
@@ -1010,7 +1026,9 @@ function handleTelegramBackButton() {
     if (document.getElementById("water-modal")?.open) {
         closeModal("water-modal");
     } else if (store.activeDetailMealId) {
-        closeMealDetail();
+        const sheet = document.querySelector("#edit-meal-modal:not(.hidden), #substitution-modal:not(.hidden)");
+        if (sheet) closeModal(sheet.id);
+        else closeMealDetail();
     }
 }
 
@@ -1705,7 +1723,7 @@ export async function saveMealPreferences() {
         if (conflicts.pinned) messages.push(`Закреплений с возможным конфликтом: ${conflicts.pinned}. Они не будут применяться, пока противоречат настройкам; само закрепление сохранится.`);
         if (conflicts.unknownPins) messages.push(`Закреплений без доступного рецепта: ${conflicts.unknownPins}. Проверить их состав не удалось.`);
         messages.push("Текстовая проверка не гарантирует безопасность при аллергиях. Продолжить?");
-        if (!window.confirm(messages.join("\n\n"))) {
+        if (!await askForConfirmation(messages.join("\n\n"), "Продолжить")) {
             if (button) button.disabled = false;
             return;
         }
@@ -2439,16 +2457,40 @@ export function togglePinMealFromDetail() { if (store.activeDetailMealId) toggle
 /* =========================================================================
    КАТАЛОГ РЕЦЕПТОВ («ДЛЯ ТЕБЯ» С ФИЛЬТРАЦИЕЙ ОГРАНИЧЕНИЙ И СКОРИНГОМ)
    ========================================================================= */
+
 let _catSearchTimer = null;
 const _recipeSearchCache = new WeakMap();
+const catalogPageSize = 35;
+let catalogVisible = catalogPageSize;
+
+function normalizeCatalogSearch(value) {
+    return String(value ?? "").toLowerCase().replace(/ё/g, "е").trim().replace(/\s+/g, " ");
+}
+
+function recipeSearchText(recipe) {
+    if (!_recipeSearchCache.has(recipe)) {
+        _recipeSearchCache.set(recipe, normalizeCatalogSearch([
+            recipe.title_ru, recipe.primary_category_ru,
+            ...(recipe.ingredients || []).map(i => i.name)
+        ].join(" ")));
+    }
+    return _recipeSearchCache.get(recipe);
+}
+
+function matchesCatalogQuery(text, query) {
+    return !query || query.split(" ").every(word => text.includes(word));
+}
+
 export function debouncedCatalogSearch(val) {
-    catalogSearchQuery = (val || "").trim().toLowerCase();
+    catalogSearchQuery = normalizeCatalogSearch(val);
+    catalogVisible = catalogPageSize;
     clearTimeout(_catSearchTimer);
     _catSearchTimer = setTimeout(renderRecipesCatalog, 160);
 }
 
 export function setCatalogFilter(filter, btnEl) {
     activeCatalogFilter = filter;
+    catalogVisible = catalogPageSize;
     document.querySelectorAll("#catalog-filter-chips .q-chip").forEach(c => c.classList.remove("active"));
     if (btnEl) btnEl.classList.add("active");
     renderRecipesCatalog();
@@ -2457,146 +2499,148 @@ export function setCatalogFilter(filter, btnEl) {
 
 function findRecipeMatches(query, limit) {
     const hits = [];
+    const normalized = normalizeCatalogSearch(query);
     for (const recipe of store.MASTER_RECIPES_DB) {
-        let blob = _recipeSearchCache.get(recipe);
-        if (blob === undefined) {
-            blob = `${recipe.title_ru || ""} ${recipe.primary_category_ru || ""} ${(recipe.ingredients || []).map(i => i.name || "").join(" ")}`.toLowerCase();
-            _recipeSearchCache.set(recipe, blob);
-        }
-        if (blob.includes(query)) hits.push(recipe);
+        if (matchesCatalogQuery(recipeSearchText(recipe), normalized)) hits.push(recipe);
         if (hits.length >= limit) break;
     }
     return hits;
 }
 
-export function renderRecipesCatalog() {
+function catalogNumber(value, multiplier = 1) {
+    return Number.isFinite(value) && value >= 0 && Number.isFinite(multiplier) ? Math.round(value * multiplier) : "—";
+}
+function catalogNutrition(values, multiplier = 1) {
+    const [k, p, f, c] = values.map(n => catalogNumber(n, multiplier));
+    return `<strong class="nx-text-accent"><span>${k}</span> ккал</strong> <span class="nx-cat-bju">(Б ${p} / Ж ${f} / У ${c})</span>`;
+}
+const catalogTypeLabels = { retail: "Продукт РФ", cafe: "Кафе / доставка", sport: "Спортпит" };
+const recipeNutritionValues = n => [n?.serving_kcal, n?.serving_protein_g, n?.serving_fat_g, n?.serving_carbs_g];
+const productNutritionValues = p => [p.kcal100, p.p100, p.f100, p.c100];
+const productServingRatio = p => Number.isFinite(p.serving_g) && p.serving_g > 0 ? p.serving_g / 100 : NaN;
+
+function catalogRow({ id, title, meta, nutrition, product = false, supplement = false }) {
+    return `<button type="button" class="nx-cat-row" data-item-id="${escapeHtml(id)}"
+        onclick="${product ? "addCatalogProductToSelectedDay" : "assignCatalogRecipeToSelectedDay"}(this.dataset.itemId)">
+        <span class="nx-flex-1">
+            <span class="nx-cat-title">${escapeHtml(title)}</span>
+            ${supplement ? '<span class="nx-bad-badge">БАД. Не является лекарственным средством</span>' : ""}
+            <span class="nx-cat-meta"><span class="nx-cat-info">${meta}</span><span class="nx-cat-separator"> · </span>${nutrition}</span>
+        </span>
+        <span class="nx-plus-circle" aria-hidden="true">${renderIcon("chevronRight", { size: 16 })}</span>
+    </button>`;
+}
+
+export function renderRecipesCatalog(focusNext = false) {
     const box = document.getElementById("recipes-catalog-list");
     if (!box) return;
-
-    const isProdTab = activeCatalogFilter === "retail" || activeCatalogFilter === "cafe" || activeCatalogFilter === "sport";
-    if (isProdTab) updateRecipeNiko(false);
+    const isProdTab = Object.hasOwn(catalogTypeLabels, activeCatalogFilter);
     if ((isProdTab || catalogSearchQuery.length >= 2) && !store.PRODUCT_CATALOG_LOADED) {
-        if (isProdTab) {
-            box.innerHTML = `<div class="hint-ref-box nx-text-center">Загружаем каталог из 6 500 продуктов…</div>`;
-        }
+        const filter = activeCatalogFilter;
+        if (isProdTab) box.innerHTML = '<div class="hint-ref-box">Загружаем каталог продуктов…</div>';
         loadProductCatalog().then(() => {
             if (store.PRODUCT_CATALOG_LOADED) renderRecipesCatalog();
-            else if (isProdTab) box.innerHTML = `<div class="hint-ref-box nx-text-center">Не удалось загрузить каталог. <button type="button" onclick="renderRecipesCatalog()">Повторить</button></div>`;
+            else if (isProdTab && activeCatalogFilter === filter) box.innerHTML =
+                '<div class="hint-ref-box">Не удалось загрузить продукты. <button type="button" onclick="renderRecipesCatalog()">Повторить</button></div>';
         });
-        if (isProdTab) return;
+        if (isProdTab) { updateRecipeNiko(false); return; }
     }
 
-    const typeLabels = { retail: "Продукт РФ", cafe: "Кафе / доставка", sport: "Спортпит" };
-
-    if (isProdTab) {
-        let prods = (store.PRODUCT_CATALOG || []).filter(p => {
-            if (p.type !== activeCatalogFilter) return false;
-            if (catalogSearchQuery && !p._search.includes(catalogSearchQuery)) return false;
-            return true;
-        }).slice(0, 50);
-
-        if (!prods.length) {
-            box.innerHTML = `<div class="hint-ref-box nx-text-center">Ничего не найдено в каталоге продуктов по этому запросу.</div>`;
-            return;
-        }
-        box.innerHTML = prods.map(p => {
-            const mult = (p.serving_g || 100) / 100;
-            const k = Math.round(p.kcal100 * mult);
-            const pr = Math.round(p.p100 * mult);
-            const ft = Math.round(p.f100 * mult);
-            const cb = Math.round(p.c100 * mult);
-            return `
-                <div class="nx-cat-row" data-item-id="${escapeHtml(p.id)}" onclick="addCatalogProductToSelectedDay(this.dataset.itemId)">
-                    <div class="nx-flex-1">
-                        <div class="nx-cat-title">${escapeHtml(p.name)}</div>
-                        ${(p.type === "sport" || /протеин|креатин|омега|витамин|коллаген|bcaa|бад/i.test(p.name)) ? `<div class="nx-bad-badge">БАД. Не является лекарственным средством</div>` : ""}
-                        <div class="nx-cat-meta">
-                            ${escapeHtml(typeLabels[p.type] || p.category)} · ${p.serving_g} г${p.price_rub ? ` · ~${p.price_rub} ₽` : ""} ·
-                            <strong class="nx-text-accent">${k} ккал</strong>
-                            (Б ${pr} / Ж ${ft} / У ${cb})
-                        </div>
-                    </div>
-                    <div class="nx-plus-circle">${renderIcon("plus", { size: 16, strokeWidth: 1.8 })}</div>
-                </div>`;
-        }).join("");
-        return;
-    }
-
-    let list = store.MASTER_RECIPES_DB.filter(r => {
+    let recipes = isProdTab ? [] : store.MASTER_RECIPES_DB.filter(r => {
         if (appState.user && !recipeMatchesUserConstraints(r, appState.user)) return false;
-        if (activeCatalogFilter === "high_protein" && (r.nutrition?.serving_protein_g || 0) < 35) return false;
-        if (activeCatalogFilter === "quick" && (r.total_time_min || 20) > 15) return false;
-        if (activeCatalogFilter === "breakfast" && r.meal_type !== "Завтрак") return false;
-        if (activeCatalogFilter === "dinner" && r.meal_type !== "Ужин") return false;
-        if (activeCatalogFilter === "snack" && r.meal_type !== "Перекус") return false;
-        if (activeCatalogFilter === "dessert" && r.meal_type !== "Десерт") return false;
-        if (catalogSearchQuery) {
-            let blob = _recipeSearchCache.get(r);
-            if (blob === undefined) {
-                blob = `${r.title_ru || ""} ${r.primary_category_ru || ""} ${(r.ingredients || []).map(i => i.name).join(" ")}`.toLowerCase();
-                _recipeSearchCache.set(r, blob);
-            }
-            if (!blob.includes(catalogSearchQuery)) return false;
-        }
-        return true;
+        if (activeCatalogFilter === "high_protein" && !(r.nutrition?.serving_protein_g >= 35)) return false;
+        if (activeCatalogFilter === "quick" && !(r.total_time_min > 0 && r.total_time_min <= 15)) return false;
+        const meals = { breakfast: "Завтрак", dinner: "Ужин", snack: "Перекус", dessert: "Десерт" };
+        return (!meals[activeCatalogFilter] || r.meal_type === meals[activeCatalogFilter])
+            && matchesCatalogQuery(recipeSearchText(r), catalogSearchQuery);
     });
-
-    if (activeCatalogFilter === "all" && appState.user) {
-        list = list.slice().sort((a, b) => scoreRecipeForUser(b, appState.user) - scoreRecipeForUser(a, appState.user));
+    if (catalogSearchQuery || (activeCatalogFilter === "all" && appState.user)) {
+        const personal = activeCatalogFilter === "all" && appState.user;
+        const scores = new Map(recipes.map(r => {
+            const title = normalizeCatalogSearch(r.title_ru);
+            const category = normalizeCatalogSearch(r.primary_category_ru);
+            const match = catalogSearchQuery ? title === catalogSearchQuery ? 3
+                : matchesCatalogQuery(title, catalogSearchQuery) ? 2
+                : matchesCatalogQuery(category, catalogSearchQuery) ? 1 : 0 : 0;
+            return [r, { match, personal: personal ? scoreRecipeForUser(r, appState.user) : 0 }];
+        }));
+        recipes.sort((a, b) => scores.get(b).match - scores.get(a).match
+            || scores.get(b).personal - scores.get(a).personal);
     }
-
-    const recipeItems = list.slice(0, 35);
-    updateRecipeNiko(recipeItems.length > 0);
-    let prodMatches = [];
-    if (catalogSearchQuery.length >= 2 && store.PRODUCT_CATALOG_LOADED) {
-        prodMatches = store.PRODUCT_CATALOG.filter(p => p._search.includes(catalogSearchQuery)).slice(0, 20);
-    }
-
-    if (!recipeItems.length && !prodMatches.length) {
-        box.innerHTML = `<div class="hint-ref-box nx-text-center">Ничего не найдено по запросу или с учётом твоих ограничений.</div>`;
+    const products = (isProdTab || catalogSearchQuery.length >= 2) ? (store.PRODUCT_CATALOG || []).filter(p =>
+        (!isProdTab || p.type === activeCatalogFilter)
+        && matchesCatalogQuery(normalizeCatalogSearch(p._search || `${p.name} ${p.category || ""}`), catalogSearchQuery)
+    ) : [];
+    updateRecipeNiko(recipes.length > 0);
+    const count = recipes.length + products.length;
+    if (!count) {
+        box.innerHTML = '<p class="hint-ref-box">Ничего не найдено по запросу или с учётом ограничений.</p>';
         return;
     }
 
-    const recipesHtml = recipeItems.map(r => {
-        const n = r.nutrition || {};
-        return `
-            <div class="nx-cat-row" data-item-id="${escapeHtml(r.recipe_id)}" onclick="assignCatalogRecipeToSelectedDay(this.dataset.itemId)">
-                <div class="nx-flex-1">
-                    <div class="nx-cat-title">${escapeHtml(r.title_ru)}</div>
-                    <div class="nx-cat-meta">
-                        ${escapeHtml(r.meal_type)} · ${Number(r.total_time_min) || 18} мин ·
-                        <strong class="nx-text-accent">${Math.round(n.serving_kcal || 400)} ккал</strong>
-                        (Б ${Math.round(n.serving_protein_g || 25)} / Ж ${Math.round(n.serving_fat_g || 12)} / У ${Math.round(n.serving_carbs_g || 35)})
-                    </div>
-                </div>
-                <div class="nx-plus-circle">${renderIcon("plus", { size: 16, strokeWidth: 1.8 })}</div>
-            </div>`;
-    }).join("");
+    const recipeRows = recipes.slice(0, catalogVisible).map(r => catalogRow({ id: r.recipe_id, title: r.title_ru,
+        meta: `${escapeHtml(r.meal_type || "")} · ${r.total_time_min > 0 ? `${catalogNumber(r.total_time_min)} мин` : "время неизвестно"}`,
+        nutrition: catalogNutrition(recipeNutritionValues(r.nutrition)) }));
+    const productRows = products.slice(0, catalogVisible).map(p => catalogRow({ id: p.id, title: p.name, product: true,
+        supplement: p.type === "sport" || /протеин|креатин|омега|витамин|коллаген|bcaa|бад/i.test(p.name),
+        meta: `${escapeHtml(catalogTypeLabels[p.type] || p.category || "")} · ${catalogNumber(p.serving_g)} г${p.price_rub > 0 ? ` · ~${catalogNumber(p.price_rub)} ₽` : ""}`,
+        nutrition: catalogNutrition(productNutritionValues(p), productServingRatio(p)) }));
+    const countRow = (name, rows, total) => total ? `<section aria-label="${name}"><p class="nx-cat-count">${name}: ${rows.length} из ${total}</p>${rows.join("")}</section>` : "";
+    box.innerHTML = countRow("Рецепты", recipeRows, recipes.length) + countRow("Продукты", productRows, products.length)
+        + (catalogVisible < Math.max(recipes.length, products.length)
+            ? '<button type="button" class="mesh-btn" id="catalog-show-more">Показать ещё</button>' : "");
+    box.querySelector?.("#catalog-show-more")?.addEventListener("click", () => {
+        catalogVisible += catalogPageSize;
+        renderRecipesCatalog(true);
+    });
+    if (focusNext) {
+        const lists = box.querySelectorAll("section");
+        for (const list of lists) {
+            const next = list.querySelectorAll(".nx-cat-row")[catalogVisible - catalogPageSize];
+            if (next) { next.focus(); break; }
+        }
+    }
+}
 
-    const prodsHtml = prodMatches.map(p => {
-        const mult = (p.serving_g || 100) / 100;
-        const k = Math.round(p.kcal100 * mult);
-        const pr = Math.round(p.p100 * mult);
-        const ft = Math.round(p.f100 * mult);
-        const cb = Math.round(p.c100 * mult);
-        return `
-            <div class="nx-cat-row" data-item-id="${escapeHtml(p.id)}" onclick="addCatalogProductToSelectedDay(this.dataset.itemId)">
-                <div class="nx-flex-1">
-                    <div class="nx-cat-title">${escapeHtml(p.name)}</div>
-                    <div class="nx-cat-meta">
-                        ${escapeHtml(typeLabels[p.type] || p.category)} · ${p.serving_g} г ·
-                        <strong class="nx-text-accent">${k} ккал</strong>
-                        (Б ${pr} / Ж ${ft} / У ${cb})
-                    </div>
-                </div>
-                <div class="nx-plus-circle">${renderIcon("plus", { size: 16, strokeWidth: 1.8 })}</div>
-            </div>`;
-    }).join("");
-
-    box.innerHTML = recipesHtml + prodsHtml;
+function showCatalogPreview(title, details, actionLabel, onConfirm) {
+    document.getElementById("catalog-item-preview")?.remove();
+    const returnTo = document.activeElement;
+    const dialog = document.createElement("dialog");
+    dialog.id = "catalog-item-preview";
+    dialog.className = "modal-overlay nx-cat-preview";
+    dialog.setAttribute("aria-labelledby", "catalog-preview-title");
+    dialog.innerHTML = `<div class="modal-sheet">
+        <h2 id="catalog-preview-title">${escapeHtml(title)}</h2>${details}
+        <button type="button" class="btn-submit" data-catalog-confirm>${escapeHtml(actionLabel)}</button>
+        <button type="button" class="mesh-btn" data-catalog-close autofocus>Закрыть</button>
+    </div>`;
+    const close = () => dialog.close();
+    dialog.addEventListener("close", () => {
+        dialog.remove();
+        if (!dialog.dataset.confirmed) returnTo?.focus?.();
+    }, { once: true });
+    dialog.querySelector("[data-catalog-close]").onclick = close;
+    dialog.querySelector("[data-catalog-confirm]").onclick = () => {
+        dialog.dataset.confirmed = "true";
+        close();
+        onConfirm();
+    };
+    dialog.addEventListener("click", event => { if (event.target === dialog) close(); });
+    document.body.append(dialog);
+    dialog.showModal();
 }
 
 export function addCatalogProductToSelectedDay(prodId) {
+    const p = (store.PRODUCT_CATALOG || []).find(item => item.id === prodId);
+    if (!p) return;
+    const date = getDateStrForWeekDay(store.selectedDayIndex, appState.weekStartDate);
+    const notes = appState.user && !recipeMatchesUserConstraints({ ingredients: [{ name: p.name }] }, appState.user)
+        ? '<p class="hint-ref-box">Продукт может не подходить под ваши ограничения. Перед употреблением проверьте состав.</p>' : "";
+    showCatalogPreview(p.name, `<p>Порция: ${catalogNumber(p.serving_g)} г</p><p>${catalogNutrition(productNutritionValues(p), productServingRatio(p))}</p>${notes}<p>Будет записан как съеденный за ${escapeHtml(date)}.</p>`,
+        "Записать как съеденное", () => recordCatalogProduct(prodId));
+}
+
+function recordCatalogProduct(prodId) {
     const p = (store.PRODUCT_CATALOG || []).find(x => x.id === prodId);
     if (!p) return;
     const dayObj = appState.weekPlan?.[store.selectedDayIndex];
@@ -2629,8 +2673,19 @@ export function addCatalogProductToSelectedDay(prodId) {
 }
 
 export function assignCatalogRecipeToSelectedDay(recipeId) {
-    pendingCatalogRecipeId = recipeId;
-    openChooseMealSheet(true);
+    const recipe = store.MASTER_RECIPES_DB.find(r => r.recipe_id === recipeId);
+    if (!recipe) return;
+    const ingredients = (recipe.ingredients || []).map(ing =>
+        `<li>${escapeHtml(ing.name)}: ${catalogNumber(ing.amount_g)} г</li>`).join("");
+    const steps = (recipe.steps_structured || []).map(step => `<li>${escapeHtml(step.instruction)}</li>`).join("");
+    showCatalogPreview(recipe.title_ru,
+        `<p>На исходную порцию: ${catalogNutrition(recipeNutritionValues(recipe.nutrition))}</p>
+        <h3>Ингредиенты</h3>${ingredients ? `<ul>${ingredients}</ul>` : '<p>Состав не указан.</p>'}
+        <h3>Приготовление</h3>${steps ? `<ol>${steps}</ol>` : '<p>Шаги не указаны.</p>'}`,
+        "Выбрать приём пищи", () => {
+            pendingCatalogRecipeId = recipeId;
+            openChooseMealSheet(true);
+        });
 }
 
 /* =========================================================================
@@ -3106,7 +3161,7 @@ export function renderGroceriesList() {
             html += `
                 <div class="grocery-row ${item.isChecked ? "checked" : ""}" onclick="toggleGroceryItem('${encName}')">
                     <div class="g-left">
-                        <div class="custom-checkbox">${item.isChecked ? renderIcon("check", { size: 12, strokeWidth: 2.4 }) : ""}</div>
+                        <button type="button" class="custom-checkbox" aria-label="${escapeHtml(item.name)}: ${item.isChecked ? "снять отметку" : "отметить купленным"}" aria-pressed="${item.isChecked}" onclick="event.stopPropagation(); toggleGroceryItem('${encName}')">${item.isChecked ? renderIcon("check", { size: 12, strokeWidth: 2.4 }) : ""}</button>
                         <div class="nx-minw0">
                             <div class="g-title">${escapeHtml(item.name)}${waveHtml}</div>
                             ${item.note ? `<div class="store-item-note">${escapeHtml(item.note)}</div>` : ""}
@@ -3805,7 +3860,7 @@ export async function submitZeroGuilt() {
     if (!manual) {
         try { est = await calculateAccurateProductNutrition(food, brand, weight); }
         catch (e) { btn.disabled = false; btn.innerText = "Добавить в дневник"; showToast(e.message); return; }
-        const accepted = window.confirm(`${est.matchedLabel}\nПорция: ${weight} г. КБЖУ: ${est.kcal} ккал, Б ${est.protein}, Ж ${est.fat}, У ${est.carbs} г. Проверьте значения. Добавить?`);
+        const accepted = await askForConfirmation(`${est.matchedLabel}\nПорция: ${weight} г. КБЖУ: ${est.kcal} ккал, Б ${est.protein}, Ж ${est.fat}, У ${est.carbs} г. Проверьте значения. Добавить?`, "Добавить в дневник");
         if (!accepted) { btn.disabled = false; btn.innerText = "Добавить в дневник"; return; }
     }
 
@@ -3995,10 +4050,12 @@ export function simulateCheckInPromptAdmin() {
 }
 
 export function resetAllAppStateAdmin() {
-    if (!confirm("Сбросить локальные данные NutriX на этом устройстве?")) return;
-    localStorage.removeItem(STORAGE_KEY);
-    localStorage.removeItem(WELCOME_KEY);
-    location.reload();
+    afterConfirmation("Сбросить локальные данные NutriX на этом устройстве?", "Сбросить", () => {
+        localStorage.removeItem(STORAGE_KEY);
+        localStorage.removeItem(STORAGE_KEY + ":home-layout");
+        localStorage.removeItem(WELCOME_KEY);
+        location.reload();
+    }, true);
 }
 
 
@@ -4513,7 +4570,7 @@ export async function toggleFamilyShopperRole(isShopperOnly) {
 }
 
 export async function removeFamilyMemberClick(targetTgId) {
-    if (!confirm("Удалить участника из семьи?")) return;
+    if (!await askForConfirmation("Удалить участника из семьи?", "Удалить", true)) return;
     const ok = await removeFamilyMemberApi(targetTgId);
     if (ok) {
         renderFamilyModal();
@@ -4523,7 +4580,7 @@ export async function removeFamilyMemberClick(targetTgId) {
 }
 
 export async function confirmLeaveFamily() {
-    if (!confirm("Выйти из текущей семьи? Твоё личное меню и прогресс сохранятся.")) return;
+    if (!await askForConfirmation("Выйти из текущей семьи? Твоё личное меню и прогресс сохранятся.", "Выйти", true)) return;
     const ok = await leaveFamilyApi();
     if (ok) {
         renderFamilyModal();

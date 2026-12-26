@@ -1,0 +1,205 @@
+/* Отдельные разделы для предпочтений с сохранением и режимов с немедленным применением. */
+.dt-preview #main-view #tab-meal-settings :is(.meal-preferences,.meal-plan-settings) {
+  margin:0;padding:0;background:none;border:0;box-shadow:none;overflow:visible;
+}
+.dt-preview #tab-meal-settings .nx-settings-jumps {
+  background:var(--nx-border);border-radius:15px;padding:3px;gap:4px;margin:0 0 12px;
+}
+.dt-preview #main-view #tab-meal-settings .nx-settings-jumps a {
+  background:none;border:0;color:var(--nx-text-muted);font-size:14px;font-weight:500;padding:3px;
+}
+.dt-preview #main-view #tab-meal-settings .nx-settings-jumps a[aria-current] {
+  background:var(--nx-surface);color:var(--nx-text);font-weight:600;
+}
+.dt-preview #main-view #tab-meal-settings .dt-diet {
+  padding:15px 16px 2px;color:var(--nx-text);border-radius:24px;
+}
+.dt-preview #main-view #tab-meal-settings .dt-diet .form-label {margin:0;font-weight:500;color:var(--nx-text-muted)}
+.dt-preview #main-view #tab-meal-settings .dt-diet select {
+  background:var(--nx-surface-2);color:var(--nx-text);border:0;font-weight:600;
+  padding:6px 9px;cursor:pointer;min-height:44px;
+}
+.dt-preview #tab-meal-settings .meal-pref-grid {align-items:end}
+.dt-preview #main-view #tab-meal-settings .meal-pref-vegan {
+  --edge:-16px;--seam:0px;position:relative;justify-content:space-between;
+  color:var(--nx-text);font-size:14px;font-weight:500;margin:14px 0 0;min-height:50px;cursor:pointer;
+}
+.dt-preview #main-view #tab-meal-settings .meal-pref-vegan input {
+  order:1;appearance:none;width:42px;height:25px;cursor:pointer;background:var(--nx-surface-2);
+  padding:3px;border-radius:18px;margin:0;
+}
+.dt-preview #pref-vegan::before {content:"";display:block;width:19px;height:19px;border-radius:50%;background:var(--nx-text)}
+.dt-preview #main-view #tab-meal-settings #pref-vegan:checked {background:var(--nx-text)}
+.dt-preview #pref-vegan:checked::before {transform:translateX(17px);background:var(--nx-surface-2)}
+.dt-preview #main-view #tab-meal-settings #pref-vegan:focus-visible {outline:2px solid var(--nx-text);outline-offset:3px}
+@media (forced-colors:active) {
+  .dt-preview #main-view #tab-meal-settings #pref-vegan {appearance:auto}
+  .dt-preview #pref-vegan::before {display:none}
+}
+.dt-preview #main-view #tab-meal-settings .meal-pref-hint {font-size:12px;line-height:1.45;margin:7px 3px 12px}
+.dt-preview #tab-meal-settings .dt-preference {
+  background:var(--nx-surface);border:1px solid var(--nx-border);border-radius:16px 30px 16px 16px;
+  margin:10px 0;padding:13px 14px;
+}
+.dt-preview #main-view #tab-meal-settings .dt-preference .meal-pref-hint {margin:6px 0 0}
+.dt-preview #main-view #tab-meal-settings .dt-preference .form-label {font-size:15px;font-weight:500;margin-bottom:8px}
+.dt-preview #main-view #tab-meal-settings textarea.meal-pref-input {min-height:60px;line-height:1.35}
+.dt-preview #main-view #tab-meal-settings .meal-pref-input:focus-visible {outline:2px solid var(--nx-mint);outline-offset:2px}
+.dt-preview #main-view #meal-pref-save {background:var(--dt-action);color:var(--dt-inverse);margin-top:4px;white-space:normal}
+.dt-preview #main-view #tab-meal-settings .meal-card-heading {padding:0 3px;margin:0 0 16px;border:0}
+.dt-preview #main-view #menu-regenerate-week {
+  position:relative;margin:0 0 10px;padding:16px 108px 16px 16px;color:var(--nx-text);min-height:104px;
+}
+.dt-preview #menu-regenerate-week > .nx-icon {display:none}
+.dt-preview #menu-regenerate-week .nx-action-strip-icon {background:none;color:inherit;border:0;width:20px;flex:none}
+.dt-preview #menu-regenerate-week .nx-action-strip-title {font-size:16px;font-weight:600;line-height:1.2;color:inherit;text-wrap:balance}
+.dt-preview #menu-regenerate-week .nx-action-strip-sub {font-size:12px;color:var(--nx-text-muted);margin-top:5px}
+.dt-preview #main-view #meal-plan-settings-card .form-label {color:var(--nx-text);font-weight:600;font-size:16px}
+.dt-preview #main-view #tab-meal-settings :is(.sheet-style-btn,.plan-mode-card,.nx-budget-launch,.overlap-toggle-row) {
+  background:var(--nx-surface);border:1px solid var(--nx-border);color:var(--nx-text);border-radius:15px 27px 15px 15px;
+}
+.dt-preview #main-view #tab-meal-settings .sheet-style-btn {min-height:62px;font-weight:500}
+.dt-preview #main-view #tab-meal-settings .sheet-style-btn.active {background:var(--dt-action);color:var(--dt-inverse)}
+.dt-preview #tab-meal-settings .sheet-style-btn .nx-icon {color:inherit}
+.dt-preview #tab-meal-settings .plan-mode-header {gap:6px;flex-wrap:wrap}
+.dt-preview #plan-modes-counter {color:var(--nx-text-muted);font-weight:400;font-size:13px}
+.dt-preview #main-view #tab-meal-settings .plan-mode-card.active {border-color:var(--dt-action);box-shadow:inset 0 0 0 1px var(--dt-action)}
+.dt-preview #main-view #tab-meal-settings .pm-title {width:100%;font-size:14px;color:var(--nx-text);flex-direction:column;align-items:flex-start;gap:9px}
+.dt-preview #tab-meal-settings .pm-title .nx-icon {width:17px;height:17px}
+.dt-preview #tab-meal-settings .plan-mode-card {position:relative}
+.dt-preview #tab-meal-settings .plan-mode-card.active::after {
+  content:"✓";position:absolute;top:10px;right:13px;font-size:13px;width:20px;height:20px;
+  display:grid;place-items:center;border-radius:50%;background:var(--dt-action);color:var(--dt-inverse);
+}
+.dt-preview #tab-meal-settings .pm-sub {font-weight:400}
+.dt-preview #tab-meal-settings .nx-budget-launch {margin:0 0 10px}
+
+/* Режим магазина сохраняет закреплённые панели и жесты строк. */
+.dt-preview #store-mode-view {font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.dt-preview .store-mode-shell,.dt-preview .store-bottom-bar {max-width:512px;margin-inline:auto}
+.dt-preview body:has(.nx-demo-banner) .store-sticky-head {padding-top:calc(30px + var(--nx-safe-top))}
+.dt-preview body.store-mode-active:has(.nx-demo-banner) #nx-toast {top:calc(30px + var(--nx-safe-top))}
+.dt-preview .store-sticky-head,.dt-preview .store-bottom-bar {backdrop-filter:none;-webkit-backdrop-filter:none}
+.dt-preview .store-sticky-head {background:var(--nx-bg);border:0;padding-bottom:8px}
+.dt-preview #store-mode-view .store-head-top {
+  --stub:68px;position:relative;margin:0;min-height:78px;border-radius:23px;
+  padding:12px 84px 12px 10px;gap:6px;color:var(--nx-text);flex-wrap:wrap;
+}
+.dt-preview .store-head-left {flex:1 1 175px;gap:10px}
+.dt-preview .store-head-left > .nx-minw0 {flex:1}
+.dt-preview .dt-store-line {display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:3px 8px;margin-bottom:8px}
+.dt-preview .store-head-title {font-size:18px;font-weight:600;letter-spacing:-.4px}
+.dt-preview .store-head-counter {color:var(--nx-text);font-weight:500;font-size:15px;margin:0}
+.dt-preview .store-head-left .nx-bar-track {background:var(--nx-surface-2);height:5px}
+.dt-preview #store-progress-bar {background:var(--nx-text)}
+.dt-preview .store-head-pills:has(.hidden) {display:none}
+.dt-preview :is(.store-back-icon-btn,.store-wakelock-pill,.store-dept-order-btn) {
+  width:44px;height:44px;border-color:var(--nx-border);
+}
+.dt-preview :is(.store-back-icon-btn,.store-wakelock-pill) {background:var(--nx-surface-2);border:0;color:var(--nx-text)}
+.dt-preview .store-wakelock-pill {position:absolute;right:12px;top:calc(50% - 22px)}
+.dt-preview .store-wakelock-pill.active {background:var(--nx-text);color:var(--nx-surface-2)}
+.dt-preview .store-dept-strip-wrap {margin-top:8px}
+.dt-preview .store-dept-pill {min-height:44px;border-color:var(--nx-border);font-size:14px;font-weight:500}
+.dt-preview .store-dept-pill.active {background:var(--dt-action);color:var(--dt-inverse);border-color:transparent}
+.dt-preview .store-body {padding-top:2px}
+.dt-preview .store-dept-heading {
+  position:relative;padding:14px 16px 12px;margin:0;gap:8px;
+  border:1px solid var(--nx-border);border-bottom:0;border-radius:18px 32px 0 0;
+  font-size:17px;font-weight:600;letter-spacing:-.3px;text-transform:none;color:var(--nx-text);background:var(--nx-surface);
+}
+.dt-preview .store-dept-heading .dt-dept-art {position:static;flex:none;width:52px;height:31px;order:1;color:var(--nx-text);opacity:.27}
+.dt-preview .store-dept-heading .tabular {flex:none;margin-right:auto;font-size:14px;color:var(--nx-text-muted);font-weight:400}
+.dt-preview .store-dept-group {border-radius:20px;box-shadow:none}
+.dt-preview .store-dept-heading + .store-dept-group {border-radius:0 0 20px 20px}
+.dt-preview .store-row-shell:not(:last-child) {border-bottom-style:dashed}
+.dt-preview .store-item-row {gap:10px;padding:10px 3px 10px 13px}
+.dt-preview .store-item-row > .nx-flex-1 {min-width:0}
+.dt-preview .store-item-row:not(:has(.store-more-btn)) {padding-right:14px}
+.dt-preview .store-check-circle {border-color:var(--nx-text-muted);border-width:1.5px}
+.dt-preview .store-item-title {font-weight:500}
+.dt-preview .store-item-note {overflow-wrap:anywhere}
+.dt-preview .store-more-btn {width:44px}
+.dt-preview .store-pack-col {max-width:34%}
+.dt-preview .store-pack-main {font-weight:600}
+.dt-preview .store-pack-col .g-pack-price {color:var(--nx-text-muted);font-size:13px;margin-top:2px}
+.dt-preview .store-pack-col .store-pack-sub {font-size:12px}
+.dt-preview .store-undo-bar {max-width:480px;margin-inline:auto;box-shadow:0 4px 16px #0002;border-color:var(--nx-border);padding:6px 8px 6px 14px}
+.dt-preview .store-undo-text {white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:1.3}
+.dt-preview .store-undo-btn {min-height:44px}
+.dt-preview .store-bottom-bar {grid-template-columns:1fr 1.3fr;gap:8px;background:var(--nx-bg)}
+.dt-preview .store-bar-add {background:var(--nx-surface);border-color:var(--nx-border)}
+.dt-preview :is(.store-bar-finish,.store-all-done-card .nx-cta-pill,.store-undo-btn) {background:var(--dt-action);color:var(--dt-inverse)}
+.dt-preview #store-mode-view .store-complete-screen {color:var(--nx-text)}
+.dt-preview .store-complete-screen .nx-cta-pill {background:var(--nx-text);color:var(--nx-surface-2);border:0}
+.dt-preview body.store-mode-active .modal-overlay {justify-content:center}
+.dt-preview body.store-mode-active .modal-sheet {max-width:512px;background:var(--nx-bg);border-radius:28px 28px 0 0}
+.dt-preview body.store-mode-active :is(.store-action-btn,.dept-order-row,.btn-cancel,.form-input) {background:var(--nx-surface);border-color:var(--nx-border)}
+.dt-preview body.store-mode-active :is(.btn-submit,.grocery-add-btn) {background:var(--dt-action);color:var(--dt-inverse);border:0}
+.dt-preview .store-action-btn {border-radius:15px 24px 15px 15px;min-height:50px;text-align:left}
+.dt-preview .dept-order-row .mc-icon-btn {width:44px;height:44px;border-radius:50%}
+
+/* Покупки у полки */
+.dt-preview .dt-store-sheet .modal-title {font-size:23px;font-weight:600;letter-spacing:-.6px;overflow-wrap:anywhere}
+.dt-preview .dt-store-sheet .modal-sub {font-size:14px;margin-bottom:14px}
+.dt-preview .dt-store-sheet .form-label {font-size:14px;font-weight:500;color:var(--nx-text);margin:0 2px 7px}
+.dt-preview .dt-store-sheet .form-input {min-width:0;font-size:16px;border-radius:14px}
+.dt-preview .dt-store-sheet .form-input::placeholder {color:var(--nx-text-muted);opacity:1}
+.dt-preview .dt-store-sheet .form-input:focus {outline:2px solid var(--nx-text);outline-offset:1px;box-shadow:none}
+.dt-preview .dt-store-sheet :is(.btn-cancel,.btn-submit) {min-height:48px;font-size:15px;font-weight:600}
+.dt-preview .dt-store-sheet .btn-cancel {font-weight:500;color:var(--nx-text)}
+.dt-preview .dt-store-sheet .modal-btns {gap:8px}
+.dt-preview #store-quick-add-modal .dt-niko {position:absolute;right:7px;top:calc(50% - 37px);pointer-events:none}
+.dt-preview #store-quick-add-modal .nx-check-row {
+  flex-direction:row-reverse;justify-content:space-between;min-height:50px;
+  border-radius:16px 25px 16px 16px;font-size:15px;font-weight:500;background:var(--nx-surface);
+}
+.dt-preview #store-quick-add-checked {width:22px;height:22px;accent-color:var(--dt-action)}
+.dt-preview[data-theme="obsidian"] #store-quick-add-checked {color-scheme:dark}
+.dt-preview #store-item-actions-modal .dt-ticket {
+  --stub:82px;position:relative;padding:15px 94px 16px 16px;margin-bottom:16px;
+  color:var(--nx-text);border-radius:23px;
+}
+.dt-preview #store-item-actions-modal .dt-no-art {padding-right:16px}
+.dt-preview #store-item-actions-modal .dt-no-art::before,.dt-preview #store-item-actions-modal .dt-no-art::after {display:none}
+.dt-preview #store-item-actions-modal .dt-dept-art {top:50%;transform:translateY(-50%);color:var(--nx-text);opacity:.6}
+.dt-preview #store-item-actions-modal .modal-title {margin:0;line-height:1.18;font-size:25px}
+.dt-preview #store-item-actions-modal .modal-sub {margin-bottom:4px;font-size:13px;overflow-wrap:anywhere}
+.dt-preview #store-item-actions-modal .grocery-add-btn {border-radius:50%;flex:none}
+.dt-preview .dt-store-sheet .store-action-btn {font-size:15px;font-weight:500;line-height:1.3}
+.dt-preview .dt-store-sheet .store-action-btn svg {flex:none;color:var(--nx-text-muted)}
+.dt-preview .dt-item-price {text-align:right;font-variant-numeric:tabular-nums;color:var(--nx-text-muted);font-size:14px}
+
+/* Порядок отделов */
+.dt-preview #store-dept-order-modal .modal-sheet {display:flex;flex-direction:column}
+.dt-preview #store-dept-order-modal .sheet-handle {flex:none}
+.dt-preview #dept-order-list {
+  margin:0;background:var(--nx-surface);border-radius:20px 28px 20px 20px;
+  min-height:88px;overflow-y:auto;overscroll-behavior:contain;
+}
+.dt-preview #dept-order-list .dept-order-row {padding:5px 6px 5px 12px;border:0;gap:4px}
+.dt-preview #dept-order-list .dept-order-row:first-child {background:var(--dt-action);color:var(--dt-inverse)}
+.dt-preview #dept-order-list .cloud-sync-title {font-size:15px;font-weight:500;line-height:1.25;overflow-wrap:anywhere}
+.dt-preview #dept-order-list .dept-order-row > :last-child {flex:none;gap:2px}
+.dt-preview #dept-order-list .mc-icon-btn {color:inherit;background:transparent;border:none}
+.dt-preview #dept-order-list .mc-icon-btn:disabled {opacity:.23}
+.dt-preview #dept-order-list .mc-icon-btn:enabled:active {background:#8883}
+.dt-preview #dept-order-list .dept-order-num {
+  position:relative;width:25px;height:25px;font-size:13px;font-weight:500;
+  border:0;background:var(--nx-surface-2);color:var(--nx-text);
+}
+.dt-preview #dept-order-list .dept-order-row:not(:last-child) .dept-order-num::after {
+  content:"";position:absolute;top:calc(100% + 3px);height:23px;border-left:1px dashed var(--nx-border-strong);
+}
+@media(max-width:365px) {
+  .dt-preview #main-view #tab-meal-settings .nx-settings-jumps a {font-size:13px}
+  .dt-preview #main-view #menu-regenerate-week {padding-left:12px}
+  .dt-preview #menu-regenerate-week .nx-action-strip-icon {display:none}
+  .dt-preview .store-item-row {gap:6px;padding-left:10px}
+  .dt-preview .store-dept-heading {font-size:16px;padding-inline:12px}
+  .dt-preview .store-dept-heading .dt-dept-art {width:34px}
+  .dt-preview .store-item-title {font-size:15px}
+  .dt-preview .store-head-title {font-size:16px}
+  .dt-preview .store-head-counter {font-size:13px}
+  .dt-preview .store-bar-finish {font-size:13px}
+}

@@ -1,0 +1,231 @@
+/* На каждом экране одна контрастная сводка. */
+.dt-preview :is(.dt-ticket,#store-mode-view .store-head-top,#store-mode-view .store-complete-screen),
+.dt-preview #tab-meal-settings :is(.dt-diet,#menu-regenerate-week),
+.dt-preview #edit-meal-modal .dt-quick,
+.dt-preview #main-view :is(.dt-blocks > .nx-ring-card,.nx-day-energy-compact,.grocery-hero-v10,.dt-goal,.dt-chart,.recipe-hero-banner) {
+  --nx-text:#191a1c;
+  --nx-text-muted:#58595d;
+  --nx-surface-2:#dedfe1;
+  --dt-action:var(--nx-text);
+  --nx-warning:#914c0a;
+  --nx-danger:#b62f33;
+  --niko-sprout-opacity:.18;
+  --dt-dashes:repeating-linear-gradient(90deg,currentColor 0 4px,transparent 4px 9px);
+  --dt-paper:linear-gradient(135deg,#fff,#f3f3f4);
+  background:var(--dt-paper);
+  border:0;
+  border-radius:28px;
+  box-shadow:none;
+}
+.dt-preview[data-theme="daylight"] :is(.dt-ticket,#store-mode-view .store-head-top,#store-mode-view .store-complete-screen),
+.dt-preview[data-theme="daylight"] #tab-meal-settings :is(.dt-diet,#menu-regenerate-week),
+.dt-preview[data-theme="daylight"] #edit-meal-modal .dt-quick,
+.dt-preview[data-theme="daylight"] #main-view :is(.dt-blocks > .nx-ring-card,.nx-day-energy-compact,.grocery-hero-v10,.dt-goal,.dt-chart,.recipe-hero-banner) {
+  --nx-text:#fff;
+  --nx-text-muted:#c6c7cb;
+  --nx-surface-2:#444549;
+  --nx-warning:#ffd595;
+  --nx-danger:#ffaca7;
+  --dt-paper:linear-gradient(135deg,#303135,#191a1c 85%);
+}
+.dt-preview #tab-home .nx-fronds::before,.dt-preview #tab-home .nx-fronds::after {filter:brightness(0)}
+.dt-preview[data-theme="daylight"] #tab-home .nx-fronds::before,
+.dt-preview[data-theme="daylight"] #tab-home .nx-fronds::after {filter:brightness(0) invert(1)}
+.dt-preview #main-view #tab-home .nx-fronds::before,
+.dt-preview #main-view #tab-home .nx-fronds::after {bottom:44px}
+.dt-preview #main-view #tab-home .nx-ring-scale {
+  transform-origin:center;
+  transform:scale(.87);
+  stroke-dasharray:.35 1.65;
+  stroke-width:4;
+  opacity:.58;
+}
+.dt-preview #main-view #tab-home .nx-ring-card .nx-ring-footer {
+  gap:clamp(14px,8vw,48px);
+  padding-bottom:11px;
+}
+/* В меню разделитель остаётся у заголовка при раскрытии БЖУ. */
+.dt-preview #tab-home .nx-ring-footer::before,
+.dt-preview :is(.dt-facts,.dt-chart .nx-bar-chart,.dt-dish-facts,.dt-diet .meal-pref-vegan)::before {
+  content:"";
+  position:absolute;
+  inset:calc(var(--seam,-7px) - 8px) var(--edge,0px) auto;
+  pointer-events:none;
+  height:16px;
+  background:
+    radial-gradient(circle at left,var(--nx-bg) 7px,transparent 8px),
+    radial-gradient(circle at right,var(--nx-bg) 7px,transparent 8px);
+}
+.dt-preview #tab-home .nx-ring-footer::after,
+.dt-preview :is(.dt-facts,.dt-chart .nx-bar-chart,.dt-dish-facts,.dt-diet .meal-pref-vegan)::after {
+  content:"";
+  position:absolute;
+  inset:var(--seam,-7px) calc(var(--edge,0px) + 14px) auto;
+  pointer-events:none;
+  height:1px;
+  background:var(--dt-dashes);
+  opacity:.22;
+}
+.dt-preview #main-view #tab-home .nx-hero-macro-col {
+  border-radius:15px 30px 15px 15px;
+}
+.dt-preview #main-view #tab-home .nx-hero-macro-col .nx-detail-art svg {
+  width:28px;
+  right:8px;
+  top:34px;
+  color:var(--dt-action);
+  opacity:.48;
+}
+.dt-preview #main-view #tab-home .nx-hero-macro-col .nx-bar-track {height:5px}
+.dt-preview #main-view #tab-home .dt-blocks > .nx-next-meal {
+  border-radius:26px;
+}
+.dt-preview #main-view #tab-home .nx-next-meal .mc-eat-toggle,
+.dt-preview #main-view #tab-home #home-meals-preview .mc-icon-btn {border-radius:24px}
+@media (min-width:320px) {
+  .dt-preview #main-view #tab-home .nx-next-meal:has(.mc-top) {
+    border:0;
+    border-radius:24px 0 26px 26px;
+    background:var(--nx-surface);
+    padding-top:12px;
+  }
+  .dt-preview #main-view #tab-home .nx-next-meal:has(.mc-top) .nx-next-head p {
+    position:relative;
+    align-self:flex-start;
+    margin:-12px -16px 0 0;
+    padding:7px clamp(7px,calc(10vw - 25px),13px);
+    border-radius:20px;
+    background:var(--dt-action);
+    color:var(--dt-inverse);
+  }
+  .dt-preview #tab-home .nx-next-meal:has(.mc-top) .nx-next-head p::before,
+  .dt-preview #tab-home .nx-next-meal:has(.mc-top) .nx-next-head p::after {
+    content:"";
+    position:absolute;
+    z-index:-1;
+  }
+  .dt-preview #tab-home .nx-next-head p::before {
+    inset:0 0 -5px -5px;
+    background:var(--nx-bg);
+    border-bottom-left-radius:20px;
+  }
+  .dt-preview #tab-home .nx-next-head p::after {
+    inset:0 0 -21px -21px;
+    --corner:radial-gradient(circle at bottom left,transparent 15px,var(--nx-bg) 16px);
+    background:var(--corner) left top / 16px 16px no-repeat,
+               var(--corner) right bottom / 16px 16px no-repeat;
+  }
+}
+.dt-preview #main-view #tab-home .dt-blocks > .nx-bento-tile--water {
+  padding:6px 9px 6px 18px;
+  border-radius:32px;
+}
+.dt-preview #main-view #tab-home .nx-bento-tile--water .nx-bento-circle {
+  background:var(--dt-action);
+  color:var(--dt-inverse);
+  border-radius:50%;
+}
+.dt-preview #main-view #tab-home .nx-ripples svg {color:var(--dt-action)}
+
+/* Рацион и покупки */
+.dt-preview #main-view :is(.nx-day-energy-compact,.grocery-hero-v10) {
+  --nx-protein:var(--nx-text);
+  --nx-mint:var(--nx-text);
+  --nx-border:var(--nx-surface-2);
+  --nx-border-strong:var(--nx-surface-2);
+  --nx-mint-line:var(--nx-surface-2);
+  border-radius:24px;
+}
+.dt-preview #main-view :is(.nx-day-energy-compact,.grocery-hero-v10) .nx-bar-track {
+  height:5px;
+  background:var(--nx-surface-2);
+}
+.dt-preview #main-view .nx-day-energy-compact .nx-bento-chip,
+.dt-preview #main-view .nx-day-energy-compact .nx-bento-unit {color:var(--nx-text-muted)}
+.dt-preview #main-view #nut-kcal-left {
+  background:var(--nx-surface-2);
+  border:0;
+  font-weight:500;
+  padding:5px 10px;
+}
+.dt-preview #main-view .nx-day-energy-compact .dt-facts {
+  --seam:0px;
+  --edge:-16px;
+  margin-top:14px;
+  overflow:visible;
+}
+.dt-preview #main-view .dt-facts summary {min-height:44px;color:var(--nx-text)}
+.dt-preview #main-view .dt-facts .nx-bm-dot {background:currentColor}
+.dt-preview #main-view #meals-container :is(.nx-swipe-shell,.nx-meal-card-lg),
+.dt-preview #recipes-catalog-list .nx-cat-row {border-radius:16px 32px 16px 16px}
+.dt-preview #main-view #meals-container :is(.nx-swipe-shell:has(.dt-next),.dt-next) {
+  border-radius:24px;
+  border-color:var(--nx-border-strong);
+}
+.dt-preview #meals-container .dt-next-tag {
+  display:inline-block;
+  background:var(--dt-action);
+  color:var(--dt-inverse);
+  border:0;
+  border-radius:16px;
+  margin:0 0 0 8px;
+  padding:4px 9px;
+}
+.dt-preview #meals-container .mn-art svg,
+.dt-preview #main-view .dt-dept-art {color:var(--dt-action);opacity:.26}
+.dt-preview #main-view #meals-container .mc-icon-actions {gap:5px}
+.dt-preview #main-view #meals-container :is(.mc-icon-btn,.mc-actions-bar .mc-eat-toggle),
+.dt-preview #main-view .dt-shop-actions > :not([open]) {border-radius:24px}
+.dt-preview #subtab-recipes .q-chip.active {background:var(--dt-action);color:var(--dt-inverse);border-color:transparent}
+.dt-preview #subtab-recipes .nx-plus-circle {color:var(--dt-action);border:0}
+.dt-preview #subtab-recipes .nx-cat-title {font-size:16px;font-weight:600}
+.dt-preview #subtab-recipes .nx-cat-meta {font-size:13px}
+
+/* Отрывная часть с Нико не зависит от длины счётчика и кнопки сброса. */
+.dt-preview #main-view .grocery-hero-v10 {
+  padding:16px 112px 16px 18px;
+}
+.dt-preview :is(.grocery-hero-v10,.dt-goal,.dt-quick,.store-head-top,.dt-ticket,#menu-regenerate-week)::before,
+.dt-preview :is(.grocery-hero-v10,.dt-goal,.dt-quick,.store-head-top,.dt-ticket,#menu-regenerate-week)::after {
+  content:"";
+  position:absolute;
+  pointer-events:none;
+}
+.dt-preview :is(.grocery-hero-v10,.dt-goal,.dt-quick,.store-head-top,.dt-ticket,#menu-regenerate-week)::before {
+  inset:0 calc(var(--stub,96px) - 8px) 0 auto;
+  width:16px;
+  background:radial-gradient(circle at top,var(--nx-bg) 7px,transparent 8px),
+             radial-gradient(circle at bottom,var(--nx-bg) 7px,transparent 8px);
+}
+.dt-preview :is(.grocery-hero-v10,.dt-goal,.dt-quick,.store-head-top,.dt-ticket,#menu-regenerate-week)::after {
+  inset:13px var(--stub,96px) 13px auto;
+  width:1px;
+  background:repeating-linear-gradient(currentColor 0 4px,transparent 4px 9px);
+  opacity:.22;
+}
+.dt-preview :is(.grocery-hero-v10,.dt-goal,.dt-quick,#menu-regenerate-week) .dt-niko {position:absolute;right:14px;top:calc(50% - 37px)}
+.dt-preview body:has(> .nx-niko-reaction[data-pose="grocery-check"]) .grocery-hero-v10 .dt-niko {
+  content:url("/assets/niko/grocery-check.webp");
+  transform:scale(-1.24,1.24);
+}
+.dt-preview body:has(.dt-shopping:not(.hidden)) > .nx-niko-reaction[data-pose="grocery-check"] {display:none}
+.dt-preview #main-view .grocery-top-line {gap:4px}
+.dt-preview #main-view #btn-reset-grocery-checks {min-height:44px;margin-block:-13px;padding:0}
+.dt-preview #main-view :is(#grocery-progress-text,#btn-reset-grocery-checks) {color:var(--nx-text)}
+.dt-preview #main-view #grocery-progress-bar {background:var(--nx-text)}
+.dt-preview #main-view .nx-budget-strip > div {border-radius:15px 30px 15px 15px}
+.dt-preview #main-view .nx-budget-strip span {color:var(--nx-text-muted);font-size:12px}
+.dt-preview #main-view .dept-header {
+  border-radius:20px 32px 0 0;
+  letter-spacing:normal;
+  padding-bottom:12px;
+}
+.dt-preview #main-view .grocery-dept-card .grocery-row {border-bottom-style:dashed}
+.dt-preview #main-view .grocery-dept-card .grocery-row:last-child {border-bottom:0}
+@media(max-width:365px) {
+  .dt-preview #main-view #tab-home .nx-hero-macro-col .nx-detail-art svg {
+    top:33px;
+    right:5px;
+    width:21px;
+  }
+}

@@ -27,7 +27,7 @@ test('isolated Telegram test mode keeps user identity, cloud and backend out of 
     });
     await page.route('**/*', route => route.request().url().startsWith(base) ? route.continue() : route.abort());
     await page.goto(base,{waitUntil:'domcontentloaded'});
-    await page.locator('#nav-meal-settings').waitFor({state:'visible',timeout:30000});
+    await page.locator('#tab-home .dt-settings').waitFor({state:'visible',timeout:30000});
     assert.match(await page.locator('.nx-demo-banner').innerText(),/ТЕСТ/);
     await page.evaluate(() => window.openWaterModal());
     await page.locator('.water-glass-btn').click();
@@ -36,7 +36,8 @@ test('isolated Telegram test mode keeps user identity, cloud and backend out of 
     await page.evaluate(() => window.undoLastWater());
     assert.equal(await page.locator('#wm-cur-l').innerText(), '0.00');
     await page.evaluate(() => window.closeModal('water-modal'));
-    await page.locator('#nav-meal-settings').click();
+    await page.locator('#nav-nutrition').click();
+    await page.locator('.nut-settings-btn').click();
     await page.locator('#pref-favorites').fill('гречка');
     await page.locator('#meal-pref-save').click();
     await page.waitForTimeout(1200);
@@ -68,15 +69,16 @@ test('isolated Telegram test mode keeps user identity, cloud and backend out of 
       saveState();
     });
     await page.locator('#pref-exclusions').fill('кабачок');
-    let message = '';
-    page.once('dialog', async dialog => { message = dialog.message(); await dialog.dismiss(); });
     await page.locator('#meal-pref-save').click();
+    const confirm = page.locator('dialog.dt-confirm[open]');
+    const message = await confirm.innerText();
+    await confirm.locator('[value="cancel"]').click();
     assert.match(message, /Съеденных блюд/);
     assert.match(message, /Закреплений/);
     assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('nutrix_telegram_test_state')).user.preferencesText), '');
-    page.once('dialog', dialog => dialog.accept());
     await page.locator('#meal-pref-save').click();
-    await page.waitForTimeout(1200);
+    await confirm.locator('[value="accept"]').click();
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem('nutrix_telegram_test_state')).user.preferencesText === 'кабачок');
     const afterConflict = await page.evaluate(() => JSON.parse(localStorage.getItem('nutrix_telegram_test_state')));
     assert.equal(afterConflict.user.preferencesText, 'кабачок');
     assert.ok(afterConflict.weekPlan[0].meals.some(m => m.id === 'test-extra' && m.eaten));
@@ -92,6 +94,7 @@ test('isolated Telegram test mode keeps user identity, cloud and backend out of 
       document.querySelector('#nx-niko-coach-close')?.click();
     });
     await page.evaluate(() => window.openBudgetPlannerModal());
+    await page.locator('details:has(#nx-budget-save-msg) > summary').click();
     assert.match(await page.locator('#nx-budget-save-msg').innerText(), /не гарантируются/);
     await page.evaluate(() => window.selectBudgetPreset(3500, 5000, true));
     assert.match(await page.locator('#nx-budget-apply-label').innerText(), /3\s?500/);
@@ -134,6 +137,7 @@ test('isolated Telegram test mode keeps user identity, cloud and backend out of 
     assert.equal(await page.locator('#home-goal-pct').innerText(),'69% от цели');
     assert.equal(await page.locator('#home-p-of').innerText(),'из 145 г');
     assert.match((await page.locator('#nut-kcal-goal').innerText()).replace(/\s/g,''),/3649ккал/);
+    await page.locator('.dt-facts summary').click();
     assert.equal(await page.locator('#nut-p-val').innerText(),'173 / 145 г');
     assert.match(await page.locator('#nut-plan-summary').innerText(), /В меню 2\s013 ккал/);
     // После снятия отметки цель не меняется, отдельно съеденное сохраняется.
@@ -151,6 +155,7 @@ test('isolated Telegram test mode keeps user identity, cloud and backend out of 
       return JSON.stringify(appState.weekPlan[store.selectedDayIndex].meals);
     });
     await page.evaluate(() => window.openAddMealModal());
+    await page.locator('#add-meal-modal details:has(#add-meal-title) > summary').click();
     await page.locator('#add-meal-title').fill('Вода тест');
     await page.locator('#add-meal-weight').fill('100');
     for (const id of ['add-kcal','add-p','add-f','add-c']) await page.locator('#'+id).fill('0');
@@ -178,6 +183,7 @@ test('isolated Telegram test mode keeps user identity, cloud and backend out of 
     assert.equal(scanned.kcal,100);
     assert.equal(scanned.eaten,true);
     await page.evaluate(() => window.openAddMealModal());
+    await page.locator('#add-meal-modal details:has(#add-meal-title) > summary').click();
     await page.locator('#add-meal-weight').fill('150');
     await page.evaluate(() => window.selectUsdaReference('2512381'));
     assert.equal(await page.locator('#add-kcal').inputValue(),'538');
@@ -205,9 +211,15 @@ test('isolated Telegram test mode keeps user identity, cloud and backend out of 
     assert.deepEqual(reference.row.nutritionProvenance,{kind:'usda',fdcId:'2512381'});
     assert.equal(reference.row.rawWeightG,150);
     assert.deepEqual(reference.saved.nutritionProvenance,{kind:'usda',fdcId:'2512381'});
+    const detailHint = page.locator('#nx-niko-coach-close');
+    await detailHint.waitFor({state:'visible', timeout:1500}).catch(() => {});
+    if (await detailHint.isVisible()) await detailHint.click();
+    await page.locator('details:has(#detail-weights) > summary').click();
     assert.match(await page.locator('#detail-weights').innerText(),/готовый вес неизвестен/);
     assert.equal(await page.locator('#detail-fiber').innerText(),'Нет данных');
+    await page.locator('button[onclick="closeMealDetail()"]').click();
     await page.evaluate(() => window.openAddMealModal());
+    await page.locator('#add-meal-modal details:has(#add-meal-title) > summary').click();
     await page.locator('#add-meal-weight').fill('100');
     await page.evaluate(() => window.selectUsdaReference('2512381'));
     await page.locator('#add-p').fill('8');

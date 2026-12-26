@@ -19,7 +19,19 @@ test('mocked Telegram: onboarding, core interactions and responsive layouts', { 
       page.on('pageerror', e => errors.push(e.message));
       await page.route('**/*', route => route.request().url().startsWith(base) ? route.continue() : route.abort());
       await page.goto(`${base}/?demo=1`, {waitUntil:'domcontentloaded'});
-      await page.locator('#nav-meal-settings').waitFor({state:'visible',timeout:30000});
+      await page.locator('#tab-home .dt-settings').waitFor({state:'visible',timeout:30000});
+      {
+        await page.locator('#tab-home .dt-settings').click();
+        await page.locator('.dt-option input').first().uncheck();
+        await page.getByRole('button', {name:'БЖУ выше'}).click();
+        await page.locator('.dt-editor .nx-cta-pill').click();
+        await page.reload();
+        await page.locator('.dt-blocks > .nx-hero-macros:first-child').waitFor();
+        assert.ok(await page.locator('.dt-blocks > .nx-ring-card').isHidden());
+        await page.locator('#tab-home .dt-settings').click();
+        await page.getByRole('button', {name:'По умолчанию',exact:true}).click();
+        await page.locator('.dt-editor .nx-cta-pill').click();
+      }
       assert.equal(await page.locator('#home-greeting').isVisible(), false);
       const ring = page.getByRole('button', {name:'Переключить вид кольца КБЖУ'});
       assert.equal(await ring.locator('#home-kcal-rem').count(), 0);
@@ -33,6 +45,7 @@ test('mocked Telegram: onboarding, core interactions and responsive layouts', { 
         switchTab('nutrition');
         selectDay(getTodayDayIndex());
       });
+      await page.locator('.dt-facts summary').click();
       assert.match(await page.locator('#nut-plan-summary').innerText(), /ккал/);
       const firstMeal = page.locator('#meals-container .nx-meal-card-lg').first();
       const gesture = await firstMeal.evaluate(card => {
@@ -56,9 +69,9 @@ test('mocked Telegram: onboarding, core interactions and responsive layouts', { 
       await page.getByRole('button', {name:'Запросить удаление данных'}).click();
       assert.ok(await page.locator('.nx-sup-chip.is-active').getByText('Персональные данные').isVisible());
       await page.evaluate(() => closeSmartModal());
-      await page.locator('#nav-meal-settings').click();
+      await page.locator('.nut-settings-btn').click();
       assert.equal(await page.locator('#tab-meal-settings h1').textContent(), 'Настройки меню');
-      assert.ok(await page.locator('#nav-meal-settings').evaluate(el => el.classList.contains('active')));
+      assert.ok(await page.locator('#nav-nutrition').evaluate(el => el.classList.contains('active')));
       assert.ok(await page.locator('#pref-favorites').isVisible());
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
       await page.evaluate(() => switchTab('nutrition'));
@@ -144,7 +157,10 @@ test('mocked Telegram: onboarding, core interactions and responsive layouts', { 
       await page.locator('#nx-c-pd').check();
       await page.locator('#nx-quiz-primary-btn').click();
       await page.locator('#main-view').waitFor({ state: 'visible', timeout: 30000 });
-      await page.evaluate(() => document.querySelector('#nx-niko-stage-close')?.click());
+      const guide = page.locator('#nx-niko-stage-secondary');
+      await guide.waitFor({ state: 'visible', timeout: 4000 }).catch(() => {});
+      if (await guide.isVisible()) await guide.click();
+
       const state = await page.evaluate(() => JSON.parse(localStorage.getItem('nutrix_v8_state:tg:12345')));
       assert.equal(state.user.isVegan, vegan);
       assert.equal(state.weekPlan.length, 7);
@@ -167,16 +183,18 @@ test('mocked Telegram: onboarding, core interactions and responsive layouts', { 
         }).map(meal => meal.recipeId);
       });
       assert.deepEqual(mismatches, []);
+      await page.evaluate(() => dismissNiko());
       for (const [width,height] of [[320,568],[375,667],[390,844],[412,915],[768,1024],[1280,800]]) {
         await page.setViewportSize({ width, height });
         for (const theme of ['daylight','obsidian']) {
           await page.evaluate(theme => window.applyTheme(theme, false), theme);
           assert.ok(await page.locator('html').getAttribute('data-theme'));
-          for (const tab of ['home','nutrition','meal-settings','progress','profile']) {
-            await page.evaluate(tab => window.switchTab(tab), tab);
+          for (const tab of ['home','nutrition','groceries','progress','profile']) {
+            const button = tab === 'groceries' ? '#nut-sub-groceries' : '#nav-' + tab;
+            await page.evaluate(tab => tab === 'groceries' ? switchTab('nutrition','groceries') : switchTab(tab), tab);
             const dim = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, iw: innerWidth }));
             assert.ok(dim.sw <= dim.iw, `${width}x${height} ${theme} ${tab}: ${dim.sw} > ${dim.iw}`);
-            const nav = await page.locator('#nav-' + tab).boundingBox();
+            const nav = await page.locator(button).boundingBox();
             assert.ok(nav && nav.x >= -1 && nav.x + nav.width <= width + 1, `navigation outside viewport: ${tab} ${width}`);
           }
         }

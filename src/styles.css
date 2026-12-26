@@ -867,6 +867,12 @@ body {
                 border-color var(--nx-dur-fast) ease;
 }
 
+#menu-regenerate-week {
+    width: 100%;
+    color: inherit;
+    text-align: left;
+}
+
 .nx-action-strip:active {
     transform: scale(0.985);
     border-color: var(--nx-border-strong);
@@ -1715,6 +1721,7 @@ body {
     border-color: rgba(217, 100, 91, 0.28);
 }
 
+/* begin secondary */
 /* =========================================================================
    ПОКУПКИ (#subtab-groceries) — СТИЛЬ THINGS 3 / JOW (СГРУППИРОВАННЫЕ СЕКЦИИ)
    ========================================================================= */
@@ -1845,8 +1852,7 @@ body {
     cursor: pointer;
     border-bottom: 1px solid var(--nx-border);
     transition: opacity var(--nx-dur-fast) ease, background var(--nx-dur-fast) ease;
-    content-visibility: auto;
-    contain-intrinsic-size: 62px;
+    touch-action: manipulation;
 }
 
 .grocery-dept-card .grocery-row:last-child {
@@ -2079,6 +2085,26 @@ body {
     transition: transform var(--nx-dur-fast) var(--nx-ease-smooth);
 }
 
+.nx-cat-row, .nx-cat-slot {
+    width: 100%;
+    color: inherit;
+    text-align: left;
+}
+.nx-cat-row :is(.nx-cat-title,.nx-cat-meta,.nx-bad-badge), .nx-cat-slot :is(.choice-title,.choice-sub) { display: block; }
+.nx-cat-count { margin: 12px 0 8px; }
+#catalog-item-preview {
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    border: 0;
+    color: var(--nx-text);
+}
+#catalog-item-preview:not([open]) { display: none; }
+#catalog-item-preview::backdrop { background: transparent; }
+#catalog-item-preview :is(p,h2,h3,ul,ol) { margin-bottom: 10px; }
+#catalog-item-preview :is(ul,ol) { padding-inline-start: 20px; }
+html:has(#catalog-item-preview[open]) { overflow: hidden; }
 .nx-cat-row:active {
     transform: scale(0.985);
 }
@@ -2584,6 +2610,7 @@ body {
     background: var(--nx-warning-dim);
 }
 
+/* end secondary */
 /* Editorial-выноска «Совет от NutriX» */
 .editorial-callout {
     border-left: 2.5px solid var(--nx-mint);
@@ -4225,6 +4252,7 @@ html.nx-low-power .nx-meal-card-lg {
         transition-duration: 0.01ms !important;
     }
 }
+/* begin secondary */
 /* =========================================================================
    РЕЖИМ «СЕМЬЯ» (BOTANICAL EDITORIAL × PRECISION TELEMETRY)
    ========================================================================= */
@@ -5282,6 +5310,7 @@ html.nx-low-power .store-bottom-bar {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
 }
+/* end secondary */
 /* =========================================================================
    МАСКОТ НИКО (NIKO) — СПРАЙТЫ, 3-ШАГОВЫЙ ТУР И КОНТЕКСТНЫЕ ПОДСКАЗКИ
    ========================================================================= */
@@ -5442,7 +5471,9 @@ html.nx-low-power .store-bottom-bar {
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    padding: calc(env(safe-area-inset-top, 16px) + 16px) 24px calc(env(safe-area-inset-bottom, 20px) + 24px);
+    padding: calc(16px + var(--nx-safe-top)) calc(24px + var(--nx-safe-right)) calc(24px + var(--nx-safe-bottom)) calc(24px + var(--nx-safe-left));
+    overflow-y: auto;
+    overscroll-behavior: contain;
     background: var(--nx-niko-stage-bg);
     backdrop-filter: blur(14px);
     -webkit-backdrop-filter: blur(14px);
@@ -5451,8 +5482,8 @@ html.nx-low-power .store-bottom-bar {
 
 .nx-niko-close-btn {
     position: absolute;
-    top: calc(env(safe-area-inset-top, 14px) + 12px);
-    right: 16px;
+    top: calc(12px + var(--nx-safe-top));
+    right: calc(16px + var(--nx-safe-right));
     width: 38px;
     height: 38px;
     border-radius: 50%;
@@ -5821,8 +5852,9 @@ html.nx-low-power .nx-niko-coach-img.is-pop {
     height: 100%;
     display: flex;
     flex-direction: column;
-    padding: max(16px, env(safe-area-inset-top)) 18px max(18px, env(safe-area-inset-bottom));
+    padding: max(16px, var(--nx-safe-top)) calc(18px + var(--nx-safe-right)) max(18px, var(--nx-safe-bottom)) calc(18px + var(--nx-safe-left));
     overflow-y: auto;
+    overscroll-behavior: contain;
 }
 .nx-quiz-top {
     display: flex;
@@ -5961,6 +5993,7 @@ html.nx-low-power .nx-niko-coach-img.is-pop {
 }
 .nx-quiz-link { background: none; border: none; color: var(--nx-muted); font-size: 13px; padding: 6px; cursor: pointer; }
 
+/* begin secondary */
 /* Scanner / Photo / Smart Bottom Sheets */
 .nx-scanner-modal {
     position: fixed;
@@ -5979,13 +6012,13 @@ html.nx-low-power .nx-niko-coach-img.is-pop {
     width: 100%;
     max-width: 500px;
     max-height: 88vh;
-    max-height: 88dvh;
+    max-height: min(88dvh, calc(100dvh - var(--nx-safe-top) - 8px));
     overflow-y: auto;
     overscroll-behavior: contain;
     border-radius: 22px 22px 0 0;
     background: var(--nx-bg);
     border-top: 1px solid var(--nx-border-strong, var(--nx-border));
-    padding: 16px 18px max(20px, env(safe-area-inset-bottom));
+    padding: 16px calc(18px + var(--nx-safe-right)) max(20px, var(--nx-safe-bottom)) calc(18px + var(--nx-safe-left));
     color: var(--nx-text);
 }
 .nx-scanner-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
@@ -6240,6 +6273,7 @@ html.nx-low-power .nx-scanner-modal { transition: none; }
     border-color: var(--nx-mint-line, var(--nx-border));
 }
 
+/* end secondary */
 
 /* =========================================================================
    NUTRIX v16 — CARBON PRECISION × KINETIC TELEMETRY (PLATES + 60 FPS MOTION)
@@ -7118,6 +7152,7 @@ html.nx-low-power .nav-item::before {
     vertical-align: middle;
 }
 
+/* begin secondary */
 .nx-prof-pro-card {
     width: 100%;
     text-align: left;
@@ -7607,6 +7642,7 @@ html.nx-low-power .nav-item::before {
     margin-top: 2px;
 }
 
+/* end secondary */
 /* =========================================================================
    NUTRIX v17.1 — ЖИВОЕ ДЕРЕВО СЕРИИ (BENTO STREAK TREE)
    ========================================================================= */
@@ -7924,6 +7960,7 @@ html.nx-low-power .nav-item::before {
     filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.45));
 }
 
+/* begin secondary */
 .nx-voice-hero {
     display: flex;
     flex-direction: column;
@@ -8255,6 +8292,7 @@ html.nx-low-power .nav-item::before {
 [data-theme="daylight"] .nx-pot-grams strong { color: #059669; }
 
 
+/* end secondary */
 /* =========================================================================
    NUTRIX v18.3 — ГРУППЫ ФУНКЦИЙ + НОВЫЙ ДИЗАЙН ТЕМ + АДМИН-ТУМБЛЕР PRO
    ========================================================================= */
@@ -8753,7 +8791,7 @@ html.nx-low-power .nav-item::before {
     border: 0;
 }
 #water-modal::backdrop { background: transparent; }
-html:has(#water-modal[open], .modal-overlay:not(.hidden, dialog), .nx-scanner-modal:not(.hidden), .nx-pro-overlay:not(.hidden)) {
+html:has(#water-modal[open], .modal-overlay:not(.hidden, dialog), .nx-scanner-modal:not(.hidden), .nx-pro-overlay:not(.hidden), .nx-quiz-overlay:not(.hidden)) {
     overflow: hidden;
 }
 #water-modal :focus-visible { outline: 2px solid var(--nx-mint); outline-offset: 2px; }

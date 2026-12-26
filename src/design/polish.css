@@ -1,0 +1,19 @@
+/* Final preview-only readability and interaction pass. */
+.dt-preview #bottom-nav .nav-item {font-size:clamp(11.5px,3vw,12px);letter-spacing:-.02em}
+.dt-preview #main-view .nx-next-head p,
+.dt-preview #main-view .dt-fold .nx-pro-inline-tag,
+.dt-preview #main-view .nx-tree-badge,
+.dt-preview #main-view :is(.nx-bento-pill-badge,.section-meta),
+.dt-preview #store-mode-view .store-dept-cnt,
+.dt-preview #home-act-pal {font-size:12px}
+.dt-preview #main-view .nx-tree-day small {font-size:11px;line-height:1.35}
+.dt-preview :is(.nx-legal-disclaimer,.nx-med-disclaimer-inline) {opacity:1;font-size:12px;line-height:1.5}
+.dt-preview #main-view .nx-meal-card-lg button.mc-dish-title {
+  min-height:44px;padding-block:6px;display:flex;align-items:center;
+}
+.dt-preview #main-view .grocery-row .custom-checkbox {min-width:24px;min-height:24px}
+.dt-preview #main-view .nut-settings-btn {opacity:1}
+.dt-preview :is(#main-view,#bottom-nav,.modal-sheet,.nx-smart-sheet,.nx-pro-sheet) :is(button,input,textarea,select,summary,a[href]):focus-visible {
+  outline:2px solid currentColor;outline-offset:2px;
+}
+.dt-preview #bottom-nav .nav-item:focus-visible {outline-offset:-3px}

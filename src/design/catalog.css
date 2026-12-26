@@ -1,0 +1,101 @@
+/* Поиск в каталоге и дата дополнительного приёма пищи. */
+.dt-preview #subtab-recipes {position:relative}
+.dt-preview :is(#subtab-recipes,#add-meal-modal,#checkin-modal,#zero-guilt-modal,#store-quick-add-modal) .dt-ticket {
+  --stub:82px;position:relative;color:var(--nx-text);border-radius:23px;
+  padding:13px 96px 14px 15px;margin-bottom:10px;
+}
+.dt-preview :is(#subtab-recipes,#add-meal-modal,#checkin-modal,#zero-guilt-modal,#store-quick-add-modal) .dt-ticket label {
+  display:block;font-size:14px;line-height:20px;margin:0 0 6px 2px;font-weight:500;color:var(--nx-text);
+}
+.dt-preview .dt-ticket .search-input-wrap {margin:0}
+.dt-preview .dt-ticket .search-input-icon {left:12px}
+.dt-preview :is(#subtab-recipes,#add-meal-modal,#checkin-modal,#zero-guilt-modal,#store-quick-add-modal) .dt-ticket input.form-input {
+  color:var(--nx-text);background:var(--nx-surface-2);border:0;border-radius:13px;
+  min-height:44px;font-size:16px;width:100%;padding-block:9px;
+}
+.dt-preview #subtab-recipes .dt-ticket input {padding-inline:35px 10px}
+.dt-preview .dt-ticket input::placeholder {color:var(--nx-text-muted);opacity:1}
+.dt-preview .dt-ticket input:focus {outline:2px solid var(--nx-text);outline-offset:2px;box-shadow:none}
+.dt-preview #catalog-filter-chips .nx-niko-choice {
+  position:absolute;width:74px;height:74px;right:4px;top:12px;
+  transform:scaleX(-1);animation:none;pointer-events:none;
+}
+.dt-preview #main-view .dt-search .dt-dept-art {
+  width:var(--stub);right:0;top:50%;transform:translateY(-50%);opacity:.56;
+}
+.dt-preview #subtab-recipes:has(.nx-niko-choice) .dt-dept-art {display:none}
+.dt-preview .dt-filters {display:flex;gap:7px;align-items:start}
+.dt-preview #catalog-filter-chips {margin:0;min-width:0;padding:0}
+.dt-preview #subtab-recipes .dt-expanded #catalog-filter-chips {
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));flex:1;
+}
+.dt-preview #subtab-recipes .dt-expanded #catalog-filter-chips button {padding:5px;white-space:normal;border-radius:14px}
+.dt-preview #subtab-recipes :is(.dt-settings,.q-chip),.dt-preview #add-meal-slot-chips .q-chip {
+  color:var(--nx-text);background:var(--nx-surface);border:1px solid var(--nx-border);
+  border-radius:24px;min-height:44px;font-weight:500;font-size:14px;
+}
+.dt-preview #subtab-recipes .dt-settings {display:grid;place-items:center}
+.dt-preview #subtab-recipes .dt-expanded .dt-settings,
+.dt-preview #catalog-filter-chips .q-chip.active,.dt-preview #add-meal-slot-chips .q-chip.active {
+  background:var(--dt-action);color:var(--dt-inverse);border-color:transparent;
+}
+.dt-preview #recipes-catalog-list .nx-cat-count {font-size:14px;font-weight:500;margin:16px 3px 10px;color:var(--nx-text-muted)}
+.dt-preview #recipes-catalog-list .nx-cat-row {
+  padding:13px 12px 13px 15px;gap:4px;overflow-wrap:anywhere;contain-intrinsic-size:auto 92px;
+}
+.dt-preview #recipes-catalog-list .nx-flex-1 {
+  display:grid;grid-template-columns:minmax(0,1fr) 68px;gap:3px 8px;min-width:0;align-items:center;
+}
+.dt-preview #recipes-catalog-list .nx-cat-title {margin:0 0 2px}
+.dt-preview #recipes-catalog-list .nx-cat-meta {display:contents}
+.dt-preview #recipes-catalog-list .nx-cat-separator {display:none}
+.dt-preview #recipes-catalog-list .nx-cat-meta strong {
+  grid-area:1/2/5/3;align-self:stretch;display:flex;flex-direction:column;justify-content:center;
+  align-items:center;border-left:1px dashed var(--nx-border-strong);padding-left:7px;
+  font-size:12px;font-weight:400;color:var(--nx-text-muted);
+}
+.dt-preview #recipes-catalog-list .nx-cat-meta strong span {font-size:20px;font-weight:600;letter-spacing:-.6px;color:var(--nx-text)}
+.dt-preview #recipes-catalog-list .nx-cat-bju {font-size:12px}
+.dt-preview #recipes-catalog-list .nx-bad-badge {color:var(--dt-warm);font-size:12px;font-weight:500}
+.dt-preview[data-theme="daylight"] #recipes-catalog-list .nx-bad-badge {color:#78470c}
+.dt-preview #recipes-catalog-list .nx-plus-circle {width:16px;background:none;color:var(--nx-text-muted)}
+.dt-preview #catalog-show-more {width:100%;min-height:46px;border-radius:24px;background:var(--dt-action);color:var(--dt-inverse);border:0;font:inherit}
+.dt-preview #recipes-catalog-list .hint-ref-box {margin-top:14px;background:var(--nx-surface);padding:15px;border-radius:18px;color:var(--nx-text-muted);font-size:14px}
+.dt-preview #recipes-catalog-list .hint-ref-box button {display:block;font:inherit;min-height:44px;background:none;border:0;color:var(--nx-text)}
+
+/* Добавление в выбранный день. */
+.dt-preview #add-meal-modal .modal-sheet > .meal-pref-hint {margin:2px 2px 14px;line-height:1.45;font-size:13px}
+.dt-preview #add-meal-modal .modal-sheet > details > summary {padding-block:12px}
+.dt-preview #add-meal-modal summary small {display:block;margin-top:4px;font-weight:400;color:var(--nx-text-muted);font-size:12px}
+.dt-preview #add-meal-modal .form-input::placeholder {color:var(--nx-text-muted);opacity:1}
+.dt-preview #add-meal-modal .form-group:has(> .dt-slot) {padding:0;border:0;background:none}
+.dt-preview :is(#add-meal-modal,#checkin-modal,#zero-guilt-modal) .dt-day {
+  position:absolute;top:0;right:0;width:var(--stub);height:100%;display:grid;align-content:center;
+  justify-items:center;font-size:14px;line-height:1.2;
+}
+.dt-preview :is(#add-meal-modal,#checkin-modal,#zero-guilt-modal) .dt-day strong {font-size:28px;font-weight:600;letter-spacing:-1px}
+.dt-preview #add-meal-slot-chips {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin:0;gap:7px;padding:0}
+.dt-preview #add-meal-slot-chips .q-chip {padding:4px;white-space:normal;border-radius:14px 23px 14px 14px}
+.dt-preview #add-meal-modal .dt-fold .dt-fold {
+  border-radius:13px;padding:0 11px;background:var(--nx-bg);margin:10px 0;
+}
+.dt-preview #add-meal-modal .dt-fold .dt-fold summary {font-size:14px;min-height:46px}
+.dt-preview #add-meal-modal .dt-fold .dt-fold .form-group {margin:0 0 12px}
+.dt-preview #add-meal-modal .meal-pref-hint {font-size:12px;line-height:1.45}
+.dt-preview #add-meal-modal .form-label[hidden] {display:none}
+.dt-preview #add-meal-modal .form-group a {color:var(--nx-mint)}
+.dt-preview #add-meal-modal #usda-reference-list button {text-align:left;font:inherit;font-size:14px;color:var(--nx-text);background:transparent;width:100%}
+.dt-preview #add-meal-modal #add-ai-btn {min-height:44px;border-radius:22px}
+.dt-preview #add-meal-modal .nx-check-row {background:var(--nx-bg)}
+.dt-preview #add-meal-modal .saved-meals-list {margin-bottom:0}
+.dt-preview #add-meal-modal .saved-meal-row {background:var(--nx-bg);min-height:48px}
+@media(max-width:365px) {
+  .dt-preview #subtab-recipes .dt-search {padding-left:10px;padding-right:89px;--stub:76px}
+  .dt-preview #catalog-filter-chips .nx-niko-choice {right:1px}
+  .dt-preview #subtab-recipes .dt-ticket input {padding-inline:31px 6px;font-size:15px}
+  .dt-preview #subtab-recipes .search-input-icon {left:9px}
+  .dt-preview #add-meal-slot-chips .q-chip {font-size:13px}
+  .dt-preview #add-meal-modal .modal-title {font-size:19px}
+  .dt-preview #recipes-catalog-list .nx-cat-row {padding-inline:12px 8px}
+  .dt-preview #recipes-catalog-list .nx-flex-1 {grid-template-columns:minmax(0,1fr) 58px}
+}

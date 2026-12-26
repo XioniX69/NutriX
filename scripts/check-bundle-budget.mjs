@@ -2,10 +2,11 @@
 import { readdirSync, readFileSync, statSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
-const dist = 'dist';
+const dist = process.argv[2] || 'dist';
 if (!existsSync(join(dist,'index.html'))) throw new Error('Run npm run build first');
 const assets = join(dist,'assets');
-const files = readdirSync(assets).filter(x => /^index-.*\.(js|css)$/.test(x));
+// The redesign build awaits preview and its states dependency before the first screen.
+const files = readdirSync(assets).filter(x => /^(index|preview|states)-.*\.(js|css)$/.test(x));
 function total(ext) {
   const selected = files.filter(f=>f.endsWith(ext));
   if (!selected.length) throw new Error(`No ${ext} assets found`);

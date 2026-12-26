@@ -1,0 +1,146 @@
+/* Покупки и рацион. Общая сетка для постоянных и динамических окон. */
+.dt-preview .dt-planning-sheet {--nx-muted:var(--nx-text-muted);overflow-wrap:anywhere;font-variant-numeric:tabular-nums;justify-content:center}
+.dt-preview .dt-planning-sheet .modal-sheet,.dt-preview .dt-planning-sheet.nx-scanner-sheet {
+  background:var(--nx-bg);max-width:512px;border-radius:28px 28px 0 0;
+  max-height:calc(100dvh - var(--nx-safe-top) - 16px);
+}
+.dt-preview .dt-planning-sheet .nx-scanner-head {margin:0 0 13px}
+.dt-preview .dt-planning-sheet :is(.nx-smart-title,.modal-title) {font-size:22px;letter-spacing:-.55px;font-weight:600;line-height:1.2}
+.dt-preview .dt-planning-sheet .nx-smart-title svg {display:none}
+.dt-preview .dt-planning-sheet .nx-scanner-close {width:44px;height:44px;flex:none;background:var(--nx-surface);color:var(--nx-text)}
+.dt-preview .dt-planning-sheet :is(.nx-smart-sub,.modal-sub,.choice-sub,.meal-pref-hint) {font-size:13.5px;line-height:1.42;color:var(--nx-text-muted)}
+.dt-preview .dt-planning-sheet :is(.btn-submit,.nx-scan-submit,.btn-cancel,.nx-scan-btn-sm) {
+  min-height:48px;border-radius:26px;background:var(--dt-action);color:var(--dt-inverse);
+  font-size:15px;font-weight:600;padding:10px 14px;line-height:1.25;border:none;box-shadow:none;
+}
+.dt-preview .dt-planning-sheet .btn-cancel {background:var(--nx-surface);color:var(--nx-text);font-weight:500;border:1px solid var(--nx-border)}
+.dt-preview .dt-planning-sheet .modal-btns {gap:8px}
+.dt-preview .dt-planning-sheet :is(.form-label,.nx-scan-edit-field span) {font-weight:500;font-size:14px;line-height:1.35;color:var(--nx-text)}
+.dt-preview .dt-planning-sheet :is(.form-input,.mini-inp,.nx-excl-textarea,.nx-scan-input-row input) {
+  min-width:0;min-height:46px;font-size:16px;color:var(--nx-text);background:var(--nx-surface);
+  border:1px solid var(--nx-border-strong);border-radius:14px;
+}
+.dt-preview .dt-planning-sheet :is(input,textarea)::placeholder {color:var(--nx-text-muted);opacity:1}
+.dt-preview .dt-planning-sheet :is(input,textarea,button,.choice-card):focus-visible {outline:2px solid var(--nx-text);outline-offset:2px;box-shadow:none}
+.dt-preview .dt-planning-sheet .dt-ticket {position:relative;color:var(--nx-text);border-radius:23px}
+.dt-preview .dt-planning-sheet :is(.saved-meal-row,.sub-option-card,.choice-card:not(.active),.nx-fridge-card,.hint-ref-box) {
+  text-align:left;border:1px solid var(--nx-border);border-radius:16px 26px 16px 16px;
+  background:var(--nx-surface);color:var(--nx-text);padding:14px;
+}
+.dt-preview .dt-planning-sheet :is(.choice-title,.cloud-sync-title,.nx-fridge-title) {font-size:16px;font-weight:600;line-height:1.25}
+
+/* Поля цены рядом с фасовкой, расчёт выглядит как чек. */
+.dt-preview #grocery-inputs .form-label {display:flex;flex-direction:column;justify-content:space-between;margin-bottom:0;text-wrap:balance}
+.dt-preview #grocery-inputs .grocery-input-grid {margin:11px 0 8px;gap:10px}
+.dt-preview #grocery-inputs .grocery-input-grid label:last-child:nth-child(odd) {grid-column:1/-1}
+.dt-preview #grocery-inputs .form-input {width:100%}
+.dt-preview #grocery-preview.dt-receipt {
+  padding:14px 16px 21px;border:none;border-radius:20px 20px 10px 10px;position:relative;
+  background:var(--dt-action);color:var(--dt-inverse);line-height:1.55;
+}
+.dt-preview #grocery-preview::first-line {font-size:19px;font-weight:600;line-height:1.55}
+.dt-preview #grocery-preview::after {
+  content:"";position:absolute;inset:auto 0 0;height:6px;
+  background:radial-gradient(circle at bottom,var(--nx-bg) 3px,transparent 4px) center bottom/14px 6px;
+}
+.dt-preview #grocery-reset {font-size:14px;color:var(--nx-text-muted)}
+.dt-preview .dt-planning-sheet .dt-counted {--stub:78px;padding:16px 90px 16px 16px;margin:10px 0 12px;min-height:82px;display:grid;align-items:center}
+.dt-preview .dt-counted :is(.modal-title,.modal-sub) {margin:0;color:inherit}
+.dt-preview .dt-counted .modal-sub {font-size:15px;font-weight:500}
+.dt-preview .dt-counted .dt-total {position:absolute;right:0;width:var(--stub);text-align:center;font-size:13px}
+.dt-preview .dt-counted strong {display:block;font-size:27px;font-weight:600;line-height:1.1}
+.dt-preview #pantry-items-list {max-height:none;overflow:visible}
+.dt-preview #pantry-items-list .ing-meta {display:block;margin-top:4px;font-size:13px;line-height:1.35}
+.dt-preview .dt-planning-sheet .precision-pill {
+  font-size:12px;font-weight:500;line-height:1.25;white-space:normal;max-width:42%;text-align:center;
+  background:var(--nx-surface-2);color:var(--nx-text);border:0;padding:7px 10px;
+}
+.dt-preview .dt-planning-sheet .sub-delta-row {padding-top:10px;margin-top:10px;border-top:1px dashed var(--nx-border-strong);font-size:13px;font-weight:500}
+.dt-preview .dt-planning-sheet .sub-option-card .nx-row-between {gap:10px}
+.dt-preview #store-mode-view .store-complete-screen {padding:23px 20px 20px;margin:20px auto;max-width:420px;width:calc(100% - 32px)}
+.dt-preview #store-complete-pane:not(.hidden) {display:grid;align-content:center;min-height:80dvh}
+.dt-preview #store-done-title {font-size:24px;font-weight:600;line-height:1.2}
+.dt-preview #store-done-sub {font-size:15px;color:var(--nx-text-muted);margin:9px auto 16px}
+.dt-preview .dt-trip-meter {height:6px;border-radius:6px;background:linear-gradient(to right,currentColor var(--trip),var(--nx-surface-2) 0);margin:0 4px 22px}
+.dt-preview #store-complete-pane .nx-cta-pill {width:100%;border-radius:26px;min-height:48px;font-size:15px}
+
+/* Оценка заказа и лимит недели */
+.dt-preview .dt-planning-sheet .nx-budget-strip {--stub:50%;gap:0;grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:10px}
+.dt-preview .dt-planning-sheet .nx-budget-strip div {display:flex;flex-direction:column;justify-content:space-between;background:none;border:0;padding:16px}
+.dt-preview .dt-planning-sheet .nx-budget-strip span {color:var(--nx-text-muted);font-size:13px;line-height:1.3}
+.dt-preview .dt-planning-sheet .nx-budget-strip strong {font-weight:600;font-size:clamp(20px,6vw,25px);letter-spacing:-.6px;color:inherit}
+.dt-preview .dt-planning-sheet .nx-deliv-tabs {grid-template-columns:repeat(2,minmax(0,1fr));margin:14px 0 10px}
+.dt-preview .dt-planning-sheet :is(.nx-deliv-tab,.nx-quiz-chip,.nx-v15-pill,.nx-fridge-add) {
+  min-height:44px;font-size:14px;line-height:1.2;font-weight:500;border-radius:16px;
+  background:var(--nx-surface);color:var(--nx-text);border:1px solid var(--nx-border);padding:8px 10px;white-space:normal;
+}
+.dt-preview .dt-planning-sheet :is(.nx-deliv-tab.is-active,.nx-quiz-chip.is-selected) {background:var(--dt-action);color:var(--dt-inverse);border-color:transparent}
+.dt-preview .dt-planning-sheet .nx-deliv-actions-row {grid-template-columns:1.3fr 1fr}
+.dt-preview .dt-planning-sheet .nx-delivery-items {background:var(--nx-surface);border:1px solid var(--nx-border);border-radius:18px 28px 18px 18px;padding-inline:13px;gap:0}
+.dt-preview .dt-planning-sheet .nx-delivery-item-btn {padding:12px 0;border:none;border-radius:0;background:transparent}
+.dt-preview .dt-planning-sheet .nx-delivery-item-btn + button {border-top:1px dashed var(--nx-border)}
+.dt-preview .dt-planning-sheet .nx-delivery-item-info strong {font-weight:500;font-size:15px;white-space:normal}
+.dt-preview .dt-planning-sheet .nx-delivery-item-cta {color:var(--nx-text-muted);font-size:13px;font-weight:500;max-width:42%}
+.dt-preview .dt-planning-sheet .is-sent .nx-delivery-item-cta {color:var(--nx-mint)}
+.dt-preview .dt-planning-sheet .nx-budget-presets {gap:6px;margin:14px 0}
+.dt-preview .dt-planning-sheet .nx-budget-preset {background:var(--nx-surface);border:1px solid var(--nx-border);padding:11px 9px;border-radius:14px 23px 14px 14px;gap:4px}
+.dt-preview .dt-planning-sheet .nx-budget-preset.is-selected {border-color:var(--nx-text);box-shadow:inset 0 0 0 1px var(--nx-text)}
+.dt-preview .dt-planning-sheet .nx-budget-preset strong {font-size:16px;font-weight:600}
+.dt-preview .dt-planning-sheet .nx-budget-preset span {font-size:13px;color:var(--nx-text);font-weight:500}
+.dt-preview .dt-planning-sheet .nx-budget-preset small {font-size:12px;line-height:1.3}
+.dt-preview .dt-planning-sheet .nx-budget-range-wrap {font-size:14px;gap:0;color:var(--nx-text)}
+.dt-preview .dt-planning-sheet input[type="range"] {accent-color:var(--dt-action);min-height:44px;margin:0}
+.dt-preview .dt-planning-sheet .nx-digest-box {background:none;border:0;padding:0;color:var(--nx-text-muted)}
+.dt-preview .dt-planning-sheet .nx-digest-lbl {display:none}
+.dt-preview .dt-planning-sheet .dt-fold summary {font-size:14px;min-height:44px;font-weight:500}
+.dt-preview .dt-planning-sheet .dt-fold {margin-bottom:10px}
+.dt-preview .dt-planning-sheet .nx-digest-val {color:inherit;font-size:13px}
+
+/* День тренировки, еда вне плана и коррекция */
+.dt-preview #day-type-options-list .choice-card {gap:12px;cursor:pointer}
+.dt-preview #day-type-options-list .active {--stub:60px;position:relative;padding:15px 18px 15px 14px;gap:36px;color:var(--nx-text)}
+.dt-preview #day-type-options-list .active .choice-check {background:var(--nx-text);color:var(--nx-surface-2);border:0}
+.dt-preview #day-type-options-list .active .choice-title svg {color:inherit}
+.dt-preview #zero-guilt-modal .brand-weight-grid {grid-template-columns:1.6fr 1fr;gap:8px}
+.dt-preview #zero-guilt-modal .brand-weight-grid label {margin-bottom:0}
+.dt-preview #zero-guilt-modal .brand-weight-grid input {margin-top:6px;width:100%;padding-inline:11px}
+.dt-preview #zero-guilt-modal .meal-pref-hint {margin:9px 0 0;font-size:13px}
+.dt-preview #zero-guilt-modal .manual-macros-grid {grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.dt-preview #zero-guilt-modal .mini-inp-wrap label {font-size:12px;font-weight:500}
+.dt-preview #zg-submit-btn {flex:1.7}
+.dt-preview .dt-planning-sheet .nx-smart-hero-row {--stub:94px;flex-direction:row-reverse;padding:16px 8px 16px 16px;gap:23px}
+.dt-preview .dt-planning-sheet .nx-smart-badge {color:var(--nx-text);font-size:18px;font-weight:600}
+.dt-preview .dt-planning-sheet .nx-smart-copy {color:var(--nx-text-muted);font-size:13px}
+.dt-preview .dt-planning-sheet .nx-scan-macros div {background:var(--nx-surface);border-radius:14px 22px 14px 14px;padding:12px 3px}
+.dt-preview .dt-planning-sheet .nx-scan-macros span {font-size:12px;margin-bottom:4px}
+.dt-preview .dt-planning-sheet .nx-scan-macros strong {font-size:20px;font-weight:600}
+
+/* Холодильник и исключения */
+.dt-preview .dt-planning-sheet .nx-quiz-chip {border-radius:22px;padding-inline:13px;max-width:100%}
+.dt-preview .dt-planning-sheet .nx-excl-textarea {padding:12px;width:100%;resize:vertical}
+.dt-preview .dt-planning-sheet .nx-scan-input-row {align-items:center}
+.dt-preview .dt-planning-sheet .nx-scan-input-row input {min-height:48px}
+.dt-preview .dt-planning-sheet .nx-smart-empty {
+  display:grid;grid-template-columns:minmax(0,1fr) 78px;align-items:center;gap:4px 10px;
+  border-radius:18px 28px 18px 18px;padding:15px 10px 15px 16px;text-align:left;
+  background:var(--dt-action);color:var(--dt-inverse);
+}
+.dt-preview .dt-planning-sheet .nx-smart-empty img {grid-area:1/2/3/3;width:76px;height:76px;object-fit:contain;margin:0;transform:scaleX(-1)}
+.dt-preview .dt-planning-sheet .nx-smart-empty h4 {font-weight:600;font-size:17px;margin:0;align-self:end}
+.dt-preview .dt-planning-sheet .nx-smart-empty p {font-size:13px;color:inherit;opacity:.85;align-self:start}
+.dt-preview .dt-planning-sheet .nx-smart-empty p:only-child {grid-column:1/-1}
+.dt-preview .dt-planning-sheet .nx-fridge-card-top {gap:8px;flex-wrap:wrap}
+.dt-preview .dt-planning-sheet .nx-fridge-badge {background:var(--nx-surface-2);color:var(--nx-text);font-size:13px;font-weight:500;padding:5px 9px}
+.dt-preview .dt-planning-sheet .nx-fridge-meta {font-size:13px}
+.dt-preview .dt-planning-sheet .nx-fridge-miss {font-size:13px;line-height:1.45}
+.dt-preview .dt-planning-sheet .nx-fridge-add {background:var(--nx-surface-2);padding-inline:15px;border-radius:23px}
+.dt-preview .dt-planning-sheet .nx-fridge-card:first-child .nx-fridge-add {background:var(--dt-action);color:var(--dt-inverse)}
+@media(max-width:365px){
+  .dt-preview .dt-planning-sheet .nx-budget-strip div {padding:13px 11px}
+  .dt-preview .dt-planning-sheet .nx-budget-presets {grid-template-columns:1fr}
+  .dt-preview .dt-planning-sheet .nx-budget-preset {display:grid;grid-template-columns:1fr auto;align-items:center;padding:9px 13px}
+  .dt-preview .dt-planning-sheet .nx-budget-preset strong {grid-area:1/2/3/3}
+  .dt-preview .dt-planning-sheet .nx-v15-pill {font-size:13px;padding-inline:6px}
+  .dt-preview #zero-guilt-modal .brand-weight-grid input {padding-inline:8px}
+  .dt-preview #zero-guilt-modal .manual-macros-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
+}

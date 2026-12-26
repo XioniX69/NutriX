@@ -1,0 +1,211 @@
+/* Прогресс и профиль в локальном просмотре NutriX. */
+.dt-preview :is(#tab-progress,#tab-profile) .nx-screen-head .nx-subtitle {display:none}
+.dt-preview :is(#tab-progress,#tab-profile) .nx-screen-head {align-items:center;flex-wrap:wrap}
+.dt-preview #main-view :is(#tab-progress,#tab-profile) .section-header {margin:18px 4px 10px;gap:6px}
+.dt-preview #main-view :is(#tab-progress,#tab-profile) .section-title {font-size:16px;font-weight:600;letter-spacing:-.25px}
+.dt-preview #main-view :is(#tab-progress,#tab-profile) .dt-fold {margin:10px 0;border-radius:18px}
+.dt-preview #main-view :is(#tab-progress,#tab-profile) summary {min-height:50px}
+
+/* Одинаковая высота области данных для всех дней, в том числе без записей. */
+.dt-preview #main-view #tab-progress .nx-card:has(#prog-bar-chart) {
+  background:var(--dt-paper);
+  color:var(--nx-text);
+  border:0;
+  border-radius:24px;
+  padding:16px;
+  margin-bottom:12px;
+  box-shadow:none;
+}
+.dt-preview #tab-progress .nx-icon-circle {background:var(--dt-action);color:var(--dt-inverse);border:0}
+.dt-preview #tab-progress .nx-icon-circle .nx-icon {color:inherit}
+.dt-preview .dt-chart :is(.prog-head-row,.prog-metric-row,.nx-row) {flex-wrap:wrap;gap:5px}
+.dt-preview .dt-chart .nx-kicker {font-size:14px;letter-spacing:0;text-transform:none;color:var(--nx-text)}
+.dt-preview .dt-chart :is(.section-meta,.nx-row .nx-text-muted) {font-size:12px;color:var(--nx-text-muted)}
+.dt-preview .dt-chart .nx-row {align-items:baseline}
+.dt-preview #prog-status-badge {font-size:12px;font-weight:500;color:var(--nx-text);background:var(--nx-surface-2);border:0}
+.dt-preview #prog-bar-chart {
+  --edge:-16px;
+  --seam:0px;
+  position:relative;
+  margin-top:12px;
+  padding:34px 3px 0;
+  height:146px;
+  grid-template-rows:minmax(0,1fr);
+  gap:5px;
+}
+.dt-preview #prog-bar-chart .nx-bar-col {min-width:0;padding-bottom:23px}
+.dt-preview #prog-bar-chart .nx-bar-col::before {
+  content:"";position:absolute;inset:0 auto 23px;width:min(100%,20px);border-radius:12px;
+  background:var(--nx-text);opacity:.07;
+}
+.dt-preview #prog-bar-chart .nx-bar-capsule {width:min(100%,20px);border-radius:12px;background:var(--nx-text-muted);min-height:4px}
+.dt-preview #prog-bar-chart .is-empty .nx-bar-capsule {height:4px!important;opacity:.38}
+.dt-preview #prog-bar-chart .active .nx-bar-capsule {background:var(--nx-text);opacity:1}
+.dt-preview #prog-bar-chart .nx-bar-x {position:absolute;bottom:0;color:var(--nx-text-muted);font-size:12px}
+.dt-preview #prog-bar-chart .active .nx-bar-x {color:var(--nx-text)}
+.dt-preview #prog-bar-chart .nx-bar-tooltip {top:-22px;background:none;padding:0;color:var(--nx-text);font-size:12px}
+.dt-preview #prog-bar-chart.is-month {gap:3px}
+.dt-preview #prog-bar-chart.is-month :is(.nx-bar-tooltip,.active .nx-bar-x) {right:0}
+.dt-preview #prog-bar-chart.is-month .nx-bar-col:first-child .nx-bar-x {left:0}
+
+.dt-preview #main-view .prog-weight-card {
+  --nx-mint:var(--dt-action);
+  position:relative;
+  padding:15px 16px;
+  border-radius:18px 34px 18px 18px;
+  border:1px solid var(--nx-border);
+  background:var(--nx-surface);
+  box-shadow:var(--dt-lift);
+}
+.dt-preview .prog-weight-card .nx-bento-top {margin:0 0 5px}
+.dt-preview #main-view .prog-weight-card .nx-bento-chip {font-size:14px;font-weight:500;text-transform:none;letter-spacing:0;padding:0;background:none;color:var(--nx-text)}
+.dt-preview .prog-weight-card .nx-bento-circle {display:none}
+.dt-preview #prog-weight-delta {color:var(--nx-text-muted);font-weight:400;font-size:13px;gap:6px}
+.dt-preview #prog-weight-svg {position:absolute;right:16px;top:14px;width:38%;max-width:144px;height:auto}
+.dt-preview #prog-weight-svg polyline {vector-effect:non-scaling-stroke}
+.dt-preview #prog-weight-svg line[stroke="#a78bfa"] {stroke:var(--nx-text-muted)}
+.dt-preview #main-view .dt-ratios {border:0;padding:0;background:none;box-shadow:none;margin-bottom:14px}
+.dt-preview .dt-ratios .nx-macro-stacked {--nx-protein:var(--dt-action);--nx-fat:#818184;--nx-carb:var(--nx-border-strong);height:5px;margin:0 2px 8px}
+.dt-preview .prog-macro-cols {gap:8px;grid-template-columns:repeat(3,minmax(0,1fr))}
+.dt-preview .prog-macro-cols > div {
+  position:relative;isolation:isolate;padding:12px;background:var(--nx-surface);
+  border:1px solid var(--nx-border);border-radius:15px 30px 15px 15px;
+}
+.dt-preview .prog-macro-cols .bio-label {font-size:13px}
+.dt-preview .prog-macro-cols .nx-detail-art svg {width:26px;top:auto;bottom:10px;right:8px;color:var(--dt-action);opacity:.48}
+.dt-preview #tab-progress .nx-v15-prog-row {display:flex;flex-wrap:wrap;margin:0!important}
+.dt-preview #tab-progress .nx-v15-pill {min-width:0;flex:1 1 130px;white-space:normal;flex-wrap:wrap;font-weight:500}
+
+/* В профиле цель и её значение берутся из уже обновляемых полей. */
+.dt-preview .dt-customize {
+  display:flex;gap:6px;align-items:center;background:none;border:0;min-height:44px;
+  font:inherit;font-size:14px;color:var(--nx-text-muted);padding:0;cursor:pointer;
+}
+.dt-preview .dt-goal {position:relative;padding:16px 108px 16px 17px;min-height:108px;color:var(--nx-text)}
+.dt-preview #main-view #prof-goal-title {font-size:18px;line-height:1.25;color:var(--nx-text)}
+.dt-preview .dt-goal .science-row {display:flex;flex-direction:column;gap:2px;padding:8px 0 0;border:0}
+.dt-preview .dt-goal #prof-target-kcal {font-size:24px;line-height:1.1;font-weight:600;letter-spacing:-.6px;color:var(--nx-text)}
+.dt-preview #main-view #tab-profile .bio-grid {
+  gap:8px;margin:0 0 12px;background:none;border:0;border-radius:0;overflow:visible;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+}
+.dt-preview #tab-profile .bio-item {
+  border:1px solid var(--nx-border);border-radius:14px 24px 14px 14px;
+  padding:11px 12px;overflow-wrap:anywhere;
+}
+.dt-preview #tab-profile .bio-label {padding-right:14px;font-size:12px;margin-bottom:4px}
+.dt-preview #tab-profile .bio-edit-hint {top:13px;right:12px}
+.dt-preview #tab-profile .bio-val {padding-right:0;font-weight:600;font-size:15px}
+.dt-preview #tab-profile .bio-val--sm {font-size:14px}
+@supports selector(:has(*)) {
+  .dt-preview #tab-profile .nx-screen-head [data-pose="set-goal"] {display:none}
+  .dt-preview #tab-profile .nx-screen-head:has([data-pose="set-goal"]) + .dt-goal .dt-niko {
+    content:url("/assets/niko/set-goal.webp");
+  }
+}
+.dt-preview #tab-profile .dt-fold .bio-item {background:var(--nx-bg);border:0}
+.dt-preview #tab-profile .dt-fold .section-meta {margin-left:auto;color:var(--nx-text-muted)}
+.dt-preview #main-view #tab-profile :is(.nx-card.tint,.science-box) {background:none;box-shadow:none;border:0;padding:0 0 14px;margin:0}
+.dt-preview #prof-precision-bar {background:var(--dt-action)}
+.dt-preview #prof-precision-pct {background:var(--nx-surface-2);color:var(--nx-text);border:0}
+.dt-preview #tab-profile .science-row strong {text-align:right}
+.dt-preview #tab-profile .science-box .science-row {border-bottom-style:dashed;flex-wrap:wrap}
+.dt-preview #theme-picker-grid {gap:8px;grid-template-columns:repeat(3,minmax(0,1fr))}
+.dt-preview #theme-picker-grid .theme-card {min-width:0;background:var(--nx-surface);border:1px solid var(--nx-border);box-shadow:none}
+.dt-preview #theme-picker-grid .theme-card.active {border-color:var(--dt-action)}
+.dt-preview #theme-picker-grid .theme-card.active .theme-card-check {background:var(--nx-mint);box-shadow:0 0 0 2px var(--nx-surface)}
+.dt-preview #theme-picker-grid .theme-preview {filter:grayscale(1);height:44px}
+.dt-preview #tab-profile :is(.nx-prof-pro-card,.nx-bento-prof-tile) {border-radius:16px 32px 16px 16px;background:var(--nx-surface);border:1px solid var(--nx-border)}
+.dt-preview #tab-profile :is(.nx-bento-pill-badge,.nx-bento-chip) {background:var(--nx-surface-2);color:var(--nx-text)}
+.dt-preview #tab-profile .nx-bento-pill-row {border-color:var(--nx-border);min-height:48px;height:auto;text-align:left}
+.dt-preview #tab-profile .nx-bento-pill-row > span:first-child {white-space:normal}
+.dt-preview #main-view #tab-profile > .nx-cta-pill {color:var(--dt-inverse);background:var(--dt-action);border:0}
+@media(max-width:365px) {
+  .dt-preview #main-view #tab-progress .prog-big-num {font-size:28px}
+  .dt-preview #prog-status-badge {font-size:11px;padding:5px 7px}
+  .dt-preview #tab-profile .dt-fold .bio-label {font-size:11.5px}
+  .dt-preview .prog-macro-cols > div {padding:10px 8px}
+  .dt-preview .prog-macro-cols .nx-detail-art svg {width:20px;right:6px}
+  .dt-preview #tab-profile .dt-customize {font-size:12px}
+  .dt-preview #theme-picker-grid .theme-card {padding:6px}
+  .dt-preview #main-view #tab-profile .dt-fold summary {font-size:14px}
+}
+
+/* Журнал воды и контрольный замер */
+.dt-preview :is(#water-modal,#checkin-modal) {justify-content:center}
+.dt-preview :is(#water-modal,#checkin-modal) .modal-sheet {
+  max-width:512px;background:var(--nx-bg);border-radius:28px 28px 0 0;
+  font-variant-numeric:tabular-nums;overflow-wrap:anywhere;
+}
+.dt-preview :is(#water-modal,#checkin-modal) .modal-title {font-size:23px;letter-spacing:-.6px;font-weight:600}
+.dt-preview :is(#water-modal,#checkin-modal) .dt-log-heading {font-size:15px;font-weight:600;margin:16px 2px 8px}
+.dt-preview :is(#water-modal,#checkin-modal) .dt-fold {padding:0 3px}
+.dt-preview :is(#water-modal,#checkin-modal) summary {font-size:14px;min-height:46px}
+.dt-preview :is(#water-modal,#checkin-modal) .dt-fold :is(.hint-ref-box,.modal-sub) {
+  font-size:13px;line-height:1.5;border:0;padding:0;background:none;margin:0 0 12px;
+}
+.dt-preview :is(#water-modal,#checkin-modal) .modal-btns {margin-top:10px;gap:8px}
+.dt-preview :is(#water-modal,#checkin-modal) .modal-btns button {
+  background:var(--nx-surface);border:1px solid var(--nx-border);color:var(--nx-text);
+  padding:9px 8px;font-size:14px;font-weight:500;min-height:48px;
+}
+.dt-preview #checkin-modal .modal-btns .btn-submit,.dt-preview #water-modal .water-glass-btn {
+  min-height:48px;background:var(--dt-action);color:var(--dt-inverse);border:0;font-weight:600;
+}
+.dt-preview #water-modal .water-summary-box {
+  --stub:94px;position:relative;text-align:left;overflow:hidden;
+  padding:16px 105px 32px 16px;margin:14px 0 10px;color:var(--nx-text);border-radius:24px;
+}
+.dt-preview #water-modal .water-big-num {font-weight:600;color:inherit;font-size:34px;line-height:1.15}
+.dt-preview #water-modal .water-big-goal {display:inline-block;font-size:16px;letter-spacing:0}
+.dt-preview #water-modal #wm-rem-text {margin:5px 0 0;font-size:13px}
+.dt-preview #water-modal :is(.water-big-goal,#wm-rem-text) {color:var(--nx-text);opacity:1}
+.dt-preview #water-modal .nx-ripples {z-index:auto;right:var(--stub);border-radius:0;color:inherit}
+.dt-preview #water-modal .nx-ripples svg {opacity:.25}
+.dt-preview #wm-pct-badge {
+  position:absolute;right:calc(var(--stub) / 2);top:50%;transform:translate(50%,-50%);
+  width:66px;height:66px;display:grid;place-items:center;font-size:16px;letter-spacing:-.4px;
+  font-weight:600;padding:0;color:inherit;background:none;border:0;
+}
+@supports (mask:radial-gradient(black,transparent)) or (-webkit-mask:radial-gradient(black,transparent)) {
+  .dt-preview #wm-pct-badge::before {
+    content:"";position:absolute;inset:0;border-radius:50%;
+    background:conic-gradient(currentColor var(--water-progress),var(--nx-surface-2) 0);
+    -webkit-mask:radial-gradient(closest-side,transparent 83%,black 86%);
+    mask:radial-gradient(closest-side,transparent 83%,black 86%);
+  }
+}
+.dt-preview #water-modal .water-glass-btn {margin:0 0 12px;font-size:16px}
+.dt-preview #water-modal .form-label {font-size:13px;font-weight:400;margin:0 2px 8px}
+.dt-preview #water-modal .water-vol-grid {gap:6px}
+.dt-preview #water-modal .water-vol-btn {
+  background:var(--nx-surface);border-color:var(--nx-border);border-radius:13px 21px 13px 13px;
+  font-weight:500;font-size:14px;padding-inline:2px;
+}
+.dt-preview #wm-history-list {
+  border-radius:16px 27px 16px 16px;border:1px solid var(--nx-border);background:var(--nx-surface);
+  padding:3px 14px;margin-bottom:3px;max-height:138px;
+}
+.dt-preview #water-modal .dt-log-heading:has(+ #wm-history-list > :only-child:not(.science-row)) {display:none}
+.dt-preview #wm-history-list .science-row {font-size:14px;padding:11px 0}
+.dt-preview #wm-history-list .science-row:not(:last-child) {border-bottom:1px dashed var(--nx-border)}
+.dt-preview #wm-history-list strong {font-weight:500}
+.dt-preview #checkin-modal .modal-sub {font-size:14px;margin-bottom:14px}
+.dt-preview #checkin-modal .dt-ticket input#ci-weight-input {
+  font-size:26px;font-weight:600;letter-spacing:-.5px;padding:6px 12px;
+}
+.dt-preview #checkin-modal .brand-weight-grid {grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:4px}
+.dt-preview #checkin-modal .brand-weight-grid .form-group {
+  display:grid;grid-template-rows:1fr auto;background:var(--nx-surface);border:1px solid var(--nx-border);
+  border-radius:16px 26px 16px 16px;padding:12px;
+}
+.dt-preview #checkin-modal .brand-weight-grid label {font-size:14px;color:var(--nx-text);font-weight:500}
+.dt-preview #checkin-modal .brand-weight-grid input {
+  min-width:0;min-height:44px;background:var(--nx-bg);font-size:16px;padding:8px 10px;border-radius:12px;
+}
+@media(max-width:365px) {
+  .dt-preview #water-modal .water-summary-box {--stub:80px;padding-inline:13px 89px}
+  .dt-preview #water-modal .water-big-num {font-size:29px}
+  .dt-preview #water-modal .water-vol-btn {font-size:13px}
+  .dt-preview #wm-pct-badge {height:58px;width:58px;font-size:15px}
+}

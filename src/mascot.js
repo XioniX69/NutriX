@@ -107,7 +107,7 @@ const ONBOARDING_TOUR_STEPS = [
         id: "zero_guilt",
         mode: "spotlight",
         tab: "home",
-        selectors: ["#tab-home .nx-action-strip"],
+        selectors: ["#tab-home .dt-food-tools > summary", "#tab-home .nx-action-strip"],
         pose: "support",
         badge: "Zero Guilt",
         title: "Срывов больше нет",

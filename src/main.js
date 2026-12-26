@@ -112,7 +112,7 @@ import {
     runPhotoFoodAnalysis,
     commitScannedMealToDiary,
     startLiveBarcodeCamera
-} from "./scanner.js";
+} from "./scannerLazy.js";
 import {
     registerProHooks,
     fetchProStatus,
@@ -127,60 +127,6 @@ import {
     cancelAutoRenewNow
 } from "./pro.js";
 
-import {
-    registerSmartToolsHooks,
-    closeSmartModal,
-    openGroceryInputs,
-    openFridgeMatchModal,
-    addFridgeRecipeToToday,
-    openRebalanceModal,
-    applyZeroGuiltRebalance,
-    openAdaptiveTdeeModal,
-    applyAdaptiveTdeeKcal,
-    toggleTrainingDayMode,
-    openDeliveryExportModal,
-    copyCleanGroceryList,
-    openPushPrefsModal,
-    savePushPrefsFromModal,
-    openExclusionsModal,
-    toggleExclChip,
-    saveExclusionsFromModal,
-    selectDeliveryService,
-    openDeliveryAllInKuper,
-    sendItemToDeliveryApp,
-    exportGroceryListPdf,
-    addCustomPantryItem,
-    removePantryItemFromFridge,
-    openStreakTreeModal,
-    activateStreakFreeze,
-    exportProgressPdfReport,
-    openVoiceFoodModal,
-    toggleVoiceFoodListening,
-    analyzeVoiceFoodInput,
-    commitVoiceFoodMeal,
-    openWeeklyNikoDigestModal,
-    openBudgetPlannerModal,
-    selectBudgetPreset,
-    applyBudgetMenuPlan,
-    openMicronutrientRadarModal,
-    applyProAutopilotNow,
-    openSupportModal,
-    selectSupportTopic,
-    submitSupportTicket,
-    openLegalHubModal,
-    toggleMarketingConsentNow,
-    confirmDeleteAccountNow,
-    openCafeMenuModal,
-    handleCafeMenuPhotoChange,
-    runCafeMenuAnalysis,
-    commitCafeMenuDish,
-    openSharedPotModal,
-    updateSharedPotCalc
-} from "./smartTools.js";
-import {
-    registerShareCardHooks,
-    generateAndShareStoryCard
-} from "./shareCard.js";
 
 import {
     showToast,
@@ -411,14 +357,56 @@ registerScannerHooks({
     onShowToast: (msg) => showToast(msg)
 });
 
-registerSmartToolsHooks({
-    onStateUpdated: () => renderApp(),
-    onShowToast: (msg) => showToast(msg)
-});
+// Только карточка серии нужна на главной. Остальные инструменты открываются по запросу.
+const toolNames = `
+    openSupportModal selectSupportTopic submitSupportTicket openLegalHubModal toggleMarketingConsentNow confirmDeleteAccountNow applyProAutopilotNow
+    closeSmartModal openGroceryInputs openFridgeMatchModal addFridgeRecipeToToday openRebalanceModal
+    applyZeroGuiltRebalance openAdaptiveTdeeModal applyAdaptiveTdeeKcal toggleTrainingDayMode
+    openDeliveryExportModal copyCleanGroceryList openPushPrefsModal savePushPrefsFromModal
+    openExclusionsModal toggleExclChip saveExclusionsFromModal
+    selectDeliveryService openDeliveryAllInKuper sendItemToDeliveryApp exportGroceryListPdf
+    addCustomPantryItem removePantryItemFromFridge
+    openStreakTreeModal activateStreakFreeze exportProgressPdfReport
+    openVoiceFoodModal toggleVoiceFoodListening analyzeVoiceFoodInput commitVoiceFoodMeal openWeeklyNikoDigestModal
+    openBudgetPlannerModal selectBudgetPreset applyBudgetMenuPlan openMicronutrientRadarModal
+    openCafeMenuModal handleCafeMenuPhotoChange runCafeMenuAnalysis commitCafeMenuDish openSharedPotModal updateSharedPotCalc
+`.trim().split(/\s+/);
+function installTools(tools) {
+    tools.registerSmartToolsHooks({ onStateUpdated: () => renderApp(), onShowToast: showToast });
+    for (const name of toolNames) window[name] = tools[name];
+    return tools;
+}
+{
+    let loading, generation = 0;
+    for (const name of toolNames) {
+        window[name] = (...args) => {
+            const request = ++generation;
+            if (name === "closeSmartModal") return;
+            loading ??= import("./smartTools.js").then(installTools).catch(() => {
+                loading = null;
+                showToast("Не удалось загрузить инструмент. Проверь сеть и попробуй снова.");
+            });
+            return loading.then(tools => {
+                if (tools && request === generation) return tools[name](...args);
+            });
+        };
+    }
+}
 
-registerShareCardHooks({
-    onShowToast: (msg) => showToast(msg)
-});
+let shareCardBusy = false;
+async function generateAndShareStoryCard() {
+    if (shareCardBusy) return;
+    shareCardBusy = true;
+    try {
+        const module = await import("./shareCard.js");
+        module.registerShareCardHooks({ onShowToast: showToast });
+        await module.generateAndShareStoryCard();
+    } catch (error) {
+        showToast("Не удалось сформировать карточку. Попробуй ещё раз.");
+    } finally {
+        shareCardBusy = false;
+    }
+}
 
 Object.assign(window, {
     // NutriX v15: Quick Quiz, Scanner/Photo, Smart Tools, Share Story
@@ -426,19 +414,7 @@ Object.assign(window, {
     quizToggleExclusion, quizToggleVegan, quizToggleConsent, quizNextStep, quizPrevStep, completeQuickQuiz,
     openBarcodeScanner, openPhotoFoodScanner, closeFoodScanner, runBarcodeLookup,
     setBarcodeWeight, handlePhotoFoodFileChange, runPhotoFoodAnalysis, commitScannedMealToDiary, startLiveBarcodeCamera,
-    openSupportModal, selectSupportTopic, submitSupportTicket, openLegalHubModal, toggleMarketingConsentNow, confirmDeleteAccountNow, applyProAutopilotNow,
-    closeSmartModal, openGroceryInputs, openFridgeMatchModal, addFridgeRecipeToToday, openRebalanceModal,
-    applyZeroGuiltRebalance, openAdaptiveTdeeModal, applyAdaptiveTdeeKcal, toggleTrainingDayMode,
-    openDeliveryExportModal, copyCleanGroceryList, openPushPrefsModal, savePushPrefsFromModal,
     generateAndShareStoryCard,
-    openExclusionsModal, toggleExclChip, saveExclusionsFromModal,
-    selectDeliveryService, openDeliveryAllInKuper, sendItemToDeliveryApp, exportGroceryListPdf,
-    addCustomPantryItem, removePantryItemFromFridge,
-    openStreakTreeModal, activateStreakFreeze, exportProgressPdfReport,
-    openVoiceFoodModal, toggleVoiceFoodListening, analyzeVoiceFoodInput, commitVoiceFoodMeal, openWeeklyNikoDigestModal,
-    openBudgetPlannerModal, selectBudgetPreset, applyBudgetMenuPlan, openMicronutrientRadarModal,
-    openCafeMenuModal, handleCafeMenuPhotoChange, runCafeMenuAnalysis, commitCafeMenuDish, openSharedPotModal, updateSharedPotCalc,
-
     getTodayDayIndex,
     haptic,
     hapticSelect,
@@ -633,9 +609,10 @@ function registerOfflineServiceWorker() {
     if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
     const isSecure = location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1";
     if (!isSecure) return;
-    window.addEventListener("load", () => {
-        navigator.serviceWorker.register("./sw.js").catch(() => {});
-    }, { once: true });
+    // The design import may finish after the page's load event.
+    const register = () => navigator.serviceWorker.register("./sw.js").catch(() => {});
+    if (document.readyState === "complete") register();
+    else window.addEventListener("load", register, { once: true });
 }
 
 async function bootstrapDemo() {
@@ -728,7 +705,35 @@ function offerLegacyDiaryRecovery(readInitialCloud) {
     };
 }
 
-function bootstrapNutriX() {
+// The legal viewer opens without navigating away from an unfinished form.
+let legalDocumentOpening = false;
+function openLegalDocument(event) {
+    const link = event.target.closest?.('a[href^="./legal.html#"]');
+    if (!link || event.defaultPrevented || event.ctrlKey || event.metaKey ||
+        !window.HTMLDialogElement?.prototype.showModal) return;
+    event.preventDefault();
+    if (legalDocumentOpening || document.getElementById("nx-legal-dialog")) return;
+    legalDocumentOpening = true;
+    import("./legalDocument.js")
+        .then(module => module.showLegalDocument(link.hash))
+        .catch(() => showToast("Не удалось открыть документы. Попробуй ещё раз."))
+        .finally(() => { legalDocumentOpening = false; });
+}
+
+async function bootstrapNutriX() {
+    const design = await import("./design/preview.js").catch(error => {
+        if (import.meta.env.DEV) throw error;
+        // Сбой загрузки оформления до изменения DOM не должен блокировать дневник.
+        console.warn("NutriX: не удалось загрузить оформление, используется базовый интерфейс.");
+        return null;
+    });
+    if (design) design.mountDesign(showToast);
+    else {
+        // The fallback UI also uses the base rules for the secondary screens.
+        await import("./design/screens.js").catch(() => {});
+    }
+    document.addEventListener("click", openLegalDocument);
+
     if (TELEGRAM_TEST_MODE || (import.meta.env.DEV && new URLSearchParams(location.search).has("demo"))) {
         bootstrapDemo().catch(err => { document.body.textContent = "Не удалось запустить демо: " + err.message; });
         return;

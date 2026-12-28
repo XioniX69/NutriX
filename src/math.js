@@ -83,7 +83,7 @@ function containsDairy(name) {
 export const EXCLUSION_SYNONYMS = {
     lactose: { triggers: ["лактоз"] },
     dairy: {
-        triggers: ["молоч", "молок", "казеин", "сыворот", "творог", "сыр", "кефир", "йогурт", "сметан", "ряженк", "сливк"]
+        triggers: ["молоч", "кисломолоч", "молок", "казеин", "сыворот", "творог", "сыр", "кефир", "йогурт", "сметан", "ряженк", "сливк"]
     },
     gluten: {
         triggers: ["глютен", "пшениц", "мучн", "хлеб", "макарон"],
@@ -98,13 +98,17 @@ export const EXCLUSION_SYNONYMS = {
         triggers: ["морепрод", "кревет", "кальмар", "краб", "осьминог", "миди", "гребеш"],
         blockPatterns: [/морепрод/i, /кревет/i, /кальмар/i, /миди/i, /гребеш/i, /осьминог/i, /краб/i]
     },
+    tomato: {
+        triggers: ["помидор", "томат"],
+        blockPatterns: [/(?<![а-яё])(?:помидор|томат)(?!илл)/iu]
+    },
     nuts: {
         triggers: ["орех", "арахис", "миндал", "кешью", "фисташ", "пекан", "фундук", "кедров"],
         blockPatterns: [/орех/i, /миндал/i, /грецк/i, /кешью/i, /арахис/i, /фундук/i, /фисташ/i, /пекан/i, /кедров/i]
     },
     eggs: {
-        triggers: ["яйц", "яич", "омлет"],
-        blockPatterns: [/яйц/i, /яич/i, /омлет/i]
+        triggers: ["яйц", "яиц", "яич", "омлет"],
+        blockPatterns: [/яйц/i, /яиц/i, /яич/i, /омлет/i]
     },
     pork: {
         triggers: ["свинин", "бекон", "ветчин"],
@@ -119,8 +123,8 @@ export const EXCLUSION_SYNONYMS = {
         blockPatterns: [/творог/i, /творож/i]
     },
     soy: {
-        triggers: ["соя", "соев", "тофу", "эдамаме", "тамари"],
-        blockPatterns: [/соя/i, /соев/i, /тофу/i, /эдамаме/i, /тамари/i]
+        triggers: ["соя", "сои", "сою", "соей", "соев", "тофу", "эдамаме", "тамари"],
+        blockPatterns: [/(?<![а-яё])со(?:я|и|ю|ей)(?![а-яё])/iu, /соев/i, /тофу/i, /эдамаме/i, /тамари/i]
     },
     vegetarian: {
         triggers: ["вегетар", "без мяс", "мяс"],
@@ -690,7 +694,14 @@ export function scaleTargetsToKcal(baseTargets, newKcal) {
 /* =========================================================================
    СЫРОЙ / ГОТОВЫЙ ВЕС + РЕЖИМ «БЕЗ ВЕСОВ» (БЫТОВЫЕ МЕРЫ) + ФАСОВКИ РФ
    ========================================================================= */
+// These catalog names already denote the product as bought, even in legacy cooked rows.
+const READY_SHOPPING_PRODUCTS = new Set([
+    "тунец в собственном соку", "запеченное филе индейки (слайсы)", "куриный бульон"
+]);
+
 export function inferYieldFactor(ingName, state, explicitYield) {
+    const product = String(ingName || "").normalize("NFC").trim().toLowerCase().replace(/ё/g, "е");
+    if (READY_SHOPPING_PRODUCTS.has(product)) return 1.0;
     const y = Number(explicitYield);
     if (y > 0 && y !== 1.0) return y;
     const s = (state || "").toLowerCase();
@@ -927,38 +938,80 @@ export function stemRussianWord(word) {
     return stripped.length >= 4 ? stripped : clean.slice(0, Math.max(4, clean.length - 1));
 }
 
-export function parseUserExclusions(preferencesText) {
-    const raw = (preferencesText || "").toLowerCase().trim();
-    if (!raw) return { ruleKeys: [], customStems: [] };
+const exclusionWords = text => String(text || "").normalize("NFC").toLowerCase().replace(/ё/g, "е").match(/[а-яa-z]+/gu) || [];
+const shortExclusionStems = [/^(лук)(?:а|у|ом|е)$/u, /^(мед)(?:а|у|ом|е)$/u, /^(рис)(?:а|у|ом|е)$/u, /^(мак)(?:а|у|ом|е)$/u];
+const exclusionStem = word => shortExclusionStems.map(rule => word.match(rule)?.[1]).find(Boolean) || stemRussianWord(word);
+const knownExclusionQualifiers = /^(?:бел(?:ок|ка|ков)|курин(?:ый|ые|ых|ого)|молочн(?:ый|ого))$/u;
+function exclusionPhraseMatches(stems, name) {
+    const wanted = stems.split(" ");
+    const words = exclusionWords(name);
+    return words.some((_, start) => wanted.every((stem, offset) => {
+        const word = words[start + offset];
+        if (!word) return false;
+        if (["лук", "мед", "рис", "мак"].includes(stem)) return exclusionStem(word) === stem || word.startsWith(stem + "ов");
+        return word.startsWith(stem);
+    }));
+}
 
-    const chunks = raw.split(/[,;\n]+/).map(s => s.trim()).filter(Boolean);
+let cachedExclusions;
+export function parseUserExclusions(preferencesText) {
+    const raw = String(preferencesText || "").normalize("NFC").toLowerCase().trim();
+    if (cachedExclusions?.raw === raw) return cachedExclusions.result;
     const ruleKeys = new Set();
     const customStems = new Set();
+    const unsupported = [];
 
-    chunks.forEach(chunk => {
-        const cleaned = chunk
-            .replace(/^(аллергия\s+на|непереносимость|не\s+люблю|не\s+ем|исключить|исключи|убрать|убери|без|нет)\s+/gi, "")
-            .trim();
-        if (!cleaned) return;
-
-        let matchedKnown = false;
-        Object.entries(EXCLUSION_SYNONYMS).forEach(([key, cfg]) => {
-            if (cfg.triggers.some(tr => chunk.includes(tr) || cleaned.includes(tr))) {
-                ruleKeys.add(key);
-                matchedKnown = true;
+    if (raw && !/^(?:нет|нет ограничений|без ограничений|все можно|всё можно)[.!]?$/u.test(raw)) {
+        if (/[,;:/+]\s*$/u.test(raw) || /\s(?:и|или|а также)\s*$/u.test(raw)) unsupported.push(raw);
+        const chunks = raw.split(/[,;:/+\n\u2022]+|\s+(?:и|или|а также|а ещё|а еще)\s+/u).map(s => s.trim()).filter(Boolean);
+        if (!chunks.length && !unsupported.length) unsupported.push(raw);
+        for (const chunk of chunks) {
+            const cleaned = chunk
+                .replace(/^[\s\-–—]+/u, "")
+                .replace(/^(?:(?:у меня\s+)?аллергия\s+на|непереносимость(?:\s+к)?|не\s+люблю|не\s+ем|не\s+могу\s+есть|исключить|исключи|убрать|убери|без|нет)(?:\s+|$)/u, "")
+                .replace(/[.!]+$/u, "").trim();
+            if (!/^[а-яёa-z]+(?:[\s\-–—]+[а-яёa-z]+){0,2}$/u.test(cleaned) ||
+                /(?:^|\s)(?:кроме|иногда|если|но|не|для|при|все|всё|любой|содержит|аллергия|нет|без|можно)(?:\s|$)/u.test(cleaned)) {
+                unsupported.push(chunk);
+                continue;
             }
-        });
-
-        if (!matchedKnown) {
-            cleaned.split(/\s+/).forEach(tok => {
-                if (tok.length >= 3 && !["или", "для", "при", "под", "над", "все", "всё"].includes(tok)) {
-                    customStems.add(stemRussianWord(tok));
+            const tokens = cleaned.match(/[а-яёa-z]+/gu);
+            const unknown = [];
+            for (const token of tokens) {
+                let matched = false;
+                for (const [key, cfg] of Object.entries(EXCLUSION_SYNONYMS)) {
+                    if (cfg.triggers.some(tr => token.startsWith(tr) && (tr !== "томат" || !token.startsWith("томатилл")) &&
+                        (tr !== "сыр" || !/^сыр(?:ой|ая|ое|ые|ого|ому|ым|ом|ую|ых|ыми)$/u.test(token)))) {
+                        ruleKeys.add(key);
+                        matched = true;
+                    }
                 }
-            });
+                if (!matched) unknown.push(token);
+            }
+            if (unknown.length === tokens.length) {
+                const stems = exclusionWords(cleaned).map(exclusionStem);
+                if (stems.some(stem => stem.length < 3)) unsupported.push(chunk);
+                else customStems.add(stems.join(" "));
+            } else if (unknown.some(token => !knownExclusionQualifiers.test(token))) {
+                unsupported.push(chunk);
+            }
         }
-    });
+    }
+    const result = { ruleKeys: [...ruleKeys], customStems: [...customStems], ...(unsupported.length ? { unsupported } : {}) };
+    cachedExclusions = { raw, result };
+    return result;
+}
 
-    return { ruleKeys: Array.from(ruleKeys), customStems: Array.from(customStems) };
+export function validateUserExclusions(text, recipes = []) {
+    const parsed = parseUserExclusions(text);
+    const errors = [...(parsed.unsupported || [])];
+    if (parsed.customStems.length) {
+        const names = [...new Set(recipes.flatMap(recipe => [recipe.title_ru, ...(recipe.ingredients || []).map(i => i.name)]).filter(Boolean))];
+        parsed.customStems.forEach(stems => {
+            if (!names.some(name => exclusionPhraseMatches(stems, name))) errors.push(stems);
+        });
+    }
+    return { ...parsed, ok: errors.length === 0, errors };
 }
 
 export function recipeMatchesUserConstraints(recipe, user) {
@@ -983,7 +1036,8 @@ export function recipeMatchesUserConstraints(recipe, user) {
 
     if (avoidSupps && /изолят|протеин|казеин/i.test(blob)) return false;
 
-    const { ruleKeys, customStems } = parseUserExclusions(user?.preferencesText || "");
+    const { ruleKeys, customStems, unsupported } = parseUserExclusions(user?.preferencesText || "");
+    if (unsupported?.length) return false;
 
     const noDairy = userIsVegan || ruleKeys.includes("vegan") || ruleKeys.includes("dairy");
     if (noDairy || ruleKeys.includes("lactose")) {
@@ -1002,13 +1056,22 @@ export function recipeMatchesUserConstraints(recipe, user) {
         if (key === "dairy" || key === "lactose") continue;
         const cfg = EXCLUSION_SYNONYMS[key];
         if (!cfg) continue;
-        const explicitlySafe = (cfg.allowIfContains || []).some(re => re.test(blob) || re.test(dietBlob));
-        if (explicitlySafe) continue;
-        if (cfg.blockPatterns.some(re => re.test(blob))) return false;
+        const blocked = value => cfg.blockPatterns.some(re => re.test(value || ""));
+        if (!cfg.allowIfContains?.length) {
+            if (blocked(blob)) return false;
+            continue;
+        }
+        const safe = value => cfg.allowIfContains.some(re => re.test(value || ""));
+        const ingredients = (recipe.ingredients || []).map(ingredient => ingredient.name);
+        const allergens = recipe.allergens_ru || [];
+        // A claim can describe its own food, not cancel another ingredient or allergen.
+        if ([...ingredients, ...allergens].some(name => blocked(name) && !safe(name))) return false;
+        if (blocked(recipe.title_ru) && !safe(recipe.title_ru) && !(ingredients.length && safe(dietBlob))) return false;
     }
 
-    for (const stem of customStems) {
-        if (stem && blob.includes(stem)) return false;
+    if (customStems.length) {
+        const names = [recipe.title_ru, ...(recipe.allergens_ru || []), ...(recipe.ingredients || []).map(i => i.name)];
+        if (customStems.some(stem => names.some(name => exclusionPhraseMatches(stem, name)))) return false;
     }
 
     return true;

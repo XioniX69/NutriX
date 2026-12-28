@@ -8,8 +8,7 @@ const dist = process.argv[2] || 'dist';
 const assets = readdirSync(join(dist, 'assets'));
 const redesign = assets.some(file => /^preview-.+\.js$/.test(file));
 const plannerWorker = assets.find(file => /^planner\.worker-.+\.js$/.test(file));
-// On the Pages baseline the PDF functions live in the lazily loaded smartTools chunk.
-const pdfRenderer = assets.find(file => /^(?:pdfReports|smartTools)-.+\.js$/.test(file));
+const pdfRenderer = assets.find(file => /^pdfReports-.+\.js$/.test(file));
 const scanner = assets.find(file => /^scanner-.+\.js$/.test(file));
 const legalViewer = assets.find(file => /^legalDocument-.+\.js$/.test(file));
 const storyRenderer = assets.find(file => /^shareCard-.+\.js$/.test(file));
@@ -37,7 +36,7 @@ try {
     assert.ok(await page.locator('html.dt-preview').count(), 'Expected redesign at startup');
     const eager = await page.evaluate(() => performance.getEntriesByType('resource')
       .map(entry => new URL(entry.name).pathname)
-      .filter(path => /\/assets\/(screens|smartTools|intake)-/.test(path)));
+      .filter(path => /\/assets\/(screens|smartTools|intake|weekSheet|mealControls|mealEditor)-/.test(path)));
     assert.deepEqual(eager, [], 'Secondary features must not load before the first interaction');
   }
   await context.setOffline(true);
@@ -65,6 +64,11 @@ try {
   if (redesign) await page.locator('#nx-scanner-modal .dt-insight').waitFor();
   await page.evaluate(() => window.closeFoodScanner());
   await page.locator('#nx-scanner-modal').waitFor({state:'hidden'});
+  await page.evaluate(() => window.openWeekSheet("demo"));
+  const demo = page.locator("#nx-meal-editor");
+  await demo.getByRole("button",{name:"Заменить обед"}).click();
+  assert.match(await demo.innerText(),/останется 50 г/);
+  await demo.getByRole("button",{name:"Закрыть"}).click();
   await page.evaluate(() => window.openQuickQuiz());
   await page.locator('#nx-quiz-primary-btn').waitFor();
   console.log('Offline reload, recipes, planner Worker, PDF, story, legal, scanner and onboarding passed under /NutriX/');

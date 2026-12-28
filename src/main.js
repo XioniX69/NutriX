@@ -7,11 +7,13 @@
 
 import "./styles.css";
 import { getTodayDayIndex, calculateTargets } from "./math.js";
+import { getPlanExclusionError } from "./plannerAsync.js";
 import {
     tg,
     TELEGRAM_TEST_MODE,
     STORAGE_KEY, WELCOME_KEY,
-    appState,
+    appState, store,
+    ensureCurrentWeekRollover, syncSelectedDayMeals, saveState,
     haptic,
     hapticSelect,
     NutriXPerf,
@@ -195,6 +197,7 @@ import {
     toggleGroceryItem,
     addCustomGroceryItem,
     clearGroceryChecks,
+    removeManualGroceryItem,
     openSubstitutionModal,
     markGroceryAsPantry,
     unmarkGroceryFromPantry,
@@ -217,6 +220,7 @@ import {
     selectMasterRecipeInModal,
     runAccurateProductLookup,
     submitEditMeal,
+    reviewIntake,
     openAddMealModal,
     selectUsdaReference,
     invalidateAddSource,
@@ -325,13 +329,37 @@ if (tg?.onEvent) {
 }
 
 // 3. Обновление адаптивного приветствия и семьи при возврате в Mini App
+function advanceOpenDiaryWeek() {
+    if (!appState.user || !ensureCurrentWeekRollover()) return false;
+    const wasViewingMeal = Boolean(store.activeDetailMealId);
+    store.selectedDayIndex = getTodayDayIndex();
+    syncSelectedDayMeals();
+    rebuildGroceryList();
+    saveState();
+    if (wasViewingMeal) closeMealDetail();
+    renderApp();
+    return true;
+}
+
 document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible" && appState.user) {
-        renderHomeOverview();
+        if (!advanceOpenDiaryWeek()) renderHomeOverview();
         checkNikoReturnGreeting();
         if (isFamilyActive()) fetchFamilyState(true);
     }
 });
+window.addEventListener("pageshow", advanceOpenDiaryWeek);
+document.addEventListener("click", event => {
+    // A foreground app may remain open across Monday midnight without visibility events.
+    // Ignore a click on a card that was just replaced while rolling to the new week.
+    if (!advanceOpenDiaryWeek()) return;
+    const target = event.target;
+    if (!target?.isConnected || target.closest?.("#tab-meal-detail")) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        showToast("Началась новая неделя. Выбери блюдо в обновлённом меню.");
+    }
+}, true);
 
 // 4. Экспорт всех обработчиков HTML-атрибутов в глобальный window
 
@@ -350,10 +378,7 @@ registerOnboardingHooks({
 
 registerProHooks({ onShowToast: showToast, onProChanged: () => renderApp() });
 registerScannerHooks({
-    onMealLogged: (title, kcal) => {
-        renderApp();
-        showToast(`Добавлено: ${title} (${kcal} ккал)`);
-    },
+    reviewIntake,
     onShowToast: (msg) => showToast(msg)
 });
 
@@ -372,7 +397,7 @@ const toolNames = `
     openCafeMenuModal handleCafeMenuPhotoChange runCafeMenuAnalysis commitCafeMenuDish openSharedPotModal updateSharedPotCalc
 `.trim().split(/\s+/);
 function installTools(tools) {
-    tools.registerSmartToolsHooks({ onStateUpdated: () => renderApp(), onShowToast: showToast });
+    tools.registerSmartToolsHooks({ onStateUpdated: () => renderApp(), onShowToast: showToast, reviewIntake });
     for (const name of toolNames) window[name] = tools[name];
     return tools;
 }
@@ -394,13 +419,13 @@ function installTools(tools) {
 }
 
 let shareCardBusy = false;
-async function generateAndShareStoryCard() {
+async function generateAndShareStoryCard(personal=false) {
     if (shareCardBusy) return;
     shareCardBusy = true;
     try {
         const module = await import("./shareCard.js");
         module.registerShareCardHooks({ onShowToast: showToast });
-        await module.generateAndShareStoryCard();
+        await module.generateAndShareStoryCard(personal===true);
     } catch (error) {
         showToast("Не удалось сформировать карточку. Попробуй ещё раз.");
     } finally {
@@ -415,6 +440,10 @@ Object.assign(window, {
     openBarcodeScanner, openPhotoFoodScanner, closeFoodScanner, runBarcodeLookup,
     setBarcodeWeight, handlePhotoFoodFileChange, runPhotoFoodAnalysis, commitScannedMealToDiary, startLiveBarcodeCamera,
     generateAndShareStoryCard,
+    async openWeekSheet(view) {
+        try { (await import("./weekSheet.js")).openWeekSheet(view); }
+        catch { showToast("Не удалось открыть раздел. Попробуйте ещё раз."); }
+    },
     getTodayDayIndex,
     haptic,
     hapticSelect,
@@ -482,6 +511,7 @@ Object.assign(window, {
     toggleGroceryItem,
     addCustomGroceryItem,
     clearGroceryChecks,
+    removeManualGroceryItem,
     openSubstitutionModal,
     markGroceryAsPantry,
     unmarkGroceryFromPantry,
@@ -733,7 +763,6 @@ async function bootstrapNutriX() {
         await import("./design/screens.js").catch(() => {});
     }
     document.addEventListener("click", openLegalDocument);
-
     if (TELEGRAM_TEST_MODE || (import.meta.env.DEV && new URLSearchParams(location.search).has("demo"))) {
         bootstrapDemo().catch(err => { document.body.textContent = "Не удалось запустить демо: " + err.message; });
         return;
@@ -797,7 +826,7 @@ async function bootstrapNutriX() {
         // A slow cloud response may still restore a newer week after the UI
         // timeout. Wait for both reads before saving any local upgrade.
         Promise.all([catalogReady, cloudReady, proReady]).then(([loaded]) => {
-            if (loaded && !CloudSync._pendingCompactWeek && refreshStoredPlan()) renderApp();
+            if (loaded && !CloudSync._pendingCompactWeek && !getPlanExclusionError(appState.user?.preferencesText) && refreshStoredPlan()) renderApp();
         }).catch(() => console.warn("Не удалось обновить сохранённый план"));
         withTimeout(cloudReady, 4100)
             .then(() => {

@@ -1,6 +1,7 @@
 import { fetchWithTimeout } from "./network.js";
 import { withRiceSides } from "./recipeVariants.js";
-import { CloudSnapshotTooLarge, readCloudSnapshot, writeCloudSnapshot } from "./cloudSnapshot.js";
+import { restoreRecipe } from "./homeRecipe.js";
+import { CloudSnapshotConflict, CloudSnapshotTooLarge, readCloudSnapshot, writeCloudSnapshot } from "./cloudSnapshot.js";
 /* =========================================================================
    NUTRIX v10 — src/storage.js
    Состояние (appState), IndexedDB, парсеры JSON, загрузка кулинарной базы
@@ -21,7 +22,8 @@ import {
     getUserSportTypes,
     calculateTargets,
     scaleTargetsToKcal,
-    computeMealWeightsFromIngredients
+    computeMealWeightsFromIngredients,
+    recipeMatchesUserConstraints
 } from "./math.js";
 
 // Отдельная тестовая сборка не получает идентификаторы и CloudStorage от Telegram.
@@ -97,7 +99,10 @@ export const appState = {
     groceryList: {},
     groceryReusePct: 0,
     optimizeOverlap: true,
-    checkedGroceries: {},
+    checkedGroceries: {}, // legacy; do not infer a weight from an old checkbox
+    groceryPurchases: {},
+    groceryDeferrals: {},
+    groceryInputs: {},
     customGroceries: [],
     pantryItems: {},
     pantryActiveList: [],
@@ -804,11 +809,28 @@ export function ensureCurrentWeekRollover() {
 
         appState.weekPlan.forEach(dayObj => {
             dayObj.meals = (dayObj.meals || [])
-                .filter(m => !m.isOffPlan && !m.isExtra)
-                .map(m => Object.assign({}, m, { eaten: false }));
+                .filter(m => !m.isOffPlan && !m.isExtra && !m.foodSource)
+                .map(m => Object.assign({}, m, { eaten: false }, m.prepared ? {prepared:false} : {}));
         });
     }
 
+    const repeat = appState.weekTools?.repeat;
+    if (repeat?.week === currentMonday && Array.isArray(repeat.days) && Array.isArray(appState.weekPlan)) {
+        for (const day of appState.weekPlan) {
+            const meals=repeat.days[day.dayIndex];
+            if(day.dayIndex<getTodayDayIndex() || !Array.isArray(meals)) continue;
+            for (const m of meals) {
+                if (!m?.ingredients?.length || appState.pinnedSlots?.[m.name] || !recipeMatchesUserConstraints({
+                    title_ru:m.dishTitle, ingredients:m.ingredients, dietary_tags_ru:m.dietaryTags, allergens_ru:m.allergens
+                },appState.user)) continue;
+                const i=day.meals.findIndex(other=>other.name===m.name);
+                if(i<0) day.meals.push(m);
+                else day.meals[i]=m;
+            }
+        }
+    }
+    if (repeat) delete appState.weekTools.repeat;
+    for (const pin of Object.values(appState.pinnedSlots || {})) delete pin.dateOverrides;
     appState.weekStartDate = currentMonday;
     appState.lastUpdated = getTodayStr();
     recalculateStreakDays();
@@ -838,12 +860,34 @@ function decodeNutritionProvenance(source) {
     return source === "a" ? {kind:"ai_photo"} : null;
 }
 
+function storedCloudBase() {
+    try {
+        const data = JSON.parse(localStorage.getItem(accountKey("nutrix_cloud_base_v2")) || "null");
+        return typeof data?.revision === "string" ? data : null;
+    } catch (_) { return null; }
+}
+
+function saveCloudBase(revision, localTs) {
+    const base = { revision, localTs: localTs ?? null };
+    try { localStorage.setItem(accountKey("nutrix_cloud_base_v2"), JSON.stringify(base)); } catch (_) {}
+    return base;
+}
+
+function restoreBackupsKey() {
+    return accountKey("nutrix_cloud_restore_backups_v2");
+}
+
 export const CloudSync = {
     _pendingCompactWeek: null,
+    _base: null,
     MAX_VALUE_BYTES: 4000,
 
     isSupported() {
         return Boolean(!TELEGRAM_TEST_MODE && tg?.initData && tg?.CloudStorage && typeof tg.CloudStorage.getItems === "function");
+    },
+
+    getRecoveryBackup() {
+        try { return localStorage.getItem(restoreBackupsKey()); } catch (_) { return null; }
     },
 
     hydrateCompactWeek(cw) {
@@ -854,6 +898,7 @@ export const CloudSync = {
             short: dm.short,
             full: dm.full,
             planTarget: this._cloudPlanTargets?.[dIdx] || null,
+            ...(Number.isInteger(this._cloudPrepSlots?.[dIdx]) && this._cloudPrepSlots[dIdx] > 0 ? { mealPrepRelaxedSlots: this._cloudPrepSlots[dIdx] } : {}),
             meals: (cw[dIdx] || []).map((row, mIdx) => {
                 const mealId = `day_${dIdx}_meal_${mIdx + 1}`;
                 if (row[0] === 1) {
@@ -878,6 +923,8 @@ export const CloudSync = {
                         cookedWeightG: provenance?.kind === "usda" ? null : weight,
                         nutritionProvenance: provenance,
                         ingredients: weight && provenance?.kind !== "usda" ? [{ name: row[2], weight, dept: "Собственные блюда", state: "готовый", yieldFactor: 1.0 }] : [],
+                        ...(row[12] && {slotKey:row[12], ...restoreRecipe(row[13]), prepared:Boolean(row[14])}),
+                        ...(row[15] && {foodSource:row[15]}),
                         stepsStructured: []
                     };
                 }
@@ -890,8 +937,15 @@ export const CloudSync = {
                 if (row.length >= 10 && row.slice(7, 10).every(v => typeof v === "number" && Number.isFinite(v) && v >= 0)) {
                     sc.kcal = Number(row[4]); sc.protein = Number(row[7]); sc.fat = Number(row[8]); sc.carbs = Number(row[9]);
                 }
+                if (Array.isArray(row[11]) && row[11].length &&
+                    row[11].every(ing => ing && typeof ing.name === "string" && Number.isFinite(ing.weight) && ing.weight > 0)) {
+                    sc.ingredients = row[11];
+                    Object.assign(sc, computeMealWeightsFromIngredients(sc.ingredients));
+                    if (Number.isFinite(row[10]) && row[10] > 0) sc.portionScale = row[10];
+                }
                 sc.eaten = Boolean(row[5]);
                 sc.isExtra = Boolean(row[6]);
+                if (row[12]) sc.prepared=true;
                 return sc;
             })
         }));
@@ -905,8 +959,18 @@ export const CloudSync = {
         const res = this.hydrateCompactWeek(this._pendingCompactWeek);
         if (!res.hydrated) return false;
 
-        appState.weekPlan = res.weekPlan;
+        const pending = this._pendingRevision;
         this._pendingCompactWeek = null;
+        this._pendingRevision = null;
+        if (pending && pending.localTs !== appState.updatedAt) {
+            setCloudStatus("conflict");
+            return false;
+        }
+        appState.weekPlan = res.weekPlan;
+        if (pending) {
+            this._base = saveCloudBase(pending.revision, pending.localTs);
+            setCloudStatus("synced");
+        }
         ensureCurrentWeekRollover();
         syncSelectedDayMeals();
         hooks.rebuildGroceryList?.();
@@ -936,10 +1000,15 @@ export const CloudSync = {
             vs: store.variationSeed,
             mc: appState.mascot || { seenTours: {}, muted: false },
             pt: (appState.weekPlan || []).map(d => d.planTarget || null),
+            mp: (appState.weekPlan || []).map(d => d.mealPrepRelaxedSlots || 0),
             ps: Object.entries(appState.pinnedSlots || {}).reduce((result, [slotName, pin]) => {
                 result[slotName] = pin.isCustom
                     ? [1, (pin.dishTitle || "").slice(0, 42), pin.kcal, pin.protein, pin.fat, pin.carbs, pin.weight || 250]
                     : [0, pin.recipeId];
+                if (pin.dateOverrides && Object.keys(pin.dateOverrides).length) {
+                    result[slotName].push(pin.dateOverrides);
+                }
+                if (pin.isCustom && pin.homeRecipe) result[slotName][8] = pin.homeRecipe;
                 return result;
             }, {})
         };
@@ -948,8 +1017,11 @@ export const CloudSync = {
             (d.meals || []).map(m => m.isCustom
                 ? [1, m.name, m.dishTitle || "", m.kcal, m.protein, m.fat, m.carbs, m.eaten ? 1 : 0, m.isOffPlan ? 1 : 0, m.isExtra ? 1 : 0,
                     Number(m.rawWeightG) > 0 ? Number(m.rawWeightG) : null,
-                    encodeNutritionProvenance(m.nutritionProvenance)]
-                : [0, m.name, m.slotKey || "lunch", m.recipeId, m.kcal, m.eaten ? 1 : 0, m.isExtra ? 1 : 0, m.protein, m.fat, m.carbs, m.portionScale]
+                    encodeNutritionProvenance(m.nutritionProvenance),
+                    ...(m.homeRecipe || m.foodSource || m.slotKey && m.slotKey !== "snack" ? [m.slotKey || "snack",m.homeRecipe,m.prepared ? 1 : 0,m.foodSource] : [])]
+                : [0, m.name, m.slotKey || "lunch", m.recipeId, m.kcal, m.eaten ? 1 : 0, m.isExtra ? 1 : 0, m.protein, m.fat, m.carbs, m.portionScale,
+                    m.ingredients?.some(ing => ing.originalSnapshot || ing.catalogSubstitution) ? m.ingredients : undefined,
+                    ...(m.prepared ? [1] : [])]
             )
         );
 
@@ -971,14 +1043,16 @@ export const CloudSync = {
                 w: recentW,
                 wh: (appState.waterHistory?.[getTodayStr()] || []).slice(-10),
                 cg: checkedOnlyTrue,
+                gp: appState.groceryPurchases?.[`personal:${appState.weekStartDate || getWeekStartDateStr()}`] || {},
                 cu: (appState.customGroceries || []).slice(0, 15),
                 pi: Object.keys(appState.pantryItems || {}).filter(k => appState.pantryItems[k]).slice(0, 30),
                 do: (appState.deptOrder || []).slice(0, 12),
                 gn: appState.groceryNotes || {},
                 ci: (appState.checkIns || []).slice(-12),
                 dh: recentH,
-                sm: (appState.savedCustomMeals || []).slice(0, 15).map(s => [
-                    (s.title || "").slice(0, 42), s.kcal, s.protein, s.fat, s.carbs, s.weight || 250, encodeNutritionProvenance(s.nutritionProvenance)
+                sm: (appState.savedCustomMeals || []).slice(0, MAX_SAVED_CUSTOM_MEALS).map(s => [
+                    (s.title || "").slice(0, s.homeRecipe ? 80 : 42), s.kcal, s.protein, s.fat, s.carbs, s.weight || 250, encodeNutritionProvenance(s.nutritionProvenance),
+                    ...(s.homeRecipe ? [s.homeRecipe] : [])
                 ])
             });
         };
@@ -1012,35 +1086,58 @@ export const CloudSync = {
             setCloudStatus("local");
             return false;
         }
-        if (!appState.user || store.cloudSyncStatus === "readError" || this._pendingCompactWeek) return false;
+        if (!appState.user || ["readError", "conflict", "conflictMany"].includes(store.cloudSyncStatus) || this._pendingCompactWeek) return false;
         try {
-            await writeCloudSnapshot(tg.CloudStorage, this.packState(), this.MAX_VALUE_BYTES);
+            const payload = this.packState();
+            const localTs = appState.updatedAt ?? null;
+            const base = this._base || storedCloudBase();
+            const revision = await writeCloudSnapshot(tg.CloudStorage, payload, this.MAX_VALUE_BYTES, base?.revision);
+            this._base = saveCloudBase(revision, localTs);
             setCloudStatus("synced");
             return true;
         } catch (e) {
-            setCloudStatus(e instanceof CloudSnapshotTooLarge ? "limit" : "error");
+            setCloudStatus(e instanceof CloudSnapshotConflict ? (e.multiple ? "conflictMany" : "conflict") :
+                e instanceof CloudSnapshotTooLarge ? "limit" : "error");
             return false;
         }
     },
 
-    async pull() {
+    async pull({ restore = false } = {}) {
         if (!this.isSupported()) {
             setCloudStatus("local");
             return false;
         }
         try {
             const data = await readCloudSnapshot(tg.CloudStorage);
+            const base = this._base || storedCloudBase();
+            const localTs = appState.updatedAt ?? null;
             if (!data.nx_p) {
+                if (base && base.revision !== data.revision && appState.user) {
+                    setCloudStatus("conflict");
+                    return false;
+                }
+                this._base = saveCloudBase(data.revision, base?.localTs ?? null);
                 setCloudStatus("local");
                 return false;
             }
             const p = JSON.parse(data.nx_p);
-            if (!p?.u || typeof p.u !== "object" || Array.isArray(p.u)) {
-                setCloudStatus("readError");
-                return false;
+            if (!p?.u || typeof p.u !== "object" || Array.isArray(p.u)) throw new Error("Invalid cloud profile");
+
+            const sameRevision = base?.revision === data.revision;
+            const sameLegacyTime = !base && p.ts === localTs && !data.revision.startsWith("v2:");
+            if (appState.user && !restore) {
+                if (sameRevision || sameLegacyTime) {
+                    if (!base) this._base = saveCloudBase(data.revision, localTs);
+                    setCloudStatus(base && localTs === base.localTs ? "synced" : "local");
+                    return false;
+                }
+                if (!base || localTs !== base.localTs) {
+                    setCloudStatus("conflict");
+                    return false;
+                }
             }
 
-            if (!appState.user || (p.ts && p.ts >= (appState.updatedAt || 0))) {
+            {
                 const m = data.nx_m ? JSON.parse(data.nx_m) : null;
                 const cw = data.nx_w ? JSON.parse(data.nx_w) : null;
                 if ((m != null && (typeof m !== "object" || Array.isArray(m))) || (cw != null &&
@@ -1048,6 +1145,26 @@ export const CloudSync = {
                         Array.isArray(day) && day.every(row => Array.isArray(row) && (row[0] === 0 || row[0] === 1)))))) {
                     throw new Error("Invalid cloud diary");
                 }
+                let preview = null;
+                const priorTargets = this._cloudPlanTargets;
+                const priorPrepSlots = this._cloudPrepSlots;
+                if (cw?.length) {
+                    try {
+                        this._cloudPlanTargets = Array.isArray(p.pt) ? p.pt : [];
+                        this._cloudPrepSlots = Array.isArray(p.mp) ? p.mp : [];
+                        preview = this.hydrateCompactWeek(cw);
+                    } finally {
+                        this._cloudPlanTargets = priorTargets;
+                        this._cloudPrepSlots = priorPrepSlots;
+                    }
+                }
+                if (restore && appState.user) {
+                    if (!preview?.hydrated) throw new Error("Cloud diary is not ready to restore");
+                    const old = JSON.parse(this.getRecoveryBackup() || "[]");
+                    // If this write fails (quota/storage disabled), do not replace the local diary.
+                    localStorage.setItem(restoreBackupsKey(), JSON.stringify([...old, { at: Date.now(), diary: appState }]));
+                }
+
                 const localTaste = appState.user ? {
                     favoriteFoods: appState.user.favoriteFoods, lessPreferredFoods: appState.user.lessPreferredFoods,
                     preferredCookMinutes: appState.user.preferredCookMinutes
@@ -1076,10 +1193,17 @@ export const CloudSync = {
                         if (arr[0] === 1) {
                             appState.pinnedSlots[slotName] = {
                                 isCustom: true, dishTitle: arr[1],
-                                kcal: arr[2], protein: arr[3], fat: arr[4], carbs: arr[5], weight: arr[6] || 250
+                                kcal: arr[2], protein: arr[3], fat: arr[4], carbs: arr[5], weight: arr[6] || 250, homeRecipe:restoreRecipe(arr[8]).homeRecipe
                             };
                         } else if (arr[0] === 0 && arr[1]) {
                             appState.pinnedSlots[slotName] = { isCustom: false, recipeId: arr[1] };
+                        }
+                        const dateOverrides = arr[arr[0] === 1 ? 7 : 2];
+                        const pin = appState.pinnedSlots[slotName];
+                        if (pin && dateOverrides && typeof dateOverrides === "object" && !Array.isArray(dateOverrides)) {
+                            pin.dateOverrides = Object.fromEntries(Object.entries(dateOverrides)
+                                .filter(([date, recipeId]) => /^\d{4}-\d{2}-\d{2}$/.test(date) && typeof recipeId === "string" && recipeId.length <= 80)
+                                .slice(-7));
                         }
                     });
                 }
@@ -1088,6 +1212,10 @@ export const CloudSync = {
                     appState.waterLog = m.w || {};
                     appState.waterHistory = { [getTodayStr()]: m.wh || [] };
                     appState.checkedGroceries = m.cg || {};
+                    const shoppingWeek = appState.weekStartDate || getWeekStartDateStr();
+                    if (m.gp && typeof m.gp === "object" && !Array.isArray(m.gp)) {
+                        appState.groceryPurchases = { ...appState.groceryPurchases, [`personal:${shoppingWeek}`]: m.gp };
+                    }
                     appState.customGroceries = m.cu || [];
                     appState.pantryItems = {};
                     if (Array.isArray(m.pi)) m.pi.forEach(k => { appState.pantryItems[k] = true; });
@@ -1098,20 +1226,23 @@ export const CloudSync = {
                     if (Array.isArray(m.sm)) {
                         appState.savedCustomMeals = m.sm.slice(0, MAX_SAVED_CUSTOM_MEALS).map((row, idx) => ({
                             id: `scm_cloud_${idx}_${Date.now()}`,
-                            title: row[0], kcal: row[1], protein: row[2], fat: row[3], carbs: row[4], weight: row[5] || 250, nutritionProvenance: decodeNutritionProvenance(row[6])
+                            title: row[0], kcal: row[1], protein: row[2], fat: row[3], carbs: row[4], weight: row[5] || 250, nutritionProvenance: decodeNutritionProvenance(row[6]),
+                            homeRecipe:restoreRecipe(row[7]).homeRecipe
                         }));
                     }
                 }
 
                 let degradedWeek = false;
                 this._cloudPlanTargets = Array.isArray(p.pt) ? p.pt : [];
+                this._cloudPrepSlots = Array.isArray(p.mp) ? p.mp : [];
                 if (cw?.length) {
-                    const hyd = this.hydrateCompactWeek(cw);
-                    if (hyd.hydrated) {
-                        appState.weekPlan = hyd.weekPlan;
+                    if (preview.hydrated) {
+                        appState.weekPlan = preview.weekPlan;
                         this._pendingCompactWeek = null;
+                        this._pendingRevision = null;
                     } else {
                         this._pendingCompactWeek = cw;
+                        this._pendingRevision = { revision: data.revision, localTs: appState.updatedAt };
                         degradedWeek = true;
                     }
                 }
@@ -1123,14 +1254,14 @@ export const CloudSync = {
 
                 if (!degradedWeek) {
                     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(appState)); } catch (e) {}
+                    this._base = saveCloudBase(data.revision, appState.updatedAt);
                 }
                 hooks.onApplyTheme?.(appState.theme, false);
-                setCloudStatus("synced");
+                setCloudStatus(degradedWeek ? "local" : "synced");
                 return true;
             }
-            setCloudStatus("local");
         } catch (e) {
-            setCloudStatus("readError");
+            setCloudStatus(e instanceof CloudSnapshotConflict ? (e.multiple ? "conflictMany" : "conflict") : (restore ? "conflict" : "readError"));
         }
         return false;
     }
@@ -1192,6 +1323,53 @@ export function restoreLegacyBrowserDiary() {
     } catch (_) { return false; }
 }
 
+// Old catalog entries used a different field shape from the rest of the diary.
+// Only repair the exact local entry signature; a cloud-only row may lack the source values.
+function isLegacyCatalogEntry(meal) {
+    return meal?.isCustom === true && meal.isOffPlan === true &&
+        typeof meal.id === "string" && /^prod_\d+_[a-z0-9]*$/.test(meal.id) &&
+        meal.slot === "snack" && typeof meal.title === "string" && Boolean(meal.title.trim());
+}
+
+function repairLegacyCatalogEntries() {
+    let repaired = false;
+    if (!Array.isArray(appState.weekPlan)) return repaired;
+    appState.weekPlan.forEach((day, dayIdx) => {
+        let dayChanged = false;
+        for (const meal of Array.isArray(day?.meals) ? day.meals : []) {
+            if (!isLegacyCatalogEntry(meal)) continue;
+            const put = (object, key, value) => {
+                if (object[key] !== value) {
+                    object[key] = value;
+                    dayChanged = true;
+                }
+            };
+            if (!meal.dishTitle) put(meal, "dishTitle", meal.title);
+            if (!meal.slotKey) put(meal, "slotKey", meal.slot);
+            if (!meal.recipeId) put(meal, "recipeId", "CUSTOM");
+            for (const [key, legacy] of [["protein", "p"], ["fat", "f"], ["carbs", "c"]]) {
+                if (!Number.isFinite(meal[key]) && Number.isFinite(meal[legacy]) && meal[legacy] >= 0) {
+                    put(meal, key, meal[legacy]);
+                }
+            }
+            for (const ing of Array.isArray(meal.ingredients) ? meal.ingredients : []) {
+                if (!ing || !Number.isFinite(ing.grams) || ing.grams <= 0) continue;
+                if (!Number.isFinite(ing.weight)) put(ing, "weight", ing.grams);
+                if (!ing.state) put(ing, "state", "готовый");
+                if (!Number.isFinite(ing.yieldFactor) && ing.rawGrams === ing.cookedGrams && ing.rawGrams === ing.grams) {
+                    put(ing, "yieldFactor", 1);
+                }
+            }
+        }
+        if (dayChanged) {
+            repaired = true;
+            syncDateLogForDay(dayIdx);
+            recordDaySnapshot(dayIdx, getDateStrForWeekDay(dayIdx, appState.weekStartDate));
+        }
+    });
+    return repaired;
+}
+
 export function loadState() {
     const originalState = JSON.parse(JSON.stringify(appState));
     try {
@@ -1221,6 +1399,7 @@ export function loadState() {
             appState.checkIns = [{ date: appState.startedAt, weight: appState.user.weight }];
         }
 
+        const repairedCatalog = repairLegacyCatalogEntries();
         ensureCurrentWeekRollover();
         recalculateStreakDays();
 
@@ -1229,6 +1408,9 @@ export function loadState() {
         }
         syncSelectedDayMeals();
         hooks.rebuildGroceryList?.();
+        if (repairedCatalog) {
+            try { localStorage.setItem(STORAGE_KEY, JSON.stringify(appState)); } catch (_) {}
+        }
         return true;
     } catch (e) {
         for (const key of Object.keys(appState)) delete appState[key];
@@ -1369,7 +1551,7 @@ export async function calculateAccurateProductNutrition(productName, brand = "",
 export function sendTelemetryHeartbeat() {
     const uid = getCurrentTgUserId();
     const url = getWorkerUrl().replace(/\/$/, "");
-    if (!uid || !url) return;
+    if (!appState.user || !uid || !url) return;
     fetchWithTimeout(`${url}/ping`, {
         method: "POST",
         headers: getWorkerHeaders(true),
@@ -1421,6 +1603,16 @@ export async function analyzeFoodPhotoWithAI(imageBase64, hint = "") {
     } catch (e) {
         return { error: "Не удалось связаться с AI-сервером. Проверь сеть и повтори." };
     }
+}
+
+export async function fetchPushPrefs() {
+    const url = getWorkerUrl().replace(/\/$/, "");
+    if (!url || !tg?.initData) return null;
+    try {
+        const response = await fetchWithTimeout(`${url}/user/push-prefs`, { headers: getWorkerHeaders(false) }, 5500);
+        const prefs = response.ok ? (await response.json()).prefs : null;
+        return prefs && ["morningEnabled", "eveningEnabled", "sundayEnabled"].every(key => typeof prefs[key] === "boolean") ? prefs : null;
+    } catch (_) { return null; }
 }
 
 export async function syncPushPrefsToWorker(prefs = {}) {
@@ -1489,14 +1681,14 @@ export async function loadProductCatalog() {
                 brand: r[2] || "",
                 category: depts[r[3]] || "Бакалея и крупы",
                 type: types[r[4]] || "retail",
-                serving_g: r[5] || 100,
+                serving_g: Number.isFinite(r[5]) && r[5] > 0 ? r[5] : null,
                 price_rub: r[6] || 0,
-                kcal100: r[7] || 0,
-                p100: r[8] || 0,
-                f100: r[9] || 0,
-                c100: r[10] || 0,
+                kcal100: Number.isFinite(r[7]) && r[7] >= 0 ? r[7] : null,
+                p100: Number.isFinite(r[8]) && r[8] >= 0 ? r[8] : null,
+                f100: Number.isFinite(r[9]) && r[9] >= 0 ? r[9] : null,
+                c100: Number.isFinite(r[10]) && r[10] >= 0 ? r[10] : null,
                 fiber100: r[11] ?? null,
-                _search: `${r[1]} ${r[2] || ""}`.toLowerCase()
+                _search: `${r[1]} ${r[2] || ""} ${depts[r[3]] || ""}`.toLowerCase()
             }));
             store.PRODUCT_CATALOG = items;
             store.PRODUCT_CATALOG_LOADED = true;

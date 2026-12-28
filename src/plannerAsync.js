@@ -1,10 +1,10 @@
-import { appState, store, runWithLoader } from "./storage.js";
+import { appState, store, runWithLoader, saveState, syncSelectedDayMeals } from "./storage.js";
 import { familyStore } from "./family.js";
-import { commitWeeklyPlan, computeWeeklyPlanSteps } from "./planner.js";
-import { getTodayStr } from "./math.js";
+import { buildMealsForOneDay, commitWeeklyPlan, computeWeeklyPlanSteps, rebuildGroceryList } from "./planner.js";
+import { getTodayStr, validateUserExclusions } from "./math.js";
 
 const inputKeys = ["user", "targets", "activeTargets", "weekPlan", "pinnedSlots",
-    "dailyHistory", "weightHistory", "weeklyBudgetRub", "optimizeOverlap"];
+    "dailyHistory", "weightHistory", "weeklyBudgetRub", "optimizeOverlap", "weekStartDate"];
 const localInputs = () => Object.fromEntries(inputKeys.map(key => [key, appState[key]]));
 
 function takeSnapshot(overrides, seed) {
@@ -23,7 +23,7 @@ function takeSnapshot(overrides, seed) {
     };
 }
 
-function computeInWorker({ inputs, recipes, family, pro, seed }) {
+function computeInWorker({ inputs, recipes, family, pro, seed }, dayIndex) {
     if (typeof Worker !== "function") return Promise.resolve(null);
     return new Promise((resolve, reject) => {
         let worker;
@@ -45,15 +45,18 @@ function computeInWorker({ inputs, recipes, family, pro, seed }) {
         };
         worker.onerror = () => finish(resolve, null);
         worker.onmessageerror = () => finish(resolve, null);
-        try { worker.postMessage({ inputs, recipes, family, pro, seed }); }
+        try { worker.postMessage({ inputs, recipes, family, pro, seed, dayIndex }); }
         catch (_) { finish(resolve, null); }
     });
 }
 
 // A browser that cannot start a module worker can still yield between days.
 // Only the synchronous slice observes the snapshot; live state is restored before yielding.
-async function computeCooperatively(snapshot) {
-    const steps = computeWeeklyPlanSteps();
+async function computeCooperatively(snapshot, dayIndex) {
+    const steps = dayIndex == null ? computeWeeklyPlanSteps() : (function* () {
+        const meals = buildMealsForOneDay(dayIndex, snapshot.seed);
+        return { day: { ...appState.weekPlan[dayIndex], meals }, trainingDays: appState.user.trainingDays };
+    })();
     for (;;) {
         await new Promise(resolve => setTimeout(resolve, 0));
         const before = localInputs();
@@ -76,14 +79,29 @@ async function computeCooperatively(snapshot) {
     }
 }
 
+let checkedExclusions;
+export function getPlanExclusionError(text) {
+    const value = String(text || "").trim();
+    if (!value) return "";
+    const recipes = store.MASTER_RECIPES_DB;
+    if (checkedExclusions?.value === value && checkedExclusions.recipes === recipes) return checkedExclusions.error;
+    const result = validateUserExclusions(value, recipes);
+    const error = result.ok ? "" : "Не удалось однозначно распознать все исключения. Укажи конкретные продукты, например: «без яиц и сои, помидоры». Меню не изменено.";
+    checkedExclusions = { value, recipes, error };
+    return error;
+}
+
 let planning = false;
-export async function generateWeeklyPlanInBackground(overrides = {}, seed = store.variationSeed) {
+async function generatePlanInBackground(overrides, seed, dayIndex = null) {
     if (planning) throw new Error("Меню уже создаётся. Дождитесь результата.");
+    if (dayIndex != null && (!Number.isInteger(dayIndex) || !appState.weekPlan?.[dayIndex])) return false;
     planning = true;
     try {
         for (let attempt = 0; attempt < 2; attempt++) {
+            const error = getPlanExclusionError((overrides.user || appState.user)?.preferencesText);
+            if (error) throw new Error(error);
             const snapshot = takeSnapshot(overrides, seed);
-            const result = await computeInWorker(snapshot) || await computeCooperatively(snapshot);
+            const result = await computeInWorker(snapshot, dayIndex) || await computeCooperatively(snapshot, dayIndex);
             const latest = takeSnapshot(overrides, seed);
             if (latest.unchanged !== snapshot.unchanged) throw new Error("Данные изменились во время расчёта. Повторите действие.");
             if (latest.recipes !== snapshot.recipes && !attempt) continue;
@@ -91,21 +109,47 @@ export async function generateWeeklyPlanInBackground(overrides = {}, seed = stor
             Object.assign(appState, overrides);
             if (result?.trainingDays !== undefined) appState.user.trainingDays = result.trainingDays;
             store.variationSeed = seed;
-            commitWeeklyPlan(result);
-            return;
+            if (dayIndex == null) commitWeeklyPlan(result);
+            else {
+                // Rebuilding one day intentionally chooses its own dishes; a prior
+                // weekly prep-relaxation notice no longer describes this day.
+                const nextDay = result.day;
+                delete nextDay.mealPrepRelaxedSlots;
+                appState.weekPlan[dayIndex] = nextDay;
+                syncSelectedDayMeals();
+                rebuildGroceryList();
+                saveState();
+            }
+            return true;
         }
     } finally {
         planning = false;
     }
 }
 
+export function generateWeeklyPlanInBackground(overrides = {}, seed = store.variationSeed) {
+    return generatePlanInBackground(overrides, seed);
+}
+
+export function generateDailyPlanInBackground(dayIndex, seed = store.variationSeed) {
+    return generatePlanInBackground({}, seed, dayIndex);
+}
+
 let loadingPlan = false;
-export async function runWeeklyPlanWithLoader(text, overrides = {}, seed = store.variationSeed) {
+async function runPlanWithLoader(text, task) {
     if (loadingPlan) throw new Error("Меню уже создаётся. Дождитесь результата.");
     loadingPlan = true;
     try {
-        await runWithLoader(text, () => generateWeeklyPlanInBackground(overrides, seed), { timeoutMs: 195000 });
+        return await runWithLoader(text, task, { timeoutMs: 195000 });
     } finally {
         loadingPlan = false;
     }
+}
+
+export function runWeeklyPlanWithLoader(text, overrides = {}, seed = store.variationSeed) {
+    return runPlanWithLoader(text, () => generateWeeklyPlanInBackground(overrides, seed));
+}
+
+export function runDailyPlanWithLoader(text, dayIndex, seed = store.variationSeed) {
+    return runPlanWithLoader(text, () => generateDailyPlanInBackground(dayIndex, seed));
 }

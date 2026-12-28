@@ -5,7 +5,7 @@ import { launchBrowser } from './browser.mjs';
 
 // No external service is contacted and no real Telegram/user data is used.
 test('mocked Telegram: onboarding, core interactions and responsive layouts', { timeout: 120000 }, async () => {
-  const server = await createServer({ configFile: false, optimizeDeps: { noDiscovery: true }, server: { host: '127.0.0.1', port: 0 }, appType: 'spa' });
+  const server = await createServer({ configFile: false, optimizeDeps: { noDiscovery: true }, server: { host: '127.0.0.1', port: 0, watch: null, hmr: false }, appType: 'spa' });
   await server.listen();
   const port = server.httpServer.address().port;
   const base = `http://127.0.0.1:${port}`;
@@ -157,21 +157,24 @@ test('mocked Telegram: onboarding, core interactions and responsive layouts', { 
       await page.locator('#nx-c-pd').check();
       await page.locator('#nx-quiz-primary-btn').click();
       await page.locator('#main-view').waitFor({ state: 'visible', timeout: 30000 });
+      // The guide is scheduled after the wizard completes; dismiss it when it actually appears.
       const guide = page.locator('#nx-niko-stage-secondary');
       await guide.waitFor({ state: 'visible', timeout: 4000 }).catch(() => {});
       if (await guide.isVisible()) await guide.click();
-
       const state = await page.evaluate(() => JSON.parse(localStorage.getItem('nutrix_v8_state:tg:12345')));
       assert.equal(state.user.isVegan, vegan);
       assert.equal(state.weekPlan.length, 7);
       assert.ok(state.weekPlan.every(day => day.meals.length > 0));
       await page.evaluate(() => openStoreMode());
-      const bought = await page.evaluate(() => {
+      const bought = await page.evaluate(async () => {
+        const { getGroceryPurchaseRow } = await import('/src/planner.js');
         const row = document.querySelector('#store-items-list .store-item-row');
         const name = row.querySelector('.store-item-title').firstChild.textContent;
+        const item = getGroceryPurchaseRow(name);
         row.click();
         closeStoreMode();
-        return JSON.parse(localStorage.getItem('nutrix_v8_state:tg:12345')).checkedGroceries[name];
+        const saved = JSON.parse(localStorage.getItem('nutrix_v8_state:tg:12345'));
+        return saved.groceryPurchases[`personal:${saved.weekStartDate}`][`i:${item.id}`] === item.purchase.neededGrams;
       });
       assert.equal(bought, true, 'exiting immediately after a tap must preserve the purchase');
       const mismatches = await page.evaluate(async () => {
@@ -212,6 +215,19 @@ test('mocked Telegram: onboarding, core interactions and responsive layouts', { 
       await page.locator('#pref-less').fill('грибы');
       await page.locator('#pref-meal-count').selectOption('3');
       await page.locator('#pref-cook-time').selectOption('30');
+      if (!vegan) {
+        await page.locator('#pref-exclusions').fill('бананы');
+        await page.locator('a[href="#meal-plan-settings-card"]').click();
+        const budget = page.locator('#plan-mode-grid [data-mode="budget"]');
+        await budget.click();
+        await page.waitForFunction(() => document.querySelector('#plan-mode-grid [data-mode="budget"]')?.getAttribute('aria-pressed') === 'true', null, { timeout: 50000 });
+        await page.locator('a[href="#meal-preferences-card"]').click();
+        assert.equal(await page.locator('#pref-favorites').inputValue(), 'гречка, яблоко');
+        assert.equal(await page.locator('#pref-less').inputValue(), 'грибы');
+        assert.equal(await page.locator('#pref-exclusions').inputValue(), 'бананы');
+        assert.equal(await page.locator('#pref-meal-count').inputValue(), '3');
+        assert.equal(await page.locator('#pref-cook-time').inputValue(), '30');
+      }
       await page.locator('#meal-pref-save').click();
       await page.waitForFunction(() => {
         const data = JSON.parse(localStorage.getItem('nutrix_v8_state:tg:12345'));
@@ -227,8 +243,19 @@ test('mocked Telegram: onboarding, core interactions and responsive layouts', { 
       assert.deepEqual(saved.state.user.favoriteFoods, ['гречка','яблоко']);
       assert.equal(saved.state.user.mealsCount, 3);
       assert.equal(saved.state.user.preferredCookMinutes, 30);
+      if (!vegan) assert.equal(saved.state.user.preferencesText, 'бананы');
       assert.ok(saved.state.weekPlan[0].meals.some(m => m.eaten && m.dishTitle === eatenBefore));
       assert.ok(!saved.cloud.nx_p.includes('favoriteFoods'));
+      assert.match(await page.locator('#meal-pref-note').textContent(), /Блюд с любимыми продуктами: [1-9]/);
+      assert.equal(await page.locator('#tab-progress #menu-regenerate-week').count(), 0);
+      assert.equal(await page.locator('#tab-meal-settings #menu-regenerate-week').count(), 1);
+      if (!vegan) {
+        const goodPreferences = saved.state.user.preferencesText;
+        await page.locator('#pref-exclusions').fill('проверь позже ???');
+        await page.locator('#meal-pref-save').click();
+        assert.match(await page.locator('#meal-pref-error').textContent(), /Не удалось однозначно распознать/);
+        assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('nutrix_v8_state:tg:12345')).user.preferencesText), goodPreferences);
+      }
       await page.evaluate(() => openMenuSettingsModal());
       assert.equal(await page.locator('#pref-favorites').inputValue(), 'гречка, яблоко');
       await page.evaluate(() => switchTab('nutrition'));
@@ -242,6 +269,22 @@ test('mocked Telegram: onboarding, core interactions and responsive layouts', { 
       await page.waitForTimeout(300);
       assert.ok(await page.locator('#recipes-catalog-list .nx-cat-row').count() > 0);
       assert.ok(await page.locator('#recipes-catalog-list .nx-bad-badge').count() > 0);
+      if (!vegan) {
+        const readProfile = () => page.evaluate(() => JSON.parse(localStorage.getItem('nutrix_v8_state:tg:12345')));
+        const before = await readProfile();
+        await page.evaluate(() => { openQuickQuiz(); quizSelectGoal('bulk'); });
+        for (let step = 0; step < 3; step++) await page.locator('#nx-quiz-primary-btn').click();
+        await page.locator('#nx-c-offer').check();
+        await page.locator('#nx-c-pd').check();
+        await page.locator('#nx-quiz-primary-btn').click();
+        await page.locator('#nx-quiz-overlay').waitFor({ state: 'hidden', timeout: 30000 });
+        const after = await readProfile();
+        assert.equal(after.user.goal, 'bulk');
+        assert.ok(after.idealTargets.dailyKcal > before.activeTargets.dailyKcal);
+        assert.ok(after.activeTargets.dailyKcal > before.activeTargets.dailyKcal,
+          'a regenerated plan cannot keep the unchanged active goal from the old quick quiz');
+        assert.equal(after.targets.dailyKcal, after.activeTargets.dailyKcal);
+      }
       await page.evaluate(() => { openProModal(); closeProModal(); openFamilyModal(); closeModal('family-modal'); openSupportModal(); closeSmartModal(); openWaterModal(); closeModal('water-modal'); });
       assert.deepEqual(errors, []);
       await ctx.close();

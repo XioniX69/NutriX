@@ -1,4 +1,6 @@
-import { scoreTastePreferences } from "./taste.js";
+import { groceryIdentity, groceryAmount, groceryCredit, groceryCreditKey, remainingGroceryCredit, familyGroceryPrefix, familyGroceryAmount } from "./groceryLedger.js";
+import { scoreTastePreferences, favoriteMatchCount } from "./taste.js";
+import { restoreRecipe } from "./homeRecipe.js";
 /* =========================================================================
    NUTRIX v10 — src/planner.js
    Мульти-режимы, разнообразие и ротация белков, оптимизация БЖУ,
@@ -13,6 +15,7 @@ import {
     getTodayDayIndex,
     getWeekStartDateStr,
     getDateStrForWeekDay,
+    getTodayStr,
     inferYieldFactor,
     eggPortionStep,
     toRawStoreGrams,
@@ -42,7 +45,9 @@ import {
     isFamilyActive,
     isSlotSharedInFamily,
     isMeEatingOut,
-    userForSlot
+    getPersonalGroceryConsumption,
+    userForSlot,
+    isHeldPlanMeal
 } from "./family.js";
 
 const EXOTIC_KEYWORDS = ["амарант", "тахини", "сейтан", "артишок", "ткемали", "конопл", "су-вид", "поке", "эдамаме", "чиа", "киноа", "креветк", "кальмар", "парфе", "матча", "страчателл", "краб", "осьминог"];
@@ -54,7 +59,7 @@ const PREMIUM_KEYWORDS = ["лосос", "сёмг", "форел", "кревет"
 // The ranking bonus is smaller than the weekly repeat penalties.
 const FAMILIAR_SCORE_BONUS = 36;
 const FAMILIAR_MENU_TARGET = 0.8;
-const FAMILIAR_MENU_BUFFER_TARGET = 0.85;
+const FAMILIAR_MENU_BUFFER_TARGET = 0.90;
 const MIN_FAMILIAR_SWAP_POOL = 3;
 
 export function getUserPlanModes(user) {
@@ -120,23 +125,46 @@ export function filterMasterRecipesForUser(slotKey, user, excludeId = null, { in
     };
     const allowedTypes = slotMap[slotKey] || ["Обед"];
     const effectiveUser = userForSlot(slotKey, user);
+    const quick = getUserPlanModes(user).includes("quick");
+    const eligible = r => (r.recipe_id !== excludeId)
+        && hasUsableRecipeNutrition(r)
+        && (!quick || isQuickRecipe(r))
+        && recipeMatchesMenuStyle(r, user)
+        && recipeMatchesUserConstraints(r, effectiveUser);
 
     const filtered = store.MASTER_RECIPES_DB.filter(r => {
-        if (!hasUsableRecipeNutrition(r)) return false;
-        if (excludeId && r.recipe_id === excludeId) return false;
         if (!allowedTypes.includes(r.meal_type)) {
             const otherMain = slotKey === "lunch" ? "Ужин" : slotKey === "dinner" ? "Обед" : null;
             if (!includeFamiliarMain || r.meal_type !== otherMain || !familiarFits(r, user)) return false;
         }
-        return recipeMatchesUserConstraints(r, effectiveUser);
+        return eligible(r);
     });
-    if (filtered.length > 0) return filtered;
+    // Extend across meal types only; never bypass ingredients or cooking time.
+    return filtered.length ? filtered : store.MASTER_RECIPES_DB.filter(eligible);
+}
 
-    const anySafe = store.MASTER_RECIPES_DB.filter(r => r.recipe_id !== excludeId && hasUsableRecipeNutrition(r) && recipeMatchesUserConstraints(r, effectiveUser));
-    if (anySafe.length > 0) return anySafe;
+const UNCOMMON_FOOD = /амарант|тахини|сейтан|артишок|ткемали|конопл|су[- ]вид|поке|эдамаме|чиа|киноа|креветк|кальмар|парфе|матча|страчателл|краб|осьминог|папай|личи|фейхоа|маракуй|кимчи|мисо|лосось терияки|нори|васаби|лемонграсс|галангал|тамаринд/u;
+const UNUSUAL_DISH = /(?:^|[^а-яё])(?:хумус|фалафел|кесадиль|тако|буррито|фо бо|том ям|пад тай|рам[еэ]н|кацу|севич|ризотто|гуакомоле|гуакамоле)/u;
+const BASICS = /^(?:вода|соль|перец ч[её]рный|перец молотый|масло подсолнечное|подсолнечное масло|лавровый лист)(?:$|\s|\()/iu;
+const uncommonRecipes = new WeakMap();
 
-    // Никогда не обходить ограничения, даже если подходящих рецептов нет.
-    return [];
+export function isUnusualRecipe(recipe) {
+    if (!recipe) return false;
+    if (!uncommonRecipes.has(recipe)) {
+        const title = String(recipe.title_ru || recipe.dishTitle || "").toLowerCase();
+        uncommonRecipes.set(recipe, UNUSUAL_DISH.test(title) || UNCOMMON_FOOD.test(title)
+            || (recipe.ingredients || []).some(i => UNCOMMON_FOOD.test(String(i.name).toLowerCase())));
+    }
+    return uncommonRecipes.get(recipe);
+}
+
+export function recipeMatchesMenuStyle(recipe, user) {
+    if (user?.cuisineStyle !== "simple") return true;
+    const minutes = Number(recipe?.total_time_min);
+    const ingredients = Array.isArray(recipe?.ingredients) ? recipe.ingredients : [];
+    return Number.isFinite(minutes) && minutes > 0 && minutes <= 30
+        && ingredients.filter(i => !BASICS.test(String(i.name))).length <= 7
+        && !isUnusualRecipe(recipe);
 }
 
 export function classifyRecipeComplexity(recipe) {
@@ -188,12 +216,17 @@ export function excludeSameDish(recipes, meal) {
     return recipes.filter(recipe => !hasDish(current, recipe));
 }
 
+export function isQuickRecipe(recipe) {
+    const minutes = Number(recipe?.total_time_min);
+    return Number.isFinite(minutes) && minutes > 0 && minutes <= 20;
+}
+
 // A plan mode can rule a familiar dish out: a premium price tier in budget mode, a long cooking time in quick mode.
 function familiarFits(recipe, user) {
     if (!recipe?.is_familiar) return false;
     const modes = getUserPlanModes(user);
     if (modes.includes("budget") && (Number(recipe.price_tier) || 0) >= 2) return false;
-    if (modes.includes("quick") && (Number(recipe.total_time_min) || 20) > 20) return false;
+    if (modes.includes("quick") && !isQuickRecipe(recipe)) return false;
     return true;
 }
 
@@ -290,7 +323,7 @@ export function scoreRecipeForUser(recipe, user) {
         else if (complexity === "exotic") score -= 18;
         if ((recipe.total_time_min || 20) <= 18) score += 8;
     } else if (style === "exotic") {
-        if (complexity === "exotic") score += 26;
+        if (isUnusualRecipe(recipe)) score += 48;
         else if (complexity === "simple") score -= 8;
     }
 
@@ -387,7 +420,7 @@ export function scoreRecipeWithModeAndOverlap(
     }
 
     // Аккуратный бонус за общие базовые ингредиенты (не перевешивает анти-повтор!)
-    const overlapOn = appState.optimizeOverlap !== false || modes.includes("budget") || modes.includes("mealprep");
+    const overlapOn = appState.optimizeOverlap !== false;
     if (overlapOn && activeWindowIngs && activeWindowIngs.size > 0) {
         const roots = base.roots;
         const shared = roots.filter(r => activeWindowIngs.has(r)).length;
@@ -504,12 +537,22 @@ export function isSlotPinned(slotName) {
     return Boolean(slotName && appState.pinnedSlots && appState.pinnedSlots[slotName]);
 }
 
+function buildDatedPin(pinSpec, dayIdx, ...args) {
+    const date = getDateStrForWeekDay(dayIdx, appState.weekStartDate);
+    const recipeId = pinSpec?.dateOverrides?.[date];
+    const allowedByQuick = recipeId && (!getUserPlanModes(appState.user).includes("quick")
+        || isQuickRecipe(store.MASTER_RECIPES_DB.find(recipe => recipe.recipe_id === recipeId) || {}));
+    const datedMeal = recipeId && allowedByQuick && buildPinnedMealForSlot({ recipeId }, ...args);
+    return datedMeal ? { ...datedMeal, isPinned: false } : buildPinnedMealForSlot(pinSpec, ...args);
+}
+
 export function buildPinnedMealForSlot(pinSpec, slotName, slotKey, mealId, targetKcal) {
     if (!pinSpec) return null;
     if (pinSpec.isCustom) {
         // Пользовательское закрепление тоже проходит текстовые ограничения.
         // Одного названия недостаточно для проверки состава и аллергенов.
-        if (!recipeMatchesUserConstraints({ title_ru: pinSpec.dishTitle || "", ingredients: [{ name: pinSpec.dishTitle || "" }] }, userForSlot(slotKey))) return null;
+        const recipe = restoreRecipe(pinSpec.homeRecipe);
+        if (!recipeMatchesUserConstraints({ title_ru: pinSpec.dishTitle || "", ingredients: recipe.ingredients || [{ name: pinSpec.dishTitle || "" }] }, userForSlot(slotKey))) return null;
         const w = Number(pinSpec.weight) || 250;
         return {
             id: mealId,
@@ -535,11 +578,12 @@ export function buildPinnedMealForSlot(pinSpec, slotName, slotKey, mealId, targe
             isExtra: false,
             isPinned: true,
             ingredients: [{ name: pinSpec.dishTitle, weight: w, state: "готовый", dept: "Собственные блюда", yieldFactor: 1.0 }],
+            ...recipe,
             stepsStructured: []
         };
     }
     const master = store.MASTER_RECIPES_DB.find(r => r.recipe_id === pinSpec.recipeId);
-    if (!master || !recipeMatchesUserConstraints(master, userForSlot(slotKey))) return null;
+    if (!master || !recipeMatchesMenuStyle(master, appState.user) || !recipeMatchesUserConstraints(master, userForSlot(slotKey))) return null;
     const scaled = scaleMasterRecipeToMeal(master, slotName, slotKey, mealId, targetKcal);
     scaled.isPinned = true;
     return scaled;
@@ -840,7 +884,9 @@ export function optimizeDayMealsForMacros(dayIdx, dist, dayT, slotCandidates, lo
     });
     const selected = dist.map((_, i) => {
         if (lockedMealsMap[i]) return { meal: lockedMealsMap[i], rank: 0, title: dishTitleKey(lockedMealsMap[i]) };
-        if (!choices[i].length) throw new Error("Нет блюд, подходящих под выбранные ограничения. Измените исключения и попробуйте снова.");
+        if (!choices[i].length) throw new Error(appState.user?.cuisineStyle === "simple"
+            ? "Не нашлось простых блюд с этими ограничениями. Попробуй стиль «Сбалансированный»: исключения сохранятся."
+            : "Нет блюд, подходящих под выбранные ограничения. Измените исключения и попробуйте снова.");
         return choices[i][0];
     });
     // Кэши ограничены одним днём: данные блюд не меняются до завершения поиска.
@@ -1133,7 +1179,9 @@ function planFromRankedPools(dayIdx, dist, dayT, pools, locked, seed, usedWeek, 
     const plan = source => planFromPools(dayIdx, dist, dayT, source, locked, seed, usedWeek, extras);
     const seen = new Set(usedWeek);
     Object.values(locked).concat(extras).forEach(m => markDish(seen, m));
-    const preferred = pools.map(pool => pool.filter(recipe => familiarFits(recipe, appState.user)));
+    const exotic = appState.user?.cuisineStyle === "exotic";
+    const diverse = getUserPlanModes(appState.user).includes("diverse");
+    const preferred = pools.map(pool => pool.filter(recipe => exotic ? isUnusualRecipe(recipe) : familiarFits(recipe, appState.user)));
     const constrained = preferred.map((pool, i) => pool.length && pool.length < pools[i].length ? i : -1).filter(i => i >= 0);
     if (!constrained.length) return plan(pools);
     const fresh = preferred.map(pool => pool.filter(recipe => !hasDish(seen, recipe)));
@@ -1141,12 +1189,20 @@ function planFromRankedPools(dayIdx, dist, dayT, pools, locked, seed, usedWeek, 
     const rate = meals => ({
         meals, error: dayTargetError(meals.concat(extras), dayT),
         familiar: meals.filter((meal, i) => !locked[i] && familiarIds.has(baseDishId(meal))).length,
+        favorite: appState.user?.favoriteFoods?.length ? meals.reduce((sum, meal, i) => sum + (locked[i] ? 0 : favoriteMatchCount(meal, appState.user)), 0) : 0,
         repeats: meals.filter((meal, i) => !locked[i] && hasDish(seen, meal)).length,
         alike: hasAlikeDishes(meals)
     });
-    const better = (a, b) => !b || a.error < b.error || a.error === b.error &&
-        (a.familiar > b.familiar || a.familiar === b.familiar &&
-            (a.repeats < b.repeats || a.repeats === b.repeats && !a.alike && b.alike));
+    const better = (a, b) => {
+        if (!b || a.error !== b.error) return !b || a.error < b.error;
+        if (diverse) {
+            if (a.repeats !== b.repeats) return a.repeats < b.repeats;
+            if (a.alike !== b.alike) return !a.alike;
+        }
+        return a.familiar > b.familiar || a.familiar === b.familiar &&
+            (a.favorite > b.favorite || a.favorite === b.favorite &&
+                (a.repeats < b.repeats || a.repeats === b.repeats && !a.alike && b.alike));
+    };
     let best = null;
     const tryPlan = source => {
         const result = rate(plan(source));
@@ -1154,16 +1210,43 @@ function planFromRankedPools(dayIdx, dist, dayT, pools, locked, seed, usedWeek, 
         return result;
     };
     const narrow = pools.map((pool, i) => fresh[i].length ? fresh[i] : pool);
+    const finish = () => {
+        if (diverse && best.repeats > 0) {
+            const unused = pools.map(pool => {
+                const freshPool = pool.filter(recipe => !hasDish(seen, recipe));
+                return freshPool.length ? freshPool : pool;
+            });
+            tryPlan(unused);
+        }
+        if (!best.error && appState.user?.favoriteFoods?.length) {
+            // Search one or two automatic slots with desired ingredients. The comparator
+            // still ranks exact nutrition and preserving the chosen cuisine first.
+            const wishlist = pools.map((pool, i) => {
+                const first = narrow[i];
+                const favorites = first.filter(recipe => favoriteMatchCount(recipe, appState.user) > 0);
+                return { i, favorites };
+            }).filter(({ i, favorites }) => favorites.length
+                && !locked[i] && !favoriteMatchCount(best.meals[i], appState.user))
+                .sort((a, b) => b.favorites.length - a.favorites.length);
+            for (const { i, favorites } of wishlist.slice(0, 2)) {
+                const candidate = narrow.slice();
+                candidate[i] = favorites;
+                const trial = rate(plan(candidate));
+                if (trial.repeats <= Math.max(1, best.repeats + 1) && better(trial, best)) best = trial;
+            }
+        }
+        return best.meals;
+    };
     const automaticSlots = dist.length - Object.keys(locked).length;
     const dayGoal = Math.ceil(automaticSlots * FAMILIAR_MENU_TARGET);
     // Find an exact fit with fresh familiar dishes before allowing ordinary alternatives.
     const first = tryPlan(narrow);
-    if (!first.error && first.familiar >= dayGoal) return best.meals;
+    if (!first.error && first.familiar >= dayGoal) return finish();
     const released = constrained.filter(i => narrow[i] !== pools[i]).sort((a, b) => preferred[a].length - preferred[b].length);
     for (const i of first.error ? released : []) {
         const mixed = narrow.slice();
         mixed[i] = pools[i];
-        if (!tryPlan(mixed).error && best.familiar >= dayGoal) return best.meals;
+        if (!tryPlan(mixed).error && best.familiar >= dayGoal) return finish();
     }
     const mixed = narrow.slice();
     for (const i of released.slice(0, 2)) mixed[i] = pools[i];
@@ -1173,7 +1256,7 @@ function planFromRankedPools(dayIdx, dist, dayT, pools, locked, seed, usedWeek, 
     }
     // A small buffer makes up for days where exact portions require ordinary dishes.
     // Permit one additional weekly repeat in a day only if the familiar count is lagging.
-    const softTarget = automaticSlots * FAMILIAR_MENU_BUFFER_TARGET;
+    const softTarget = automaticSlots * (exotic ? FAMILIAR_MENU_TARGET : FAMILIAR_MENU_BUFFER_TARGET);
     const minimum = Math.ceil((dayIdx + 1) * softTarget) - Math.ceil(dayIdx * softTarget);
     if (best.familiar < minimum) {
         const shortages = preferred.map((pool, i) => ({ i, size: fresh[i].length, pool }))
@@ -1187,8 +1270,24 @@ function planFromRankedPools(dayIdx, dist, dayT, pools, locked, seed, usedWeek, 
             if (trial.repeats <= Math.max(1, before.repeats + 1) && better(trial, before)) best = trial;
             if (!best.error && best.familiar >= minimum) break;
         }
+        // Single-slot retries cannot find a fit that needs changes to two slots.
+        // Try the combined familiar pools once, keeping the repeat and nutrition guards.
+        if (best.familiar < minimum && preferred.some((pool, i) => pool.length > fresh[i].length)) {
+            const allFamiliar = pools.map((pool, i) => preferred[i].length ? preferred[i] : pool);
+            // Keep the ordinary dish in its current slot; search coordinated
+            // replacements in the other slots without relaxing the daily target.
+            const ordinary = best.meals.map((meal, i) => !locked[i] && !familiarIds.has(baseDishId(meal)) ? i : -1)
+                .filter(i => i >= 0 && allFamiliar[i] !== pools[i]);
+            for (const i of ordinary.slice(0, 2)) {
+                const candidate = allFamiliar.slice();
+                candidate[i] = pools[i];
+                const trial = rate(plan(candidate));
+                if (trial.repeats <= Math.max(1, best.repeats + 1) && better(trial, best)) best = trial;
+                if (!best.error && best.familiar >= minimum) break;
+            }
+        }
     }
-    return best.meals;
+    return finish();
 }
 
 export function buildMealsForOneDay(dayIdx, seed = 0, migrationTarget = null) {
@@ -1224,8 +1323,18 @@ export function buildMealsForOneDay(dayIdx, seed = 0, migrationTarget = null) {
     const preservedEaten = new Set();
 
     const rankedPools = dist.map((slotObj, mIdx) => {
-        const existing = existingMeals.find(m => !m.isOffPlan && !m.isExtra && !preservedEaten.has(m)
-            && (migrationTarget ? m.name === slotObj.name && isSavedChoice(m) : m.eaten && m.slotKey === slotObj.slot));
+        const eligibleExisting = meal => {
+            if (meal.isOffPlan || meal.isExtra || preservedEaten.has(meal)) return false;
+            if (migrationTarget) return meal.name === slotObj.name && isSavedChoice(meal);
+            if (meal.eaten || meal.prepared) return meal.slotKey === slotObj.slot;
+            if (meal.name !== slotObj.name || !(meal.isCustom || meal.ingredients?.some(ing => ing.originalSnapshot))) return false;
+            const source = store.MASTER_RECIPES_DB.find(recipe => recipe.recipe_id === meal.recipeId);
+            const realized = { ...source, title_ru: meal.dishTitle, ingredients: meal.ingredients || [] };
+            return recipeMatchesUserConstraints(realized, userForSlot(slotObj.slot, user));
+        };
+        // Prefer actual consumed records over a manual choice in the same slot.
+        const existing = (!migrationTarget && existingMeals.find(m => m.eaten && eligibleExisting(m)))
+            || existingMeals.find(eligibleExisting);
         if (existing) {
             preservedEaten.add(existing);
             lockedMealsMap[mIdx] = existing;
@@ -1235,7 +1344,7 @@ export function buildMealsForOneDay(dayIdx, seed = 0, migrationTarget = null) {
         const pinSpec = appState.pinnedSlots?.[slotObj.name];
         if (pinSpec) {
             const mKcal = Math.max(150, Math.round(dayT.dailyKcal * slotObj.share));
-            const pinnedMeal = buildPinnedMealForSlot(pinSpec, slotObj.name, slotObj.slot, `day_${dayIdx}_meal_${mIdx + 1}`, mKcal);
+            const pinnedMeal = buildDatedPin(pinSpec, dayIdx, slotObj.name, slotObj.slot, `day_${dayIdx}_meal_${mIdx + 1}`, mKcal);
             if (pinnedMeal) {
                 lockedMealsMap[mIdx] = pinnedMeal;
                 markDish(usedWeek, pinnedMeal);
@@ -1250,12 +1359,21 @@ export function buildMealsForOneDay(dayIdx, seed = 0, migrationTarget = null) {
         );
     });
 
-    const extras = existingMeals.filter(m => m.isOffPlan || m.isExtra || (m.eaten && !preservedEaten.has(m)));
+    const extras = existingMeals.filter(m => m.isOffPlan || m.isExtra || ((m.eaten || m.prepared) && !preservedEaten.has(m)));
     const meals = planFromRankedPools(dayIdx, dist, dayT, rankedPools, lockedMealsMap, seed, usedWeek, extras.filter(m => !m.isOffPlan && !m.isExtra));
     if (!migrationTarget && appState.weekPlan?.[dayIdx]) {
         appState.weekPlan[dayIdx].planTarget = planTargetForDay(dayT, isPro ? "autopilot" : "profile");
     }
     return meals.concat(extras);
+}
+
+// A few grams from integer portion rounding do not justify losing a useful prep pair.
+function hasMeaningfulPlanMiss(meals, target) {
+    const goals = { kcal: target.dailyKcal, protein: target.protein, fat: target.fat, carbs: target.carbs };
+    return Object.entries(goals).some(([key, goal]) => {
+        const actual = meals.reduce((sum, meal) => sum + (Number(meal[key]) || 0), 0);
+        return Math.abs(actual - goal) > Math.max(key === "kcal" ? 50 : 3, goal * (key === "kcal" ? 0.05 : 0.1));
+    });
 }
 
 export function* computeWeeklyPlanSteps() {
@@ -1292,8 +1410,16 @@ export function* computeWeeklyPlanSteps() {
         const todayProteins = new Set();
 
         const lockedMealsMap = {};
+        const prepSlots = [];
+        const rankSlot = (slotObj, mIdx) => {
+            const seedHash = (store.variationSeed + 1) * 37 + dayIdx * 13 + mIdx * 7;
+            if (!eligible.has(slotObj.slot)) eligible.set(slotObj.slot, filterMasterRecipesForUser(slotObj.slot, user, null, { includeFamiliarMain: true }));
+            return rankRecipesOnce(eligible.get(slotObj.slot), recipe =>
+                scoreRecipeWithModeAndOverlap(recipe, user, windowAnchors[winIdx], usedWeek, prevDayIds, weekProteinCounts, todayProteins, seedHash, weekScores)
+                + (isPro ? scoreRecipeMicronutrientBonus(recipe, weekMicroHits, dayIdx + 1) : 0));
+        };
         const rankedPools = dist.map((slotObj, mIdx) => {
-            const existing = existingMeals.find(m => m.eaten && !m.isOffPlan && !m.isExtra && m.slotKey === slotObj.slot && !preservedEaten.has(m));
+            const existing = existingMeals.find(m => (m.eaten || m.prepared) && !m.isOffPlan && !m.isExtra && m.slotKey === slotObj.slot && !preservedEaten.has(m));
             if (existing) {
                 preservedEaten.add(existing);
                 lockedMealsMap[mIdx] = existing;
@@ -1304,7 +1430,7 @@ export function* computeWeeklyPlanSteps() {
             const pinSpec = appState.pinnedSlots?.[slotObj.name];
             if (pinSpec) {
                 const mKcal = Math.max(150, Math.round(dayT.dailyKcal * slotObj.share));
-                const pinnedMeal = buildPinnedMealForSlot(pinSpec, slotObj.name, slotObj.slot, `day_${dayIdx}_meal_${mIdx + 1}`, mKcal);
+                const pinnedMeal = buildDatedPin(pinSpec, dayIdx, slotObj.name, slotObj.slot, `day_${dayIdx}_meal_${mIdx + 1}`, mKcal);
                 if (pinnedMeal) {
                     lockedMealsMap[mIdx] = pinnedMeal;
                     todayProteins.add(extractMainProteinKey(pinnedMeal));
@@ -1314,27 +1440,45 @@ export function* computeWeeklyPlanSteps() {
 
             if (isMealPrep && dayIdx % 2 === 1 && prevMeals?.[mIdx] && !prevMeals[mIdx].isCustom && (slotObj.slot === "lunch" || slotObj.slot === "dinner")) {
                 const master = store.MASTER_RECIPES_DB.find(r => r.recipe_id === prevMeals[mIdx].recipeId);
-                if (master && recipeMatchesUserConstraints(master, userForSlot(slotObj.slot, user))) {
+                if (master && (!modes.includes("quick") || isQuickRecipe(master))
+                    && recipeMatchesMenuStyle(master, user) && recipeMatchesUserConstraints(master, userForSlot(slotObj.slot, user))) {
                     const mKcal = Math.max(150, Math.round(dayT.dailyKcal * slotObj.share));
                     lockedMealsMap[mIdx] = scaleMasterRecipeToMeal(master, slotObj.name, slotObj.slot, `day_${dayIdx}_meal_${mIdx + 1}`, mKcal);
+                    prepSlots.push(mIdx);
                     todayProteins.add(extractMainProteinKey(lockedMealsMap[mIdx]));
                     return [];
                 }
             }
 
-            const seedHash = (store.variationSeed + 1) * 37 + dayIdx * 13 + mIdx * 7;
-            // В течение одного подбора состав семьи и ограничения слота постоянны.
-            if (!eligible.has(slotObj.slot)) eligible.set(slotObj.slot, filterMasterRecipesForUser(slotObj.slot, user, null, { includeFamiliarMain: true }));
-            return rankRecipesOnce(eligible.get(slotObj.slot), recipe =>
-                scoreRecipeWithModeAndOverlap(recipe, user, windowAnchors[winIdx], usedWeek, prevDayIds, weekProteinCounts, todayProteins, seedHash, weekScores)
-                + (isPro ? scoreRecipeMicronutrientBonus(recipe, weekMicroHits, dayIdx + 1) : 0)
-            );
+            return rankSlot(slotObj, mIdx);
         });
 
-        const unmatchedEaten = existingMeals.filter(m => m.eaten && !m.isOffPlan && !m.isExtra && !preservedEaten.has(m))
+        const unmatchedEaten = existingMeals.filter(m => (m.eaten || m.prepared) && !m.isOffPlan && !m.isExtra && !preservedEaten.has(m))
             .map((m, idx) => ({ ...m, id: `day_${dayIdx}_preserved_${idx}` }));
         const fixedExtra = unmatchedEaten;
-        const meals = planFromRankedPools(dayIdx, dist, dayT, rankedPools, lockedMealsMap, store.variationSeed, usedWeek, fixedExtra);
+        const solve = (pools, locked) => planFromRankedPools(dayIdx, dist, dayT, pools, locked, store.variationSeed, usedWeek, fixedExtra);
+        let meals = solve(rankedPools, lockedMealsMap);
+        let mealPrepRelaxedSlots = 0;
+        if (prepSlots.length && hasMeaningfulPlanMiss(meals.concat(fixedExtra), dayT)) {
+            let bestError = dayTargetError(meals.concat(fixedExtra), dayT);
+            const freePools = prepSlots.map(i => rankSlot(dist[i], i));
+            const options = prepSlots.map(i => [i]);
+            if (prepSlots.length > 1) options.push(prepSlots);
+            for (const released of options) {
+                const unlocked = { ...lockedMealsMap };
+                const available = rankedPools.slice();
+                released.forEach(i => { delete unlocked[i]; available[i] = freePools[prepSlots.indexOf(i)]; });
+                if (released.some(i => !available[i].length)) continue;
+                const candidate = solve(available, unlocked);
+                const error = dayTargetError(candidate.concat(fixedExtra), dayT);
+                if (error < bestError) {
+                    meals = candidate;
+                    bestError = error;
+                    mealPrepRelaxedSlots = prepSlots.filter(i => meals[i]?.recipeId !== lockedMealsMap[i].recipeId).length;
+                }
+                if (!bestError) break;
+            }
+        }
         meals.forEach(m => {
             markDish(usedWeek, m);
             const pk = extractMainProteinKey(m);
@@ -1348,7 +1492,8 @@ export function* computeWeeklyPlanSteps() {
             short: WEEK_DAYS[dayIdx].short,
             full: WEEK_DAYS[dayIdx].full,
             dayType: dayT.dayType,
-            planTarget: planTargetForDay(dayT, isPro ? "autopilot" : "profile"),
+            planTarget: { ...planTargetForDay(dayT, isPro ? "autopilot" : "profile"),
+                ...(mealPrepRelaxedSlots ? { mealPrepRelaxedSlots } : {}) },
             meals: meals.concat(extraToKeep, unmatchedEaten)
         });
     }
@@ -1467,7 +1612,7 @@ export function rebalanceEditedDay(dayIdx, replaceId = null, alternatives = []) 
     meals.forEach((meal, index) => {
         if (meal.isOffPlan || meal.isExtra) return;
         const replacing = meal.id === replaceId && replaceId !== null;
-        const locked = meal.eaten || meal.isPinned || isSlotPinned(meal.name) || meal.isCustom
+        const locked = meal.eaten || meal.prepared || meal.isPinned || isSlotPinned(meal.name) || meal.isCustom
             || meal.ingredients?.some(ing => ing.originalSnapshot);
         const source = !locked && store.MASTER_RECIPES_DB.find(r => r.recipe_id === meal.recipeId);
         if (meal.eaten || (!replacing && !hasUsableRecipeNutrition(source))) {
@@ -1502,7 +1647,7 @@ export function rebalanceEditedDay(dayIdx, replaceId = null, alternatives = []) 
 export function replaceMealWithDifferentDish(dayIdx, mealId, usedIds = new Set()) {
     const meals = appState.weekPlan?.[dayIdx]?.meals;
     const meal = meals?.find(m => m.id === mealId);
-    if (!meal || meal.eaten) return false;
+    if (!meal || meal.eaten || meal.prepared) return false;
     const { familiar, general, relaxed, loose } = swapCandidates(meal, meals, appState.user, usedIds);
     if (!general.length) return null;
     const before = meals.slice();
@@ -1524,7 +1669,18 @@ export function replaceMealWithDifferentDish(dayIdx, mealId, usedIds = new Set()
         if (best && !best.error) break;
     }
     meals.splice(0, meals.length, ...(best ? best.meals : before));
-    return best ? meals.find(m => m.id === mealId) : false;
+    if (!best) return false;
+    const replacement = meals.find(m => m.id === mealId);
+    recordDatedPinReplacement(dayIdx, meal, replacement);
+    return replacement;
+}
+
+export function recordDatedPinReplacement(dayIdx, meal, replacement) {
+    const pin = !meal.isExtra && !meal.isOffPlan && appState.pinnedSlots?.[meal.name];
+    if (!pin || !replacement?.recipeId || replacement.recipeId === meal.recipeId) return false;
+    const date = getDateStrForWeekDay(dayIdx, appState.weekStartDate);
+    pin.dateOverrides = { ...(pin.dateOverrides || {}), [date]: replacement.recipeId };
+    return true;
 }
 
 export function getMealPrepPairInfo(dayIdx, meal) {
@@ -1576,12 +1732,53 @@ export function saveCustomMealToLibrary(entry) {
         fat: Number(entry.fat),
         carbs: Number(entry.carbs),
         weight: Number(entry.weight),
-        nutritionProvenance: entry.nutritionProvenance || null
+        nutritionProvenance: entry.nutritionProvenance || null,
+        ...(entry.homeRecipe && {homeRecipe:entry.homeRecipe})
     });
 
     if (appState.savedCustomMeals.length > MAX_SAVED_CUSTOM_MEALS) {
         appState.savedCustomMeals = appState.savedCustomMeals.slice(0, MAX_SAVED_CUSTOM_MEALS);
     }
+}
+
+export function grocerySubstitutionMatches(source, chosen) {
+    const id = groceryIdentity(source).id;
+    const today = getTodayStr(), week = groceryWeek();
+    if (!id || !chosen || !getActiveSubTable().includes(chosen)) return [];
+    return getIncludedDaysForGrocery().flatMap(day => {
+        const date = getDateStrForWeekDay(day.dayIndex, week);
+        if (date < today) return [];
+        return (day.meals || []).flatMap(meal => {
+            if (meal.eaten || meal.prepared || meal.isOffPlan || meal.isCustom || isHeldPlanMeal(meal)
+                || (isSlotSharedInFamily(meal.slotKey) && isMeEatingOut(date, meal.slotKey))
+                || !canUseIngredient(chosen.target, meal.slotKey)) return [];
+            return (meal.ingredients || []).flatMap(ing => {
+                if (!isRealRecipeIngredient(ing, meal) || ing.originalSnapshot || ing.catalogSubstitution) return [];
+                const weight = Number(ing.weight), raw = toRawStoreGrams(ing);
+                if (!(weight > 0) || !raw || groceryIdentity(ing.name, raw !== Math.round(weight)).id !== id) return [];
+                // The replacement tables do not specify the target's raw/cooked yield. Only apply a known equal weight basis.
+                if (raw !== Math.round(weight)) return [];
+                return [{ meal, ing }];
+            });
+        });
+    });
+}
+
+export function applyGrocerySubstitution(source, chosen) {
+    const changed = new Set();
+    for (const { meal, ing } of grocerySubstitutionMatches(source, chosen)) {
+        const snap = { name: ing.name, weight: ing.weight };
+        for (const [key, delta, min] of [["kcal", "dK", 80], ["protein", "dP", 1], ["fat", "dF", 0], ["carbs", "dC", 0]]) {
+            const previous = Number(meal[key]) || 0;
+            meal[key] = Math.max(min, previous + Math.round((Number(chosen[delta === "dK" ? "dKcal" : delta]) || 0) * snap.weight / 100));
+            snap[delta] = meal[key] - previous;
+        }
+        ing.originalSnapshot = snap;
+        ing.name = chosen.target;
+        ing.weight = Math.max(5, Math.round(ing.weight * (chosen.ratio || 1)));
+        changed.add(meal);
+    }
+    return changed.size;
 }
 
 export function canUseIngredient(name, slotKey) {
@@ -1752,22 +1949,123 @@ export function buildDetailedCookingSteps(meal, weightMode = "raw", mult = 1) {
    УМНАЯ КОРЗИНА ПОКУПОК (ПО ПАЧКАМ + ГРАММОВКА + СКЛЕИВАНИЕ ДУБЛЕЙ)
    ========================================================================= */
 export function getGroceryPeriod() {
-    return store.groceryScope === "family" && isFamilyActive() ? 7 : Number(store.groceryPeriod) || 3;
+    if (store.groceryScope === "family" && isFamilyActive()) return 7;
+    const period = Number(store.groceryPeriod);
+    return [1, 3, 7].includes(period) ? period : 3;
+}
+
+function groceryWeek() {
+    return appState.weekStartDate || getWeekStartDateStr();
+}
+
+export function getGroceryRangeInfo(period = getGroceryPeriod()) {
+    const week = groceryWeek(), today = getTodayStr();
+    const byDate = new Map((appState.weekPlan || []).filter(Boolean).map(day => [getDateStrForWeekDay(day.dayIndex, week), day]));
+    const selected = getDateStrForWeekDay(period === 7 ? 0 : Number(store.selectedDayIndex) || 0, week);
+    const start = selected < today ? today : selected;
+    const end = period === 7 ? getDateStrForWeekDay(6, week) : getDateStrForWeekDay(period - 1, start);
+    const dates = [];
+    for (let date = start; date <= end && dates.length < 7; date = getDateStrForWeekDay(1, date)) dates.push(date);
+    const days = dates.map(date => byDate.get(date)).filter(Boolean);
+    const missingDates = dates.filter(date => !byDate.get(date)?.meals?.length);
+    const fmt = date => date.split("-").slice(1).reverse().join(".");
+    const label = dates.length ? (start === end ? fmt(start) : `${fmt(start)}–${fmt(end)}`) : "Нет меню на этот период";
+    return { days, missingDates, label, start, end };
 }
 
 export function getIncludedDaysForGrocery() {
-    const week = appState.weekPlan || [];
-    const period = getGroceryPeriod();
-    if (period === 7) return week;
-    const start = Number(store.selectedDayIndex) || 0;
-    return week.slice(start, start + period);
+    return getGroceryRangeInfo().days;
 }
 
-export function getGroceryRangeLabel() {
-    if (getGroceryPeriod() === 7) return "Вся неделя";
-    const days = getIncludedDaysForGrocery();
-    if (days.length === 1) return days[0].full;
-    return days.length ? `${days[0].short}–${days.at(-1).short}` : "Нет меню на этот период";
+export function getGroceryRangeLabel(period) {
+    const { label, missingDates } = getGroceryRangeInfo(period);
+    return missingDates.length ? `${label} · нет меню на ${missingDates.map(d => d.split("-").slice(1).reverse().join(".")).join(", ")}` : label;
+}
+
+function groceryRow(name) {
+    return [...Object.values(appState.groceryList || {}).flat(), ...(appState.pantryActiveList || [])].find(item => item.name === name);
+}
+
+function purchaseScope(week, family) {
+    return family ? `family:${familyStore.family?.id}:${week}` : `personal:${week}`;
+}
+
+function scopedFamilyGroceryChecks() {
+    const fam = familyStore.family;
+    const latest = { ...(fam?.groceryChecks || {}) };
+    const myId = Number(fam?.myTgId || getCurrentTgUserId());
+    for (const op of familyStore.pendingGroceryChecks || []) {
+        if (String(op.familyId) !== String(fam?.id) || Number(op.userId) !== myId) continue;
+        if (op.checked) latest[op.itemKey] = latest[op.itemKey]?.checked ? latest[op.itemKey] : { checked: true, actorName: "Ты" };
+        else delete latest[op.itemKey];
+    }
+    return latest;
+}
+
+export function setGroceryPurchase(name, nextAmount, { onFamilyChange, currentStock } = {}) {
+    const row = groceryRow(name);
+    if (!row) return false;
+    const id = row.id;
+    const family = store.groceryScope === "family" && isFamilyActive();
+    const next = groceryAmount(nextAmount);
+    const credit = groceryCredit(next, row.consumedGrams, currentStock ?? row.purchase.stockGrams);
+    const week = groceryWeek();
+    if (family) {
+        const fam = familyStore.family;
+        const checks = (fam.groceryChecks ||= {});
+        const prefix = familyGroceryPrefix(week, id);
+        const keep = next ? prefix + groceryCreditKey(credit) : "";
+        const effective = scopedFamilyGroceryChecks();
+        const prior = Object.keys(effective).filter(key => key.startsWith(prefix) && effective[key]?.checked);
+        if (keep && !prior.includes(keep)) {
+            if (onFamilyChange?.(keep, true) === false) return false;
+            checks[keep] = { checked: true, actorTgId: Number(fam.myTgId || getCurrentTgUserId()), actorName: "Ты", updatedAt: Date.now() };
+        }
+        for (const key of prior) {
+            if (key === keep) continue;
+            if (onFamilyChange?.(key, false) === false) return false;
+            delete checks[key];
+        }
+    } else {
+        const all = (appState.groceryPurchases ||= {});
+        // Bound storage while leaving pantry weights and manual rows untouched.
+        for (const key of Object.keys(all)) if (key.slice(-10) < getDateStrForWeekDay(-28, week)) delete all[key];
+        const entries = (all[purchaseScope(week, false)] ||= {});
+        if (next) entries[`i:${id}`] = credit;
+        else delete entries[`i:${id}`];
+    }
+    return true;
+}
+
+export function clearGroceryPurchases({ onFamilyChange } = {}) {
+    const week = groceryWeek();
+    let complete = true;
+    if (store.groceryScope === "family" && isFamilyActive()) {
+        const checks = familyStore.family.groceryChecks || {};
+        const effective = scopedFamilyGroceryChecks();
+        for (const key of Object.keys(effective)) {
+            if (!key.startsWith(`nx2|${week}|`) || !effective[key]?.checked) continue;
+            if (onFamilyChange?.(key, false) === false) { complete = false; continue; }
+            delete checks[key];
+        }
+    } else {
+        if (appState.groceryPurchases) delete appState.groceryPurchases[purchaseScope(week, false)];
+        appState.checkedGroceries = {};
+    }
+    return complete;
+}
+
+export function getGroceryPurchaseRow(name) { return groceryRow(name); }
+
+export function setGroceryDeferred(name, value) {
+    const row = groceryRow(name);
+    if (!row) return;
+    const scope = purchaseScope(groceryWeek(), store.groceryScope === "family" && isFamilyActive());
+    const all = (appState.groceryDeferrals ||= {});
+    for (const key of Object.keys(all)) if (key.slice(-10) < getDateStrForWeekDay(-28, groceryWeek())) delete all[key];
+    const entries = (all[scope] ||= {});
+    if (value) entries[`i:${row.id}`] = true;
+    else delete entries[`i:${row.id}`];
 }
 
 function isPerishableIngredient(dept, ingName) {
@@ -1779,147 +2077,119 @@ function isPerishableIngredient(dept, ingName) {
 
 function isRealRecipeIngredient(ing, meal) {
     if (!ing?.name || ing.name === COOKING_WATER_NAME) return false;
-    if (meal.isCustom && (ing.dept === "Собственные блюда" || ing.name === meal.dishTitle)) return false;
+    if (meal.isCustom && !meal.homeRecipe && (ing.dept === "Собственные блюда" || ing.name === meal.dishTitle)) return false;
     return true;
 }
 
-function collectGroceries(targetDays, period, isFamilyGrocery, includeCustom) {
-    const todayIdx = getTodayDayIndex();
-    const agg = Object.create(null);
-    const departments = new Map();
-    let totalUses = 0;
-    let uniqueCount = 0;
-
-    targetDays.forEach((dayObj, idxInPeriod) => {
-        if (!dayObj) return;
-        const wave = idxInPeriod <= 2 ? 1 : 2;
-        const isToday = dayObj.dayIndex === todayIdx;
-        const dateStr = getDateStrForWeekDay(dayObj.dayIndex, appState.weekStartDate);
-        (dayObj.meals || []).forEach(meal => {
-            if (meal.isOffPlan) return;
-            if (isToday && meal.eaten) return;
-            if (isSlotSharedInFamily(meal.slotKey) && isMeEatingOut(dateStr, meal.slotKey)) return;
-            const validIngs = (meal.ingredients || []).filter(ing => isRealRecipeIngredient(ing, meal));
-            if (meal.isCustom && validIngs.length === 0) return;
-
-            validIngs.forEach(ing => {
-                // Единый канонический ключ (убираем уточнение способа готовки, если попался старый кеш)
-                const cleanKey = (ing.name || "")
-                    .replace(/\s*\((?:варёный|запечённый|жареный|отварной|свежий)[^)]*\)/gi, "")
-                    .trim();
-                const groupKey = departments.get(cleanKey) || ing.dept || "Бакалея и крупы";
-                departments.set(cleanKey, groupKey);
-                if (!agg[groupKey]) agg[groupKey] = Object.create(null);
-                if (!agg[groupKey][cleanKey]) {
-                    agg[groupKey][cleanKey] = {
-                        rawWeight: 0,
-                        cookedWeight: 0,
-                        dishes: new Set(),
-                        waves: new Set(),
-                        alt: ing.alt || "",
-                        isPerishable: isPerishableIngredient(groupKey, cleanKey)
-                    };
-                    uniqueCount++;
-                }
-                agg[groupKey][cleanKey].rawWeight += toRawStoreGrams(ing);
-                agg[groupKey][cleanKey].cookedWeight += toCookedPlateGrams(ing);
-                agg[groupKey][cleanKey].dishes.add(`${dayObj.short} · ${meal.name}`);
-                agg[groupKey][cleanKey].waves.add(wave);
-                totalUses++;
-            });
+function collectGroceries(targetDays, period, isFamilyGrocery, includeCustom, plan) {
+    const today = getTodayStr(), week = groceryWeek();
+    const scope = purchaseScope(week, isFamilyGrocery);
+    const records = new Map();
+    const consumed = getPersonalGroceryConsumption(plan);
+    let totalUses = 0, uniqueCount = 0;
+    function ensure(identity, dept, alt = "", original = "") {
+        const { id, name } = identity;
+        if (!records.has(id)) records.set(id, {
+            id, name, dept, alt, original,
+            rawWeight: 0, cookedWeight: 0, manualWeight: 0, hasManual: false, planned: false,
+            dishes: new Set(), waves: new Set(), isPerishable: isPerishableIngredient(dept, name)
         });
+        return records.get(id);
+    }
+    targetDays.forEach((dayObj) => {
+        if (!dayObj) return;
+        const date = getDateStrForWeekDay(dayObj.dayIndex, week);
+        if (date < today) return;
+        const wave = dayObj.dayIndex <= 2 ? 1 : 2;
+        for (const meal of dayObj.meals || []) {
+            if (meal.isOffPlan || meal.eaten || meal.prepared || isHeldPlanMeal(meal)) continue;
+            if (isSlotSharedInFamily(meal.slotKey) && isMeEatingOut(date, meal.slotKey)) continue;
+            for (const ing of meal.ingredients || []) {
+                if (!isRealRecipeIngredient(ing, meal)) continue;
+                const raw = toRawStoreGrams(ing);
+                const weight = Math.round(Number(ing.weight ?? ing.amount_g) || 0);
+                const identity = groceryIdentity(ing.name, raw !== weight);
+                if (!identity.id || raw <= 0) continue;
+                const rec = ensure(identity, ing.dept || "Бакалея и крупы", ing.alt, ing.name);
+                if (!rec.planned) uniqueCount++;
+                rec.planned = true;
+                rec.rawWeight += raw;
+                rec.cookedWeight += toCookedPlateGrams(ing);
+                rec.dishes.add(`${dayObj.short} · ${meal.name}`);
+                rec.waves.add(wave);
+                totalUses++;
+            }
+        }
     });
 
     if (isFamilyGrocery && familyStore.family?.members?.length) {
         const myId = Number(familyStore.family.myTgId || getCurrentTgUserId());
-        familyStore.family.members.forEach(member => {
-            if (Number(member.tgId) === myId || member.role === "shopper_only") return;
-            const contribs = Array.isArray(member.groceryContrib) ? member.groceryContrib : [];
-            contribs.forEach(c => {
-                if (!c?.n || !Number(c.g)) return;
-                const cleanKey = String(c.n).trim();
-                const groupKey = departments.get(cleanKey) || c.d || "Бакалея и крупы";
-                departments.set(cleanKey, groupKey);
-                const addG = Math.round(Number(c.g));
-                if (!agg[groupKey]) agg[groupKey] = Object.create(null);
-                if (!agg[groupKey][cleanKey]) {
-                    agg[groupKey][cleanKey] = {
-                        rawWeight: 0,
-                        cookedWeight: 0,
-                        dishes: new Set(),
-                        waves: new Set([1]),
-                        alt: "",
-                        isPerishable: isPerishableIngredient(groupKey, cleanKey)
-                    };
-                    uniqueCount++;
-                }
-                agg[groupKey][cleanKey].rawWeight += addG;
-                agg[groupKey][cleanKey].cookedWeight += addG;
-                agg[groupKey][cleanKey].dishes.add(member.firstName || "Семья");
+        for (const member of familyStore.family.members) {
+            if (Number(member.tgId) === myId || member.role === "shopper_only") continue;
+            for (const c of Array.isArray(member.groceryContrib) ? member.groceryContrib : []) {
+                if (!c?.n || (c.w && c.w !== week)) continue;
+                const identity = groceryIdentity(c.n);
+                if (!identity.id) continue;
+                if (c.w === week && Number(c.u) > 0) consumed.set(identity.id, (consumed.get(identity.id) || 0) + groceryAmount(c.u));
+                if (!Number.isFinite(Number(c.g)) || Number(c.g) <= 0) continue;
+                const rec = ensure(identity, c.d || "Бакалея и крупы", "", c.n);
+                if (!rec.planned) uniqueCount++;
+                rec.planned = true;
+                const grams = Math.round(Number(c.g));
+                rec.rawWeight += grams;
+                rec.cookedWeight += grams;
+                rec.dishes.add(member.firstName || "Семья");
+                rec.waves.add(1);
                 totalUses++;
-            });
-        });
-    }
-
-    if (includeCustom && Array.isArray(appState.customGroceries) && appState.customGroceries.length) {
-        agg["Добавлено вручную"] = Object.create(null);
-        appState.customGroceries.forEach(ci => {
-            if (departments.has(ci.name)) return;
-            agg["Добавлено вручную"][ci.name] = {
-                rawWeight: appState.groceryInputs?.[ci.name]?.requiredGrams ?? ci.weight ?? 0,
-                cookedWeight: 0,
-                dishes: new Set(["Своя покупка"]),
-                waves: new Set([1]),
-                alt: "",
-                isPerishable: false,
-                isCustom: true
-            };
-        });
-    }
-
-    const orderedGroups = sortDepartmentKeys(Object.keys(agg));
-    const pantryActive = [];
-    const list = {};
-
-    orderedGroups.forEach(group => {
-        const items = [];
-        Object.entries(agg[group]).forEach(([name, info]) => {
-            const rawW = Math.round(info.rawWeight);
-            const inFridge = appState.pantryItems?.[name] === true;
-            const purchase = calculateGroceryPurchase({ name, dept: group, rawGrams: rawW, inFridge }, appState.groceryInputs?.[name] || {});
-            const itemObj = {
-                name,
-                dept: group,
-                weight: rawW,
-                cookedWeight: Math.round(info.cookedWeight),
-                purchase,
-                packLabel: purchase.packLabel,
-                gramsSub: purchase.gramsSub,
-                checkHome: purchase.checkHome,
-                dishes: Array.from(info.dishes).slice(0, 3).join(" · "),
-                isPerishableWave: Boolean(period === 7 && info.isPerishable),
-                waveLabel: (period === 7 && info.isPerishable)
-                    ? (info.waves.size === 2 ? "Скоропорт · Пн + Чт" : (info.waves.has(1) ? "Скоропорт · Пн–Ср" : "Скоропорт · Чт–Вс"))
-                    : "",
-                alt: info.alt,
-                isCustom: Boolean(info.isCustom),
-                note: String(appState.groceryNotes?.[name] || "").trim(),
-                isDeferred: Boolean(appState.deferredGroceries?.[name]),
-                checkedBy: isFamilyGrocery ? (familyStore.family?.groceryChecks?.[name]?.actorName || "") : "",
-                isChecked: isFamilyGrocery
-                    ? Boolean(familyStore.family?.groceryChecks?.[name]?.checked || appState.checkedGroceries?.[name])
-                    : Boolean(appState.checkedGroceries?.[name])
-            };
-
-            if (purchase.covered) {
-                pantryActive.push(itemObj);
-            } else {
-                items.push(itemObj);
             }
-        });
-        if (items.length) list[group] = items;
-    });
+        }
+    }
 
+    if (includeCustom && !isFamilyGrocery && Array.isArray(appState.customGroceries)) {
+        for (const ci of appState.customGroceries) {
+            const identity = groceryIdentity(ci?.name);
+            if (!identity.id) continue;
+            const rec = ensure(identity, "Добавлено вручную", "", ci.name);
+            rec.hasManual = true;
+            const legacyWeight = appState.groceryInputs?.[ci.name]?.requiredGrams;
+            // Migrated rows with explicitly recorded weights are separate quantities, never silently discarded.
+            rec.manualWeight += Math.max(0, Number(ci.weight || legacyWeight) || 0);
+            rec.dishes.add("Добавлено вручную");
+        }
+    }
+
+    const groups = new Map(), pantryActive = [];
+    const familyChecks = isFamilyGrocery ? scopedFamilyGroceryChecks() : null;
+    for (const info of records.values()) {
+        const { id, name, dept } = info;
+        const localAmount = appState.groceryPurchases?.[scope]?.[`i:${id}`];
+        const consumedGrams = consumed.get(id) || 0;
+        const remote = isFamilyGrocery ? familyGroceryAmount(familyChecks, familyGroceryPrefix(week, id), consumedGrams) : null;
+        const bought = includeCustom ? remote?.amount ?? remainingGroceryCredit(localAmount, consumedGrams) : 0;
+        const rawW = Math.round(info.rawWeight + info.manualWeight);
+        const inputs = appState.groceryInputs?.[name] || appState.groceryInputs?.[info.original] || {};
+        const stockGrams = inputs.stockWeek === week ? remainingGroceryCredit([inputs.stockGrams, inputs.stockUsed], consumedGrams) : 0;
+        const purchase = calculateGroceryPurchase({ name, dept, rawGrams: rawW, boughtGrams: bought === true ? 0 : bought }, { ...inputs, stockGrams });
+        const isChecked = rawW > 0 ? purchase.fullyBought : bought === true;
+        const item = {
+            id, name, dept, weight: rawW, cookedWeight: Math.round(info.cookedWeight), purchase,
+            plannedWeight: Math.round(info.rawWeight), manualWeight: Math.round(info.manualWeight), hasManual: info.hasManual,
+            boughtAmount: bought, consumedGrams,
+            packLabel: isChecked ? "Куплено" : purchase.packLabel, gramsSub: purchase.gramsSub, checkHome: purchase.checkHome,
+            dishes: Array.from(info.dishes).slice(0, 4).join(" · "),
+            isPerishableWave: period === 7 && info.isPerishable,
+            waveLabel: (period === 7 && info.isPerishable)
+                ? (info.waves.size === 2 ? "Скоропорт · Пн + Чт" : (info.waves.has(1) ? "Скоропорт · Пн–Ср" : "Скоропорт · Чт–Вс")) : "",
+            alt: info.alt, isCustom: !info.planned, note: String(appState.groceryNotes?.[name] || appState.groceryNotes?.[info.original] || "").trim(),
+            isDeferred: Boolean(appState.groceryDeferrals?.[scope]?.[`i:${id}`]), checkedBy: remote?.by || "", isChecked
+        };
+        if (purchase.covered) pantryActive.push(item);
+        else {
+            if (!groups.has(dept)) groups.set(dept, []);
+            groups.get(dept).push(item);
+        }
+    }
+    const list = Object.fromEntries(sortDepartmentKeys(Array.from(groups.keys())).map(dept => [dept, groups.get(dept)]));
     const reusePct = totalUses > 0 ? Math.max(0, Math.round((1 - uniqueCount / totalUses) * 100)) : 0;
     return { list, pantryActive, reusePct };
 }
@@ -1930,9 +2200,16 @@ export function estimateWeeklyMenuBudget() {
     return estimateGroceryBudgetAndSavings([...Object.values(list).flat(), ...pantryActive]);
 }
 
+export function previewGroceries(index, meals, period = getGroceryPeriod()) {
+    const plan = appState.weekPlan.slice();
+    if (meals) plan[index] = {...plan[index], meals};
+    const days = getGroceryRangeInfo(period).days.map(day => plan[day.dayIndex]);
+    const family = store.groceryScope === "family" && isFamilyActive();
+    const {list,pantryActive} = collectGroceries(days, period, family, true, plan);
+    return new Map(Object.values(list).flat().concat(pantryActive).map(i => [i.id,i]));
+}
+
 export function rebuildGroceryList() {
-    if (!appState.checkedGroceries) appState.checkedGroceries = {};
-    if (!appState.deferredGroceries) appState.deferredGroceries = {};
     const family = store.groceryScope === "family" && isFamilyActive();
     const { list, pantryActive, reusePct } = collectGroceries(getIncludedDaysForGrocery(), getGroceryPeriod(), family, true);
 
@@ -2070,10 +2347,13 @@ export function calculateGroceryPurchase(item, input = item) {
     const requiredGrams = Number.isFinite(grams) ? Math.max(0, Math.round(grams)) : 0;
     const stock = Number(input.stockGrams);
     const stockGrams = Number.isFinite(stock) ? Math.max(0, Math.round(stock)) : 0;
-    const neededGrams = item.inFridge ? 0 : Math.max(0, requiredGrams - stockGrams);
-    const covered = Boolean(item.inFridge || (requiredGrams && !neededGrams));
+    const boughtGrams = Math.max(0, Math.round(Number(item.boughtGrams) || 0));
+    const withoutPurchases = item.inFridge ? 0 : Math.max(0, requiredGrams - stockGrams);
+    const neededGrams = Math.max(0, withoutPurchases - boughtGrams);
+    const covered = Boolean(item.inFridge || (requiredGrams && !withoutPurchases));
+    const fullyBought = Boolean(withoutPurchases > 0 && neededGrams === 0);
     const pack = formatRetailPack(item.name, neededGrams, input.packGrams);
-    const leftoverGrams = item.inFridge || !requiredGrams ? null : stockGrams + pack.purchasedGrams - requiredGrams;
+    const leftoverGrams = item.inFridge || !requiredGrams ? null : stockGrams + boughtGrams + pack.purchasedGrams - requiredGrams;
 
     // Введённая цена относится к одной упаковке или к килограмму развесного продукта.
     const price = Number(input.priceRub);
@@ -2085,19 +2365,24 @@ export function calculateGroceryPurchase(item, input = item) {
     const priced = requiredGrams > 0 && priceSource !== "unknown";
     const totalRub = covered ? 0 : priced ? cost(pack.purchasedGrams) : null;
     const usedRub = covered ? 0 : priced ? cost(neededGrams) : null;
-    const withoutStock = pack.packGrams ? Math.ceil(requiredGrams / pack.packGrams) * pack.packGrams : requiredGrams;
+    const remainderWithoutStock = Math.max(0, requiredGrams - boughtGrams);
+    const withoutStock = pack.packGrams ? Math.ceil(remainderWithoutStock / pack.packGrams) * pack.packGrams : remainderWithoutStock;
     const savedRub = priced ? roundRub(cost(withoutStock) - totalRub) : null;
 
     const details = [];
-    if (stockGrams && neededGrams) details.push(`дома ${stockGrams} г`, `не хватает ${neededGrams} г`);
-    else if (pack.gramsSub) details.push(pack.gramsSub);
+    if (boughtGrams) details.push(`нужно ${requiredGrams} г`, `куплено ${boughtGrams} г`);
+    if (stockGrams && (neededGrams || boughtGrams)) details.push(`дома ${stockGrams} г`);
+    if ((stockGrams || boughtGrams) && neededGrams) details.push(`не хватает ${neededGrams} г`);
+    else if (!stockGrams && !boughtGrams && pack.gramsSub) details.push(pack.gramsSub);
     if (leftoverGrams > 0) details.push(`останется ${leftoverGrams} г`);
     return {
-        ...pack, requiredGrams, stockGrams, neededGrams, covered, leftoverGrams,
-        packLabel: covered ? "Есть дома" : pack.packLabel,
-        gramsSub: details.join(" · "), checkHome: !stockGrams && pack.checkHome,
+        ...pack, requiredGrams, stockGrams, boughtGrams, neededGrams, covered, fullyBought, leftoverGrams,
+        // An approximate store pack is not proof of the quantity purchased.
+        onCheckGrams: boughtGrams + (pack.approximatePack ? neededGrams : pack.purchasedGrams),
+        packLabel: covered ? "Есть дома" : fullyBought ? "Куплено" : pack.packLabel,
+        gramsSub: details.join(" · "), checkHome: !stockGrams && !boughtGrams && pack.checkHome,
         priceSource, pricePerKgRub: priced ? roundRub(rate * 1000 / unitGrams) : null,
-        totalRub, usedRub, savedRub
+        totalRub, usedRub, savedRub, menuRub: priced ? cost(requiredGrams) : null
     };
 }
 

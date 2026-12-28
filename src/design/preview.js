@@ -8,8 +8,9 @@ import {intro,stylePro,styleQuiz,styleTour} from "./intro.js"
 import {familyAndProfile,styleFamilyTools} from "./family-profile.js"
 import {renderIcon} from "../icons.js"
 import {appState,store,getDayNutritionStats,STORAGE_KEY} from "../storage.js"
-import {groceryPriceLabel} from "../planner.js"
+import {getGroceryPurchaseRow,groceryPriceLabel} from "../planner.js"
 import {getTodayDayIndex,getDateStrForWeekDay,getTodayStr,pluralRu} from "../math.js"
+import {isHeldPlanMeal} from "../family.js"
 import {fronds,ingredients,sunset,waves,motif} from "./decorations.js"
 
 const q=(s,root=document)=>root.querySelector(s)
@@ -206,7 +207,10 @@ function diary(){
   observe(meals,()=>{
     if(!appState.user)return
     const stats=getDayNutritionStats(store.selectedDayIndex)
-    plan.textContent="В меню "+stats.planned.kcal.toLocaleString("ru-RU")+" ккал"
+    const held=appState.meals?.some(isHeldPlanMeal)
+    plan.hidden=!!held
+    if(held)facts.open=true
+    else plan.textContent="В меню "+stats.planned.kcal.toLocaleString("ru-RU")+" ккал"
     const next=store.selectedDayIndex===getTodayDayIndex()?q(".nx-meal-card-lg:not(.eaten)",meals):null
     for(const card of meals.querySelectorAll(".nx-meal-card-lg")){
       formatMeal(card,card===next)
@@ -460,10 +464,9 @@ function addMeal(){
   group.prepend(ticket)
   ticket.append(label,slot,date)
   const note=group.nextElementSibling
-  const hint=q(".meal-pref-hint",note)
-  hint.textContent="План и цель останутся прежними. В трекере еда появится после отметки «Съедено»."
-  q(".modal-sub",sheet).replaceWith(hint)
+  q(".modal-sub",sheet).remove()
   note.remove()
+  const choices=fold("Выбрать название",presets)
   function syncPresets(){
     for(const chip of presets.querySelectorAll("button")){
       const active=chip.textContent===slot.value.trim()
@@ -472,7 +475,12 @@ function addMeal(){
     }
   }
   slot.addEventListener("input",syncPresets)
-  presets.addEventListener("click",syncPresets)
+  presets.addEventListener("click",e=>{
+    if(!e.target.closest("button"))return
+    syncPresets()
+    choices.open=false
+    q("summary",choices).focus()
+  })
   const search=q("#add-recipe-search-input")
   search.previousElementSibling.htmlFor=search.id
   search.previousElementSibling.textContent="Найти рецепт"
@@ -480,8 +488,7 @@ function addMeal(){
   q("#add-saved-meals-section label span").textContent="Мои блюда"
   const input=q("#add-meal-title")
   const manual=manualEntry(sheet,input)
-  const caption=el("span","","Свой продукт или блюдо")
-  caption.append(el("small","","Ввод КБЖУ, поиск и справочник USDA"))
+  const caption=el("span","","Ввести КБЖУ или найти продукт")
   q("summary",manual).replaceChildren(caption)
   const reference=q("#usda-reference-list").parentElement
   const usda=fold(q("label",reference).textContent,reference)
@@ -494,7 +501,7 @@ function addMeal(){
     if(modal.classList.contains("hidden"))return
     showTicketDate(date,getDateStrForWeekDay(store.selectedDayIndex,appState.weekStartDate))
     syncPresets()
-    manual.open=usda.open=false
+    manual.open=usda.open=choices.open=false
     sheet.scrollTop=0
   },{attributes:true,attributeFilter:["class"]})
 }
@@ -636,7 +643,7 @@ function storeSheets(){
   q('[onclick="deferActiveStoreItem()"] .nx-row span',item).textContent="Купить позже"
   observe(item,()=>{
     if(item.classList.contains("hidden"))return
-    const row=Object.values(appState.groceryList||{}).flat().find(item=>item.name===title.textContent)
+    const row=getGroceryPurchaseRow(title.textContent)
     department.textContent=row?.dept || "Покупки"
     departmentArt?.(department)
     ticket.classList.toggle("dt-no-art",!q("svg",department))

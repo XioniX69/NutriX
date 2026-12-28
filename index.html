@@ -94,6 +94,7 @@
                 <button type="button" class="nx-btn-ghost nx-mt-8" style="width:100%; max-width:340px;" onclick="openQuickQuiz()">
                     Короткая анкета
                 </button>
+                <button type="button" class="text-btn nx-week-link" onclick="openWeekSheet('demo')">Пример на 3 дня</button>
                 <div id="welcome-diary-recovery" class="hidden">
                     <p id="welcome-diary-message" class="meal-pref-hint" role="status"></p>
                     <button id="welcome-diary-restore" type="button" class="nx-btn-ghost hidden"></button>
@@ -348,6 +349,7 @@
 
             <div class="nx-tools-group" data-nx-stagger>
                 <div class="nx-tools-label">Умная коррекция рациона дня</div>
+                <button type="button" class="text-btn nx-week-link" onclick="openWeekSheet('today')">Что нужно сейчас?</button>
                 <div class="nx-v15-tools">
                     <button type="button" class="nx-v15-pill" onclick="openFridgeMatchModal()">
                         <svg class="nx-icon nx-icon--active" width="16" height="16" viewBox="0 0 24 24" fill="none"><rect x="5" y="2.8" width="14" height="18.4" rx="2.6" stroke="currentColor" stroke-width="1.8"/><path d="M5 10h14M8.5 6v2M8.5 13v3.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
@@ -392,8 +394,8 @@
                 <input id="pref-less" class="meal-pref-input" maxlength="300" placeholder="Например: грибы, рыба" autocomplete="off">
                 <div class="meal-pref-hint">Мягкое пожелание, а не исключение: такие блюда всё ещё могут появиться.</div>
                 <label class="form-label" for="pref-exclusions">Исключить продукты</label>
-                <textarea id="pref-exclusions" class="meal-pref-input" rows="2" maxlength="500" placeholder="Продукты через запятую"></textarea>
-                <div class="meal-pref-hint">Фильтр основан на тексте и может пропустить ингредиенты или следы аллергенов. Проверяйте состав самостоятельно. Не вводите медицинские или контактные данные.</div>
+                <textarea id="pref-exclusions" class="meal-pref-input" rows="2" maxlength="500" placeholder="Например: без яиц и сои; помидоры"></textarea>
+                <div class="meal-pref-hint">Новые блюда не должны содержать распознанные исключения. Если запись неясна, нужно её уточнить. Проверяйте состав и следы аллергенов на упаковке. Не вводите медицинские или контактные данные.</div>
                 <div class="meal-pref-grid">
                     <label class="form-label" for="pref-meal-count">Приёмов пищи
                         <select id="pref-meal-count" class="meal-pref-input"><option value="3">3</option><option value="4">4</option><option value="5">5</option></select>
@@ -449,7 +451,7 @@
             <div class="plan-mode-grid" id="plan-mode-grid">
                 <button type="button" class="plan-mode-card" data-mode="quick" onclick="togglePlanMode('quick')">
                     <span class="pm-title"><svg class="nx-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle class="icon-duotone" cx="12" cy="12" r="8.5"/> <circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 1.75"/></svg><span>Быстро (≤20 мин)</span></span>
-                    <span class="pm-sub">Минимум времени у плиты</span>
+                    <span class="pm-sub">Новые блюда до 20 мин. Закреплённые остаются.</span>
                 </button>
                 <button type="button" class="plan-mode-card" data-mode="budget" onclick="togglePlanMode('budget')">
                     <span class="pm-title"><svg class="nx-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect class="icon-duotone" x="3.5" y="6.5" width="17" height="12" rx="2.5"/> <rect x="3.5" y="6.5" width="17" height="12" rx="2.5"/><path d="M16.5 12.5h4"/><path d="M6.5 6.5V5.25A1.75 1.75 0 0 1 8.25 3.5h8.5"/><circle cx="16.5" cy="12.5" r=".75" fill="currentColor" stroke="none"/></svg><span>Экономно</span></span>
@@ -564,6 +566,7 @@
                     <svg class="nx-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
                     <span>Добавить приём пищи</span>
                 </button>
+                <button type="button" class="text-btn nx-week-link" id="nx-week-tools" onclick="openWeekSheet('plans')">Планы и повторы</button>
             </div>
 
             <div id="subtab-groceries" class="hidden">
@@ -591,7 +594,7 @@
                         <div class="period-switch">
                             <button id="btn-days-1" class="period-btn" onclick="setGroceryPeriod(1)">1 день</button>
                             <button id="btn-days-3" class="period-btn active" onclick="setGroceryPeriod(3)">3 дня</button>
-                            <button id="btn-days-7" class="period-btn" onclick="setGroceryPeriod(7)">Неделя</button>
+                            <button id="btn-days-7" class="period-btn" onclick="setGroceryPeriod(7)" aria-label="До конца недели">До вс.</button>
                         </div>
                     </div>
 
@@ -715,8 +718,8 @@
                     <button type="button" class="nx-v15-pill nx-v15-pill--wide" onclick="exportProgressPdfReport()">
                         <span>PDF-отчёт</span><span class="nx-pro-inline-tag">PRO</span>
                     </button>
-                    <button type="button" class="nx-v15-pill nx-v15-pill--wide" onclick="generateAndShareStoryCard()">
-                        <span>Поделиться в Stories</span>
+                    <button type="button" class="nx-v15-pill nx-v15-pill--wide" onclick="openWeekSheet('story')">
+                        <span>Карточка для отправки</span>
                     </button>
                 </div>
             </div>
@@ -960,7 +963,7 @@
                 </button>
                 <button type="button" class="nx-bento-pill-row" onclick="openSupportModal()">
                     <span>Поддержка NutriX · создать заявку</span>
-                    <span class="nx-bento-pill-badge">24/7</span>
+                    <span class="nx-bento-pill-badge">Написать</span>
                 </button>
                 <button type="button" class="nx-bento-pill-row" onclick="openWelcomeReplay()">
                     <span>О приложении NutriX</span>
@@ -1075,6 +1078,8 @@
                         </button>
                     </div>
                 </div>
+                <button type="button" class="text-btn nx-week-link" id="nx-meal-options" onclick="openWeekSheet('meal')">Варианты и порции</button>
+                <button type="button" class="q-chip hidden" id="nx-prepare">Приготовлено</button>
                 <div id="detail-mealprep-bar" class="detail-mealprep-bar hidden">
                     <div>
                         <div class="detail-mealprep-title">
@@ -1085,7 +1090,7 @@
                     </div>
                     <div class="weight-mode-switch">
                         <button id="pm-x1-btn" class="wm-btn active" onclick="setDetailPortionMult(1)">1 порция</button>
-                        <button id="pm-x2-btn" class="wm-btn" onclick="setDetailPortionMult(2)">×2 (на оба дня)</button>
+                        <button id="pm-x2-btn" class="wm-btn" onclick="setDetailPortionMult(2)">На два дня</button>
                     </div>
                 </div>
 
@@ -1258,6 +1263,10 @@
                 <div class="meal-pref-hint">Добавленная еда не меняет составленный рацион или цель; после отметки «съедено» попадёт в трекер.</div>
             </div>
 
+            <div class="nx-entry-choices">
+                <button type="button" class="q-chip" id="add-home-recipe">Свой рецепт</button>
+                <button type="button" class="q-chip" id="add-eaten-food">Уже съедено</button>
+            </div>
             <div id="add-saved-meals-section" class="form-group hidden">
                 <label class="form-label nx-row"><svg class="nx-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="icon-duotone" d="m12 3.75 2.55 5.15 5.7.83-4.12 4.02.97 5.68L12 16.75l-5.1 2.68.97-5.68-4.12-4.02 5.7-.83L12 3.75Z"/> <path d="m12 3.75 2.55 5.15 5.7.83-4.12 4.02.97 5.68L12 16.75l-5.1 2.68.97-5.68-4.12-4.02 5.7-.83L12 3.75Z"/></svg><span>Мои блюда (вставка в 1 тап)</span></label>
                 <div id="add-saved-meals-list" class="saved-meals-list"></div>
@@ -1348,7 +1357,7 @@
             </div>
             <div class="modal-btns">
                 <button class="btn-cancel" onclick="closeModal('zero-guilt-modal')">Отмена</button>
-                <button id="zg-submit-btn" class="btn-submit" onclick="submitZeroGuilt()">Добавить в дневник</button>
+                <button id="zg-submit-btn" class="btn-submit" onclick="submitZeroGuilt()">Проверить запись</button>
             </div>
         </div>
     </div>
@@ -1365,6 +1374,7 @@
                 <span>Подобрать другое блюдо автоматически</span>
             </button>
 
+            <div class="nx-entry-choices"><button type="button" class="q-chip" id="edit-home-recipe">Свой рецепт</button></div>
             <div id="saved-custom-meals-section" class="form-group hidden">
                 <div class="nx-row-between nx-mb-8">
                     <label class="form-label nx-mb-0 nx-row"><svg class="nx-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="icon-duotone" d="m12 3.75 2.55 5.15 5.7.83-4.12 4.02.97 5.68L12 16.75l-5.1 2.68.97-5.68-4.12-4.02 5.7-.83L12 3.75Z"/> <path d="m12 3.75 2.55 5.15 5.7.83-4.12 4.02.97 5.68L12 16.75l-5.1 2.68.97-5.68-4.12-4.02 5.7-.83L12 3.75Z"/></svg><span>Мои блюда (вставка в 1 тап)</span></label>

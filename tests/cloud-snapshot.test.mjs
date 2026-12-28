@@ -10,7 +10,7 @@ const cloud = {
         assert.match(key, /^[A-Za-z0-9_-]{1,128}$/);
         assert.ok(Buffer.byteLength(value, 'utf8') <= 4000, "each CloudStorage value is byte-bounded");
         if (this.failPart && key.endsWith("_1")) return cb("offline");
-        if (this.failPublish && key === "nx_snapshot_v1") return cb("offline");
+        if (this.failPublish && key.startsWith("nx_commit_v2_")) return cb("offline");
         stash.set(key, value);
         cb(null, true);
     },
@@ -67,8 +67,8 @@ function fresh() {
     store.cloudSyncStatus = "local";
 }
 const names = () => appState.weekPlan.map(d => d.meals.filter(m => m.isCustom).map(m => m.dishTitle));
-const head = () => JSON.parse(stash.get('nx_snapshot_v1'));
-const parts = () => [...stash.keys()].filter(k => k.startsWith('nx_part_'));
+const head = () => JSON.parse([...stash].filter(([k]) => k.startsWith('nx_commit_v2_')).at(-1)[1]);
+const parts = () => [...stash.keys()].filter(k => k.startsWith('nx_part_v2_'));
 
 test('legacy backup -> dense new diary -> restore; failed staged or manifest writes keep previous snapshot', async () => {
     populate({dense:false});
@@ -121,6 +121,7 @@ test('legacy backup -> dense new diary -> restore; failed staged or manifest wri
     populate({water: 0.5});
     assert.equal(await CloudSync.push(), true);
     assert.notEqual(head().id, previous.id);
+    await new Promise(resolve => setTimeout(resolve, 0));
     assert.ok(parts().every(k => !k.includes(previous.id)), "known obsolete revision cleaned up");
     fresh();
     assert.equal(await CloudSync.pull(), true);
@@ -130,7 +131,7 @@ test('legacy backup -> dense new diary -> restore; failed staged or manifest wri
 test('incomplete snapshot is not applied to a valid local diary', async () => {
     populate();
     assert.equal(await CloudSync.push(), true);
-    stash.delete("nx_part_" + head().id + "_1");
+    stash.delete("nx_part_v2_" + head().id + "_1");
     populate({water:0.75});
     const current = structuredClone(appState);
     assert.equal(await CloudSync.pull(), false);
@@ -143,7 +144,7 @@ test('incomplete snapshot is not applied to a valid local diary', async () => {
 test('an acknowledgement error does not delete a published backup', async () => {
     const previousSetter = cloud.setItem;
     cloud.setItem = function(key, value, cb) {
-        if (key === 'nx_snapshot_v1') {
+        if (key.startsWith("nx_commit_v2_")) {
             // Simulate Telegram storing the manifest before its connection drops.
             stash.set(key, value);
             cb("lost acknowledgement");
@@ -151,7 +152,7 @@ test('an acknowledgement error does not delete a published backup', async () => 
     };
     try {
         populate({water: 1});
-        assert.equal(await CloudSync.push(), false);
+        assert.equal(await CloudSync.push(), true);
     } finally {
         cloud.setItem = previousSetter;
     }
@@ -167,7 +168,7 @@ test('autosave during an ongoing upload also publishes newest local changes', as
     let reachedPart;
     const reached = new Promise(resolve => { reachedPart = resolve; });
     cloud.setItem = function(key, value, cb) {
-        if (key.startsWith('nx_part_') && !pause) {
+        if (key.startsWith('nx_part_v2_') && !pause) {
             pause = () => previousSetter.call(this, key, value, cb);
             reachedPart();
         } else previousSetter.call(this, key, value, cb);
@@ -187,4 +188,87 @@ test('autosave during an ongoing upload also publishes newest local changes', as
     fresh();
     assert.equal(await CloudSync.pull(), true);
     assert.equal(appState.waterLog[getTodayStr()], 1.5);
+});
+
+test("two independent writers cannot silently overwrite a newer cloud revision", async () => {
+    const data = new Map();
+    let release, awaiting = 0;
+    const ready = new Promise(resolve => { release = resolve; });
+    const concurrentStorage = {
+        getKeys: cb => cb(null, [...data.keys()]),
+        getItems: (keys,cb) => cb(null,Object.fromEntries(keys.map(k => [k,data.get(k) || ""]))),
+        setItem(key,value,cb) {
+            if (key.startsWith("nx_commit_v2_")) {
+                awaiting++;
+                if (awaiting === 2) release();
+                ready.then(() => {data.set(key,value);cb(null,true);});
+            } else {data.set(key,value);cb(null,true);}
+        }
+    };
+    const {CloudSnapshotConflict,readCloudSnapshot,writeCloudSnapshot} = await import("../src/cloudSnapshot.js");
+    const payload = name => ({nx_p:JSON.stringify({u:{name}}),nx_w:"[]",nx_m:"{}"});
+    const results = await Promise.allSettled([
+        writeCloudSnapshot(concurrentStorage,payload("first"),4000,"empty"),
+        writeCloudSnapshot(concurrentStorage,payload("second"),4000,"empty")
+    ]);
+    assert.ok(results.some(result=>result.status === "rejected" && result.reason instanceof CloudSnapshotConflict));
+    assert.equal([...data.keys()].filter(key=>key.startsWith("nx_commit_v2_")).length,2);
+    await assert.rejects(readCloudSnapshot(concurrentStorage),error=>error instanceof CloudSnapshotConflict&&error.multiple);
+    await assert.rejects(writeCloudSnapshot(concurrentStorage,payload("bad"),4000,"empty"),CloudSnapshotConflict);
+});
+
+test("a stale sequential upload is refused before any parts are written", async () => {
+    const data = new Map();
+    const sdk = {
+        getKeys: cb => cb(null,[...data.keys()]),
+        getItems: (keys,cb) => cb(null,Object.fromEntries(keys.map(k=>[k,data.get(k)||""]))),
+        setItem: (key,value,cb) => {data.set(key,value);cb(null,true);},
+        removeItems: (keys,cb) => {keys.forEach(key=>data.delete(key));cb(null,true);}
+    };
+    const {CloudSnapshotConflict,readCloudSnapshot,writeCloudSnapshot} = await import("../src/cloudSnapshot.js");
+    const payload = eaten => ({ nx_p:'{"u":{}}', nx_w:JSON.stringify([{eaten}]), nx_m:"{}" });
+    const before = await writeCloudSnapshot(sdk,payload(false),4000,"empty");
+    const now = await writeCloudSnapshot(sdk,payload(true),4000,before);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    const count = data.size;
+    await assert.rejects(writeCloudSnapshot(sdk,payload(false),4000,before),CloudSnapshotConflict);
+    const current = await readCloudSnapshot(sdk);
+    assert.equal(current.revision,now);
+    assert.deepEqual(JSON.parse(current.nx_w),[{eaten:true}]);
+    assert.equal(data.size,count);
+});
+
+test("reads previous v1 chunked snapshots without changing their data", async () => {
+    const id = "legacy-v1";
+    const snapshot = {nx_p:{u:{name:"v1"}},nx_w:[[]],nx_m:{w:{"2026-01-01":0.25}}};
+    const text = JSON.stringify(snapshot);
+    const midpoint = Math.floor(text.length/2);
+    const data = {
+        nx_snapshot_v1: JSON.stringify({v:1,id,count:2}),
+        ["nx_part_"+id+"_0"]:text.slice(0,midpoint),
+        ["nx_part_"+id+"_1"]:text.slice(midpoint)
+    };
+    const sdk = {getKeys:cb=>cb(null,Object.keys(data)),getItems:(keys,cb)=>cb(null,Object.fromEntries(keys.map(key=>[key,data[key]||""])))};
+    const {readCloudSnapshot}=await import("../src/cloudSnapshot.js");
+    const restored=await readCloudSnapshot(sdk);
+    assert.equal(restored.revision,"v1:"+id);
+    for (const key of ["nx_p","nx_w","nx_m"]) assert.deepEqual(JSON.parse(restored[key]),snapshot[key]);
+});
+
+test("cloud round-trip keeps ingredient overrides, revert data, exact portions and meal-prep exceptions", async () => {
+    populate({dense:false});
+    const ingredient = {
+        name:"Рис арборио", weight:203, state:"сырой", yieldFactor:1, dept:"Крупы", alt:"",
+        originalSnapshot:{name:"Рис круглозерный",weight:189,dK:20,dP:1,dF:0,dC:4}
+    };
+    appState.weekPlan[0].mealPrepRelaxedSlots = 1;
+    Object.assign(appState.weekPlan[0].meals[0], {kcal:420,ingredients:[ingredient]});
+    assert.equal(await CloudSync.push(),true);
+    fresh();
+    assert.equal(await CloudSync.pull(),true);
+    const day = appState.weekPlan[0];
+    assert.deepEqual(day.meals[0].ingredients,[ingredient]);
+    assert.equal(day.meals[0].portionScale,1.23);
+    assert.equal(day.meals[0].kcal,420);
+    assert.equal(day.mealPrepRelaxedSlots,1);
 });

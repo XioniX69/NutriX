@@ -1,4 +1,6 @@
+import { groceryIdentity } from "./groceryLedger.js";
 import { fetchWithTimeout } from "./network.js";
+import { isHeldMealForProfile } from "./plan-conflicts.js";
 /* =========================================================================
    NUTRIX — src/family.js
    Модуль режима «Семья»:
@@ -16,6 +18,7 @@ import {
     recipeMatchesUserConstraints,
     getTodayStr,
     getDateStrForWeekDay,
+    getWeekStartDateStr,
     toRawStoreGrams
 } from "./math.js";
 
@@ -79,7 +82,11 @@ export function loadCachedFamily() {
     } catch (e) {}
 }
 
+let familyMembershipEpoch = 0;
+let familyReadTicket = 0;
+
 function persistCachedFamily(fam) {
+    if (String(fam?.id ?? "") !== String(familyStore.family?.id ?? "")) familyMembershipEpoch++;
     familyStore.family = fam || null;
     familyStore.lastSyncAt = Date.now();
     try {
@@ -300,7 +307,7 @@ export function applySharedMealsToLocalWeek() {
     let changed = false;
     appState.weekPlan.forEach((dayObj, dIdx) => {
         (dayObj.meals || []).forEach((meal, mIdx) => {
-            if (meal.eaten || meal.isOffPlan || meal.isExtra) return;
+            if (meal.eaten || meal.prepared || meal.isOffPlan || meal.isExtra) return;
             if (!isSlotSharedInFamily(meal.slotKey)) return;
             const shared = fam.sharedMeals[`${dIdx}:${meal.slotKey}`];
             if (!shared?.recipeId) return;
@@ -321,42 +328,62 @@ export function applySharedMealsToLocalWeek() {
     return changed;
 }
 
+export function isHeldPlanMeal(meal) {
+    return isHeldMealForProfile(meal, userForSlot(meal?.slotKey, appState.user), store.MASTER_RECIPES_DB);
+}
+
+function aggregatePersonalGroceryUsage(needDays, plan = appState.weekPlan) {
+    const map = new Map();
+    if (!Array.isArray(appState.weekPlan)) return map;
+    const today = getTodayStr();
+    const week = appState.weekStartDate || getWeekStartDateStr();
+
+    for (let dayIdx = 0; dayIdx < 7; dayIdx++) {
+        const day = plan[dayIdx];
+        if (!day) continue;
+        const date = getDateStrForWeekDay(dayIdx, week);
+        for (const meal of day.meals || []) {
+            if (meal.isOffPlan) continue;
+            const consumed = meal.prepared || (Boolean(meal.eaten) && date <= today);
+            const planned = !meal.prepared && !meal.eaten && date >= today && needDays?.has(dayIdx) && !isHeldPlanMeal(meal);
+            // Current restrictions govern new meals, never what was already eaten.
+            if ((!consumed && !planned) || (isSlotSharedInFamily(meal.slotKey) && isMeEatingOut(date, meal.slotKey))) continue;
+
+            for (const ing of meal.ingredients || []) {
+                if (!ing?.name || ing.name === COOKING_WATER_NAME || ing.dept === "Собственные блюда") continue;
+                if (meal.isCustom && !meal.homeRecipe && ing.name === meal.dishTitle) continue;
+                const grams = toRawStoreGrams(ing);
+                const { id, name } = groceryIdentity(ing.name, grams !== Math.round(Number(ing.weight ?? ing.amount_g) || 0));
+                if (!id || !Number.isFinite(grams) || grams <= 0) continue;
+                if (!map.has(id)) map.set(id, { n: name, d: ing.dept || "Бакалея и крупы", g: 0, w: week, u: 0 });
+                map.get(id)[consumed ? "u" : "g"] += grams;
+            }
+        }
+    }
+    return map;
+}
+
+/** Raw-equivalent grams consumed at home this plan week, by canonical product ID. */
+export function getPersonalGroceryConsumption(plan) {
+    return new Map([...aggregatePersonalGroceryUsage(null, plan)].map(([id, item]) => [id, item.u]));
+}
+
 /**
- * Собирает компактный вклад текущего пользователя в семейную корзину (сырой вес по продуктам)
- * для отправки на Worker без раскрытия личных биометрических данных.
+ * g = still-planned raw grams, u = eaten at home in the whole plan week.
+ * Even zero-demand rows must be sent when another family member could reuse a purchase.
  */
 export function buildMyGroceryContribForWorker(daysIndices = null) {
-    if (!Array.isArray(appState.weekPlan) || !appState.weekPlan.length) return [];
-    const indices = Array.isArray(daysIndices) && daysIndices.length ? daysIndices : [0, 1, 2, 3, 4, 5, 6];
-    const map = {};
-
-    indices.forEach(dIdx => {
-        const dayObj = appState.weekPlan[dIdx];
-        if (!dayObj) return;
-        const dateStr = getDateStrForWeekDay(dIdx, appState.weekStartDate);
-        (dayObj.meals || []).forEach(meal => {
-            if (meal.isOffPlan || meal.isCustom) return;
-            if (isSlotSharedInFamily(meal.slotKey) && isMeEatingOut(dateStr, meal.slotKey)) return;
-            (meal.ingredients || []).forEach(ing => {
-                if (!ing?.name || ing.name === COOKING_WATER_NAME || ing.dept === "Собственные блюда") return;
-                const cleanKey = ing.name
-                    .replace(/\s*\((?:варёный|запечённый|жареный|отварной|свежий)[^)]*\)/gi, "")
-                    .trim();
-                const g = toRawStoreGrams(ing);
-                if (g <= 0) return;
-                if (!map[cleanKey]) map[cleanKey] = { n: cleanKey, d: ing.dept || "Бакалея и крупы", g: 0 };
-                map[cleanKey].g += g;
-            });
-        });
-    });
-
-    return Object.values(map).map(x => ({ n: x.n, d: x.d, g: Math.round(x.g) })).slice(0, 110);
+    const needDays = new Set(Array.isArray(daysIndices) && daysIndices.length ? daysIndices : [0, 1, 2, 3, 4, 5, 6]);
+    const rows = [...aggregatePersonalGroceryUsage(needDays).values()];
+    // The Worker stores at most 120 rows; keep planned demand ahead of history-only rows.
+    return [...rows.filter(row => row.g > 0), ...rows.filter(row => row.g === 0)].slice(0, 120);
 }
 
 /* =========================================================================
    HTTP-КЛИЕНТ ДЛЯ CLOUDFLARE WORKER (/family/*)
    ========================================================================= */
 async function familyApiRequest(endpoint, method = "GET", body = null) {
+    const membershipEpoch = familyMembershipEpoch;
     const base = getWorkerUrl().replace(/\/$/, "");
     if (!base) return { ok: false, error: "URL воркера не настроен" };
     if (!tg?.initData) {
@@ -375,16 +402,21 @@ async function familyApiRequest(endpoint, method = "GET", body = null) {
         clearTimeout(timer);
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
-            return { ok: false, status: res.status, error: data.error || `Ошибка сервера (${res.status})` };
+            return { ok: false, status: res.status, code: data.code, membershipEpoch, error: data.error || `Ошибка сервера (${res.status})` };
         }
-        return { ok: true, data };
+        return { ok: true, data, membershipEpoch, endpoint };
     } catch (e) {
         clearTimeout(timer);
-        return { ok: false, error: "Нет связи с сервером NutriX" };
+        return { ok: false, membershipEpoch, error: "Нет связи с сервером NutriX" };
     }
 }
 
 function handleFamilySnapshotResponse(res, silent = false) {
+    if (res.membershipEpoch != null && res.membershipEpoch !== familyMembershipEpoch) {
+        // A poll may have already confirmed the same explicit join/create/leave.
+        return Boolean(res.ok && ["/family/create", "/family/join", "/family/leave"].includes(res.endpoint) &&
+            String(res.data?.family?.id ?? "") === String(familyStore.family?.id ?? ""));
+    }
     if (!res.ok) {
         familyStore.lastError = res.error || "";
         if (!silent && res.error) famHooks.onToast?.(res.error);
@@ -392,7 +424,13 @@ function handleFamilySnapshotResponse(res, silent = false) {
     }
     if (res.data?.botUsername) familyStore.botUsername = res.data.botUsername;
     if ("family" in (res.data || {})) {
-        persistCachedFamily(res.data.family);
+        const current = familyStore.family;
+        const next = res.data.family;
+        if (current && next && String(current.id) === String(next.id) &&
+            Number.isFinite(current.serverTime) && Number.isFinite(next.serverTime) && next.serverTime < current.serverTime) {
+            return false;
+        }
+        persistCachedFamily(next);
         if (res.data.family) {
             applySharedMealsToLocalWeek();
         }
@@ -404,8 +442,10 @@ function handleFamilySnapshotResponse(res, silent = false) {
 }
 
 export async function fetchFamilyState(silent = true) {
+    const ticket = ++familyReadTicket;
     familyStore.loading = true;
     const res = await familyApiRequest("/family/me", "GET");
+    if (ticket !== familyReadTicket) return false;
     familyStore.loading = false;
     return handleFamilySnapshotResponse(res, silent);
 }
@@ -536,34 +576,45 @@ export async function applyDinnerVoteApi(voteId, recipeId, dishTitle) {
     return handleFamilySnapshotResponse(res, false);
 }
 
-export async function syncFamilyGroceryCheckApi(itemKey, checked) {
-    if (!isFamilyActive()) return false;
+function activeGroceryMutationScope() {
+    const familyId = familyStore.family?.id, userId = getCurrentTgUserId();
+    return familyId && userId ? { familyId, userId } : null;
+}
+
+function isGroceryMutationScope(scope) {
+    const current = activeGroceryMutationScope();
+    return Boolean(scope && current && String(scope.familyId) === String(current.familyId) &&
+        String(scope.userId) === String(current.userId));
+}
+
+async function mutateFamilyGrocery(body, scope) {
+    if (!isGroceryMutationScope(scope)) return false;
     const res = await familyApiRequest("/family/grocery/sync", "POST", {
-        toggleCheck: true,
-        itemKey,
-        checked: Boolean(checked)
+        ...body, expectedFamilyId: scope.familyId
     });
+    if (!isGroceryMutationScope(scope)) return false;
+    if (res.status === 409 && res.code === "family_scope_changed") {
+        void fetchFamilyState(true);
+        return false;
+    }
+    if (!res.ok || String(res.data?.family?.id) !== String(scope.familyId)) return false;
     return handleFamilySnapshotResponse(res, true);
 }
 
-export async function addFamilyUrgentItemApi(name, note = "", requestId) {
-    if (!isFamilyActive()) return false;
-    const res = await familyApiRequest("/family/grocery/sync", "POST", {
-        addUrgent: true,
-        requestId,
-        name,
-        note
-    });
-    return handleFamilySnapshotResponse(res, false);
+export function syncFamilyGroceryCheckApi(itemKey, checked, scope = activeGroceryMutationScope()) {
+    return mutateFamilyGrocery({ toggleCheck: true, itemKey, checked: Boolean(checked) }, scope);
 }
 
-export async function toggleFamilyUrgentItemApi(urgentId, checked) {
-    if (!isFamilyActive()) return false;
-    const res = await familyApiRequest("/family/grocery/sync", "POST", {
-        toggleUrgentId: urgentId,
-        checked: Boolean(checked)
-    });
-    return handleFamilySnapshotResponse(res, true);
+export function addFamilyUrgentItemApi(name, note = "", requestId, checked = false, scope = activeGroceryMutationScope()) {
+    const id = requestId && scope ? `${scope.familyId}:${scope.userId}:${requestId}` : null;
+    return mutateFamilyGrocery({
+        addUrgent: true, requestId, name, note,
+        ...(checked && id ? { toggleUrgentId: id, checked: true } : {})
+    }, scope);
+}
+
+export function toggleFamilyUrgentItemApi(urgentId, checked, scope = activeGroceryMutationScope()) {
+    return mutateFamilyGrocery({ toggleUrgentId: urgentId, checked: Boolean(checked) }, scope);
 }
 
 export async function toggleFamilyInStoreApi(inStore) {

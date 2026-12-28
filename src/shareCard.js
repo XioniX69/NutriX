@@ -37,8 +37,8 @@ function drawRoundedRect(ctx, x, y, w, h, r) {
     ctx.closePath();
 }
 
-export async function generateAndShareStoryCard() {
-    haptic("medium");
+export async function renderStoryCard(personal=false) {
+    const stamp = new Date().toLocaleString("ru-RU",{dateStyle:"short",timeStyle:"short"});
     const W = 1080;
     const H = 1920;
     const canvas = document.createElement("canvas");
@@ -89,11 +89,11 @@ export async function generateAndShareStoryCard() {
     // Заголовок достижения
     ctx.fillStyle = "#F3F6FA";
     ctx.font = "800 68px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
-    ctx.fillText(`Серия: ${streak} дн.`, W / 2, 860);
+    ctx.fillText(personal ? `Серия · ${streak} дн.` : "Моё меню", W / 2, 860);
 
     ctx.fillStyle = "rgba(246, 245, 240, 0.72)";
     ctx.font = "500 34px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
-    ctx.fillText("План питания и закупка на автопилоте", W / 2, 920);
+    ctx.fillText("Составлено "+stamp, W / 2, 920);
 
     // 5. Карточка метрик
     drawRoundedRect(ctx, 90, 1000, W - 180, 440, 44);
@@ -103,11 +103,14 @@ export async function generateAndShareStoryCard() {
     ctx.lineWidth = 3;
     ctx.stroke();
 
-    const stats = [
+    const stats = personal ? [
         { label: "СЪЕДЕНО СЕГОДНЯ", val: `${Math.round(eaten.kcal)} ккал`, x: 295, y: 1150 },
         { label: "БЕЛОК", val: `${Math.round(eaten.protein)} г`, x: 785, y: 1150 },
         { label: "ПОКУПКИ НА НЕДЕЛЮ", val: budgetValue(budget.estimatedRub), x: 295, y: 1340 },
         { label: "ПО НУЖНОМУ ВЕСУ", val: budgetValue(budget.usedRub), x: 785, y: 1340 }
+    ] : [
+        {label:"ДНЕЙ С МЕНЮ",val:String(appState.weekPlan.filter(d=>d.meals.some(m=>!m.isOffPlan&&!m.foodSource)).length),x:295,y:1230},
+        {label:"РАЗНЫХ БЛЮД",val:String(new Set(appState.weekPlan.flatMap(d=>d.meals.filter(m=>!m.isOffPlan&&!m.foodSource).map(m=>m.dishTitle))).size),x:785,y:1230}
     ];
 
     for (const s of stats) {
@@ -124,7 +127,15 @@ export async function generateAndShareStoryCard() {
     ctx.font = "500 30px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
     ctx.fillText("Собрано в NutriX · Telegram Mini App", W / 2, 1740);
 
-    // 7. Экспорт PNG -> Web Share API / скачивание
+    return canvas;
+}
+
+export async function generateAndShareStoryCard(personal=false) {
+    return shareStoryCanvas(await renderStoryCard(personal));
+}
+
+export async function shareStoryCanvas(canvas) {
+    haptic("medium");
     const blob = await new Promise((res) => canvas.toBlob(res, "image/png"));
     if (!blob) {
         _hooks.onShowToast("Не удалось сформировать карточку");
@@ -136,7 +147,7 @@ export async function generateAndShareStoryCard() {
         try {
             await navigator.share({
                 title: "Мой прогресс в NutriX",
-                text: `Серия ${streak} дн. в цели с NutriX`,
+                text: "Моё меню в NutriX",
                 files: [file]
             });
             return;

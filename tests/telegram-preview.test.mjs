@@ -40,7 +40,10 @@ test('isolated Telegram test mode keeps user identity, cloud and backend out of 
     await page.locator('.nut-settings-btn').click();
     await page.locator('#pref-favorites').fill('гречка');
     await page.locator('#meal-pref-save').click();
-    await page.waitForTimeout(1200);
+    await page.waitForFunction(() => {
+      const state = JSON.parse(localStorage.getItem('nutrix_telegram_test_state'));
+      return state?.user.favoriteFoods?.includes('гречка') || document.querySelector('#meal-pref-error')?.textContent;
+    }, null, { timeout: 45000 });
     const snapshot = await page.evaluate(async () => {
       const m = await import('/src/storage.js');
       let blockedPost=false, blockedRemote=false;
@@ -76,9 +79,13 @@ test('isolated Telegram test mode keeps user identity, cloud and backend out of 
     assert.match(message, /Съеденных блюд/);
     assert.match(message, /Закреплений/);
     assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('nutrix_telegram_test_state')).user.preferencesText), '');
+    const submittedExclusions = await page.locator('#pref-exclusions').inputValue();
     await page.locator('#meal-pref-save').click();
     await confirm.locator('[value="accept"]').click();
-    await page.waitForFunction(() => JSON.parse(localStorage.getItem('nutrix_telegram_test_state')).user.preferencesText === 'кабачок');
+    await page.waitForFunction(expected => {
+      const state = JSON.parse(localStorage.getItem('nutrix_telegram_test_state'));
+      return state?.user.preferencesText === expected || document.querySelector('#meal-pref-error')?.textContent;
+    }, submittedExclusions, { timeout: 45000 });
     const afterConflict = await page.evaluate(() => JSON.parse(localStorage.getItem('nutrix_telegram_test_state')));
     assert.equal(afterConflict.user.preferencesText, 'кабачок');
     assert.ok(afterConflict.weekPlan[0].meals.some(m => m.id === 'test-extra' && m.eaten));
@@ -169,15 +176,27 @@ test('isolated Telegram test mode keeps user identity, cloud and backend out of 
     assert.deepEqual([extra.added.kcal,extra.added.protein,extra.added.fat,extra.added.carbs],[0,0,0,0]);
     assert.deepEqual([extra.saved.kcal,extra.saved.protein,extra.saved.fat,extra.saved.carbs],[0,0,0,0]);
     // Имитация ответа OFF: сканер добавляет еду в правильный день и сохраняет источник локально.
-    const scanned = await page.evaluate(async () => {
+    const oldLength = await page.evaluate(async () => {
       const {appState,store}=await import('/src/storage.js');
       const savedFetch=window.fetch;
       window.fetch=async () => new Response(JSON.stringify({status:1,product:{code:'12345678',product_name:'Тест',nutriments:{'energy-kcal_100g':100,proteins_100g:0,fat_100g:2,carbohydrates_100g:5}}}),{status:200,headers:{'content-type':'application/json'}});
       try {
-        window.openBarcodeScanner(); await window.runBarcodeLookup('12345678'); window.commitScannedMealToDiary();
-        return appState.weekPlan[store.selectedDayIndex].meals.at(-1);
+        const len=appState.weekPlan[store.selectedDayIndex].meals.length;
+        window.openBarcodeScanner(); await window.runBarcodeLookup('12345678'); await window.commitScannedMealToDiary();
+        return len;
       } finally {window.fetch=savedFetch;}
     });
+    const editor=page.locator("#nx-meal-editor");
+    await editor.getByRole("button",{name:"Проверить изменения"}).click();
+    const scannedDay=()=>page.evaluate(async()=>{
+      const {appState,store}=await import('/src/storage.js');
+      return appState.weekPlan[store.selectedDayIndex].meals;
+    });
+    assert.equal((await scannedDay()).length,oldLength);
+    await editor.getByRole("button",{name:"Применить"}).click();
+    await editor.getByRole("button",{name:"Готово",exact:true}).click();
+    assert.equal((await scannedDay()).length,oldLength+1);
+    const scanned=(await scannedDay()).at(-1);
     assert.equal(scanned.nutritionProvenance.kind,'openfoodfacts');
     assert.equal(scanned.protein,0);
     assert.equal(scanned.kcal,100);
@@ -211,14 +230,10 @@ test('isolated Telegram test mode keeps user identity, cloud and backend out of 
     assert.deepEqual(reference.row.nutritionProvenance,{kind:'usda',fdcId:'2512381'});
     assert.equal(reference.row.rawWeightG,150);
     assert.deepEqual(reference.saved.nutritionProvenance,{kind:'usda',fdcId:'2512381'});
-    const detailHint = page.locator('#nx-niko-coach-close');
-    await detailHint.waitFor({state:'visible', timeout:1500}).catch(() => {});
-    if (await detailHint.isVisible()) await detailHint.click();
     await page.locator('details:has(#detail-weights) > summary').click();
     assert.match(await page.locator('#detail-weights').innerText(),/готовый вес неизвестен/);
     assert.equal(await page.locator('#detail-fiber').innerText(),'Нет данных');
-    await page.locator('button[onclick="closeMealDetail()"]').click();
-    await page.evaluate(() => window.openAddMealModal());
+    await page.evaluate(() => {window.dismissNiko(); window.closeMealDetail(); window.openAddMealModal();});
     await page.locator('#add-meal-modal details:has(#add-meal-title) > summary').click();
     await page.locator('#add-meal-weight').fill('100');
     await page.evaluate(() => window.selectUsdaReference('2512381'));

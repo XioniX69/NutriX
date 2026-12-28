@@ -1,4 +1,11 @@
 /* Поиск в каталоге и дата дополнительного приёма пищи. */
+.nx-entry-choices{display:flex;gap:8px;margin:10px 0}
+.nx-entry-choices .q-chip{flex:1;min-width:0;min-height:44px;padding:8px;font-size:14px}
+.nx-entry-choices [hidden]{display:none}
+.nx-missing-days {margin-top:12px}
+.nx-missing-days summary {padding:12px 0;min-height:44px;cursor:pointer;font-size:14px}
+.nx-missing-days button {min-height:44px;margin:0 6px 6px 0}
+.nx-week-link{display:block;min-height:44px;width:100%;margin:4px auto;color:var(--nx-mint);white-space:normal}
 .dt-preview #subtab-recipes {position:relative}
 .dt-preview :is(#subtab-recipes,#add-meal-modal,#checkin-modal,#zero-guilt-modal,#store-quick-add-modal) .dt-ticket {
   --stub:82px;position:relative;color:var(--nx-text);border-radius:23px;
@@ -64,7 +71,7 @@
 .dt-preview #recipes-catalog-list .hint-ref-box button {display:block;font:inherit;min-height:44px;background:none;border:0;color:var(--nx-text)}
 
 /* Добавление в выбранный день. */
-.dt-preview #add-meal-modal .modal-sheet > .meal-pref-hint {margin:2px 2px 14px;line-height:1.45;font-size:13px}
+.dt-preview #add-meal-modal .dt-slot + .dt-fold {margin:0;padding:0 4px;background:none;border:0}
 .dt-preview #add-meal-modal .modal-sheet > details > summary {padding-block:12px}
 .dt-preview #add-meal-modal summary small {display:block;margin-top:4px;font-weight:400;color:var(--nx-text-muted);font-size:12px}
 .dt-preview #add-meal-modal .form-input::placeholder {color:var(--nx-text-muted);opacity:1}
@@ -88,7 +95,9 @@
 .dt-preview #add-meal-modal #add-ai-btn {min-height:44px;border-radius:22px}
 .dt-preview #add-meal-modal .nx-check-row {background:var(--nx-bg)}
 .dt-preview #add-meal-modal .saved-meals-list {margin-bottom:0}
-.dt-preview #add-meal-modal .saved-meal-row {background:var(--nx-bg);min-height:48px}
+#add-saved-meals-list {max-height:34dvh;overflow-y:auto}
+#add-meal-modal .saved-meal-row {width:100%;text-align:left;color:inherit;overflow-wrap:anywhere;min-height:48px}
+.dt-preview #add-meal-modal .saved-meal-row {background:var(--nx-bg)}
 @media(max-width:365px) {
   .dt-preview #subtab-recipes .dt-search {padding-left:10px;padding-right:89px;--stub:76px}
   .dt-preview #catalog-filter-chips .nx-niko-choice {right:1px}

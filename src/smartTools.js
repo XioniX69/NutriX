@@ -1,5 +1,8 @@
 import { pluralDaysRu, renderStreakTreeSvg, renderHomeStreakTreeCard } from "./streak.js";
 export { renderStreakTreeSvg, renderHomeStreakTreeCard } from "./streak.js";
+import { groceryIdentity } from "./groceryLedger.js";
+import { setGroceryPurchase } from "./planner.js";
+import { submitFamilyStoreCheck } from "./storeMode.js";
 import { fetchWithTimeout } from "./network.js";
 /* =========================================================================
    NUTRIX v15.1 — src/smartTools.js
@@ -22,6 +25,7 @@ import {
     formatRetailPack,
     getTodayDayIndex,
     getTodayStr,
+    getWeekStartDateStr,
     recipeMatchesUserConstraints,
     computeAdaptiveTdeeAdjustment,
     computeTrainingDayMacros,
@@ -35,7 +39,7 @@ import {
     haptic,
     hapticSelect,
     syncPushPrefsToWorker,
-    accountKey, STORAGE_KEY, WELCOME_KEY,
+    getWorkerUrl,
     recalculateStreakDays,
     getStreakTreeState,
     getDayNutritionStats,
@@ -58,7 +62,9 @@ import {
     rebuildGroceryList,
     runProAutopilotRebalance
 } from "./planner.js";
+import { runWeeklyPlanWithLoader } from "./plannerAsync.js";
 import { NIKO_POSES } from "./mascot.js";
+import { getFamilyStoreUrgents } from "./storeMode.js";
 
 let _hooks = {
     onStateUpdated: () => {},
@@ -76,8 +82,8 @@ function getFlattenedGroceries() {
         return raw.map(it => ({
             ...it,
             rawGrams: Number(it.weight || it.rawGrams || 0),
-            checked: Boolean(it.isChecked || it.checked || appState.checkedGroceries?.[it.name]),
-            inFridge: Boolean(it.inFridge || appState.pantryItems?.[it.name])
+            checked: Boolean(it.isChecked ?? it.checked),
+            inFridge: Boolean(it.purchase?.covered ?? it.inFridge)
         }));
     }
     if (raw && typeof raw === "object") {
@@ -90,8 +96,8 @@ function getFlattenedGroceries() {
                     ...it,
                     dept: it.dept || dept,
                     rawGrams: Number(it.weight || it.rawGrams || 0),
-                    checked: Boolean(it.isChecked || it.checked || appState.checkedGroceries?.[it.name]),
-                    inFridge: Boolean(it.inFridge || appState.pantryItems?.[it.name])
+                    checked: Boolean(it.isChecked ?? it.checked),
+                    inFridge: Boolean(it.purchase?.covered ?? it.inFridge)
                 });
             }
         }
@@ -125,11 +131,14 @@ function getUncheckedGroceries() {
     return getFlattenedGroceries().filter(it => !it.checked && !it.inFridge && !it.isDeferred);
 }
 
-export function openGroceryInputs(encName) {
+export function openGroceryInputs(encName, focusField = "") {
     const name = decodeURIComponent(encName);
     const item = [...getFlattenedGroceries(), ...(appState.pantryActiveList || [])].find(it => it.name === name);
     if (!item) return;
     const saved = appState.groceryInputs?.[name] || {};
+    const stockWeek = appState.weekStartDate || getWeekStartDateStr();
+    const canEditPurchase = item.weight > 0;
+    const canEditManual = item.hasManual || item.isCustom;
     const defaultSize = formatRetailPack(name, item.weight).packGrams;
     const field = (id, label, value, min) => `
         <label class="form-label" for="grocery-${id}">${label}
@@ -139,18 +148,21 @@ export function openGroceryInputs(encName) {
     showSmartSheet(name, "wallet", `
         <form id="grocery-inputs">
             <div class="nx-smart-sub">${item.isCustom ? "Своя покупка" : `${getGroceryRangeLabel()} · нужно ${item.weight} г`} · ${defaultSize ? `типовая фасовка ≈${defaultSize} г` : "расчёт на вес"}</div>
-            ${item.isCustom ? field("required", "Нужно купить, г", item.weight, 1) : ""}
+            ${canEditManual ? field("required", "Добавлено вручную, г", item.manualWeight, 0) : ""}
+            ${item.purchase?.neededGrams && !canEditManual ? '<button type="button" class="nx-v15-pill nx-v15-pill--wide" id="grocery-enough">Хватает дома</button>' : ""}
             <div class="grocery-input-grid">
-                ${field("stock", "Есть дома, г", saved.stockGrams, 0)}
+                ${field("stock", "Запас до закупки, г", item.purchase?.stockGrams, 0)}
+                ${canEditPurchase ? field("bought", "Из купленного осталось, г", item.purchase?.boughtGrams, 0) : ""}
                 ${field("pack", "Фасовка, г", saved.packGrams ?? defaultSize, 1)}
             </div>
+            ${saved.stockGrams && saved.stockWeek !== stockWeek ? '<div class="nx-smart-sub">Подтвердите запас на эту неделю: старый вес не учитывается.</div>' : ""}
             <div class="nx-smart-sub">Для покупки на вес очистите поле «Фасовка».</div>
             <label class="form-label" for="grocery-price"><span id="grocery-price-unit"></span>
                 <input class="form-input" id="grocery-price" type="text" inputmode="decimal" value="${Number(saved.priceRub) || ""}" placeholder="Не указана">
             </label>
             ${saved.observedOn ? `<div class="nx-smart-sub">Ваши данные о покупке от ${escapeHtml(String(saved.observedOn).split("-").reverse().join("."))}</div>` : ""}
             <div class="nx-digest-box" id="grocery-preview" aria-live="polite"></div>
-            <div class="nx-smart-sub">Данные хранятся на этом устройстве. Обновляйте запас вручную после расхода.</div>
+            <div class="nx-smart-sub">Запас хранится на этом устройстве. Отметка домашнего блюда съеденным уменьшает остаток.</div>
             <button type="submit" class="nx-scan-submit" id="grocery-save">Сохранить</button>
             <button type="button" class="text-btn" id="grocery-reset">Вернуть исходные значения</button>
         </form>
@@ -161,13 +173,19 @@ export function openGroceryInputs(encName) {
     const stock = form.querySelector("#grocery-stock");
     const price = form.querySelector("#grocery-price");
     const required = form.querySelector("#grocery-required");
+    const bought = form.querySelector("#grocery-bought");
     const preview = form.querySelector("#grocery-preview");
+    form.querySelector("#grocery-enough")?.addEventListener("click",()=>{
+        stock.value = Math.max(Number(stock.value), item.weight - Number(bought.value));
+        updatePreview();
+        form.requestSubmit();
+    });
     function draft() {
         const packGrams = Number(pack.value);
         const priceRub = Number(price.value.trim().replace(",", "."));
         const inputs = {};
         if (Number(stock.value)) inputs.stockGrams = Number(stock.value);
-        if (Number(required?.value)) inputs.requiredGrams = Number(required.value);
+
         if (packGrams !== defaultSize || priceRub) inputs.packGrams = packGrams;
         if (priceRub) inputs.priceRub = priceRub;
         return inputs;
@@ -183,15 +201,17 @@ export function openGroceryInputs(encName) {
             return;
         }
         const row = calculateGroceryPurchase({
-            name, dept: item.dept, rawGrams: required ? input.requiredGrams : item.weight
+            name, dept: item.dept, rawGrams: required ? (item.plannedWeight || 0) + Number(required.value) : item.weight,
+            boughtGrams: bought ? Number(bought.value) : 0
         }, input);
         const details = [];
         if (!row.requiredGrams) details.push("Укажите нужный вес, чтобы рассчитать покупку.");
         else {
             const weight = row.packCount > 1 || row.packLabel.includes("шт.") ? ` (${row.purchasedGrams} г)` : "";
-            details.push(row.covered ? "Запаса хватит" : `Купить ${row.packLabel}${weight}`);
+            details.push(row.covered ? "Запаса хватит" : row.fullyBought ? "Уже куплено" : `Купить ${row.packLabel}${weight}`);
+            if (row.menuRub != null) details.push(`Весь нужный вес · ${formatGroceryRub(row.menuRub,row.priceSource==="department")}`);
             details.push(`Останется ${row.leftoverGrams} г`);
-            if (!row.covered) {
+            if (!row.covered && !row.fullyBought) {
                 if (row.priceSource === "unknown") details.push("Цена неизвестна");
                 else {
                     if (row.priceSource === "department") details.push(`Ориентир по отделу ${formatGroceryRub(row.pricePerKgRub)}/кг`);
@@ -211,7 +231,8 @@ export function openGroceryInputs(encName) {
         pack.value = defaultSize || "";
         byPack = Boolean(pack.value);
         price.value = stock.value = "";
-        if (required) required.value = "";
+        if (required) required.value = item.manualWeight || "";
+        if (bought) bought.value = item.purchase?.boughtGrams || "";
         updatePreview();
     };
     form.onsubmit = event => {
@@ -221,6 +242,24 @@ export function openGroceryInputs(encName) {
             input.observedOn = saved.priceRub === input.priceRub && saved.packGrams === input.packGrams && saved.observedOn
                 ? saved.observedOn : getTodayStr();
         }
+        if (input.stockGrams) {
+            input.stockWeek = stockWeek;
+            input.stockUsed = item.consumedGrams || 0;
+        }
+        if (bought && (Number(bought.value) !== (item.purchase?.boughtGrams || 0) || (Number(bought.value) && Number(stock.value) !== (item.purchase?.stockGrams || 0)))) {
+            if (!setGroceryPurchase(name, Number(bought.value), { onFamilyChange: submitFamilyStoreCheck, currentStock: Number(stock.value) })) return;
+        }
+        if (required) {
+            let matched = false;
+            appState.customGroceries = (appState.customGroceries || []).map(entry => {
+                if (groceryIdentity(entry.name).id !== item.id) return entry;
+                const weight = matched ? 0 : Number(required.value);
+                matched = true;
+                if (appState.groceryInputs?.[entry.name]) delete appState.groceryInputs[entry.name].requiredGrams;
+                return { ...entry, weight };
+            });
+        }
+        if (appState.pantryItems) delete appState.pantryItems[name];
         if (Object.keys(input).length) appState.groceryInputs = { ...appState.groceryInputs, [name]: input };
         else if (appState.groceryInputs) delete appState.groceryInputs[name];
         rebuildGroceryList();
@@ -231,6 +270,8 @@ export function openGroceryInputs(encName) {
         haptic("light");
     };
     updatePreview();
+    if (focusField === "stock") stock.focus();
+    if (focusField === "bought") bought?.focus();
 }
 
 function ensureSmartModal() {
@@ -325,23 +366,21 @@ export function toggleExclChip(label) {
     });
 }
 
-export function saveExclusionsFromModal() {
+export async function saveExclusionsFromModal() {
+    if (!appState.user) return;
     const raw = String(document.getElementById("nx-excl-textarea")?.value || "").trim();
-    if (!appState.user) appState.user = {};
-    appState.user.preferencesText = raw;
     try {
-        rebuildUneatenMealsForWeek();
-        rebuildGroceryList();
-    } catch (e) {
-        console.warn("Rebuild after exclusions warning:", e);
+        await runWeeklyPlanWithLoader("Обновляю меню с учётом исключений:", {
+            user: { ...appState.user, preferencesText: raw }
+        });
+        closeSmartModal();
+        _hooks.onStateUpdated();
+        _hooks.onShowToast(raw ? "Исключения сохранены, меню обновлено" : "Ограничения по продуктам сняты");
+        haptic("medium");
+    } catch (error) {
+        _hooks.onShowToast(error.message || "Не удалось обновить меню. Прежние настройки сохранены.");
     }
-    saveState();
-    haptic("medium");
-    closeSmartModal();
-    _hooks.onStateUpdated();
-    _hooks.onShowToast(raw ? "Исключения сохранены, меню обновлено" : "Ограничения по продуктам сняты");
 }
-
 /* -------------------------------------------------------------------------
    2. «ЧТО ЕСТЬ В ХОЛОДИЛЬНИКЕ»
    ------------------------------------------------------------------------- */
@@ -785,7 +824,7 @@ export async function copyCleanGroceryList() {
         _hooks.onShowToast("Список покупок пуст");
         return;
     }
-    const text = "Список покупок NutriX:\n" + list.map(it => `- ${it.name} (${it.packLabel || `${it.rawGrams || 0} г`})`).join("\n");
+    const text = "Список покупок NutriX · "+getGroceryRangeLabel()+"\n" + list.map(it => `- ${it.name} (${it.packLabel || `${it.rawGrams || 0} г`})`).join("\n");
     try {
         await navigator.clipboard.writeText(text);
         haptic("medium");
@@ -798,82 +837,6 @@ export async function copyCleanGroceryList() {
 /* -------------------------------------------------------------------------
    6. ЭКСПОРТ КОРЗИНЫ ПОКУПОК В PDF (ЧИСТЫЙ %PDF-1.4 БЕЗ ЗАВИСИМОСТЕЙ)
    ------------------------------------------------------------------------- */
-function buildPdfFromJpegPages(pages) {
-    // pages: [{ bytes: Uint8Array, width: number, height: number }]
-    const enc = new TextEncoder();
-    const chunks = [];
-    const offsets = [0];
-    let totalLen = 0;
-
-    const pushBytes = (u8) => { chunks.push(u8); totalLen += u8.length; };
-    const pushStr = (s) => pushBytes(enc.encode(s));
-
-    pushStr("%PDF-1.4\n%\xE2\xE3\xCF\xD3\n");
-
-    const pageCount = pages.length;
-    // Object IDs: 1 = Catalog, 2 = Pages, then per page i: [3+3i]=Page, [4+3i]=Content, [5+3i]=Image
-    const kidsRefs = pages.map((_, i) => `${3 + i * 3} 0 R`).join(" ");
-
-    const startObj = (id) => {
-        offsets[id] = totalLen;
-        pushStr(`${id} 0 obj\n`);
-    };
-
-    startObj(1);
-    pushStr(`<< /Type /Catalog /Pages 2 0 R >>\nendobj\n`);
-
-    startObj(2);
-    pushStr(`<< /Type /Pages /Kids [${kidsRefs}] /Count ${pageCount} >>\nendobj\n`);
-
-    const ptW = 595.28; // A4 width in pt
-    const ptH = 841.89; // A4 height in pt
-
-    pages.forEach((pg, i) => {
-        const pageId = 3 + i * 3;
-        const contentId = 4 + i * 3;
-        const imgId = 5 + i * 3;
-
-        startObj(pageId);
-        pushStr(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${ptW} ${ptH}] /Resources << /XObject << /Im${i} ${imgId} 0 R >> >> /Contents ${contentId} 0 R >>\nendobj\n`);
-
-        const streamStr = `q\n${ptW} 0 0 ${ptH} 0 0 cm\n/Im${i} Do\nQ\n`;
-        const streamBytes = enc.encode(streamStr);
-        startObj(contentId);
-        pushStr(`<< /Length ${streamBytes.length} >>\nstream\n`);
-        pushBytes(streamBytes);
-        pushStr(`\nendstream\nendobj\n`);
-
-        startObj(imgId);
-        pushStr(`<< /Type /XObject /Subtype /Image /Width ${pg.width} /Height ${pg.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${pg.bytes.length} >>\nstream\n`);
-        pushBytes(pg.bytes);
-        pushStr(`\nendstream\nendobj\n`);
-    });
-
-    const xrefOffset = totalLen;
-    const objCount = 3 + pageCount * 3;
-    pushStr(`xref\n0 ${objCount}\n0000000000 65535 f \n`);
-    for (let id = 1; id < objCount; id++) {
-        pushStr(String(offsets[id]).padStart(10, "0") + " 00000 n \n");
-    }
-    pushStr(`trailer\n<< /Size ${objCount} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`);
-
-    const out = new Uint8Array(totalLen);
-    let pos = 0;
-    for (const c of chunks) {
-        out.set(c, pos);
-        pos += c.length;
-    }
-    return new Blob([out], { type: "application/pdf" });
-}
-
-function dataUrlToUint8Array(dataUrl) {
-    const b64 = dataUrl.split(",")[1] || "";
-    const bin = atob(b64);
-    const out = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-    return out;
-}
-
 export async function exportGroceryListPdf() {
     if (!store.proStatus?.isPro) {
         if (typeof window.openProModal === "function") {
@@ -881,112 +844,25 @@ export async function exportGroceryListPdf() {
         }
         return;
     }
-    const list = getUncheckedGroceries();
+    const groceries = getUncheckedGroceries();
+    const urgents = store.groceryScope === "family" ? getFamilyStoreUrgents().filter(item => !item.checked) : [];
+    const list = groceries.concat(urgents.map(item => ({
+        name: item.name, dept: "Семейные дозаказы", packLabel: item.note || "Количество не указано"
+    })));
     if (!list.length) {
         _hooks.onShowToast("Список покупок пуст — нечего выгружать в PDF");
         return;
     }
     haptic("medium");
 
-    // Группируем товары по отделам магазина
-    const byDept = new Map();
-    for (const it of list) {
-        const d = it.dept || "Прочее";
-        if (!byDept.has(d)) byDept.set(d, []);
-        byDept.get(d).push(it);
+    let pdfBlob;
+    try {
+        const { renderGroceryListPdf } = await import("./pdfReports.js");
+        pdfBlob = renderGroceryListPdf(list, estimateGroceryBudgetAndSavings(groceries), formatGroceryRub, getGroceryRangeLabel());
+    } catch {
+        _hooks.onShowToast("Не удалось подготовить PDF. Попробуй еще раз.");
+        return;
     }
-
-    const lines = [];
-    for (const [dept, items] of byDept.entries()) {
-        lines.push({ kind: "dept", text: dept });
-        for (const it of items) {
-            lines.push({
-                kind: "item",
-                name: String(it.name || ""),
-                pack: String(it.packLabel || `${it.rawGrams || 0} г`)
-            });
-        }
-    }
-
-    const budget = estimateGroceryBudgetAndSavings(list);
-    const dateLabel = new Date().toLocaleDateString("ru-RU", { day: "numeric", month: "long", year: "numeric" });
-
-    // Рендерим A4 страницы на canvas (1240 x 1754 @ 150 DPI)
-    const W = 1240;
-    const H = 1754;
-    const pages = [];
-    const maxY = H - 140;
-
-    let idx = 0;
-    let pageNum = 1;
-    while (idx < lines.length) {
-        const canvas = document.createElement("canvas");
-        canvas.width = W;
-        canvas.height = H;
-        const ctx = canvas.getContext("2d");
-
-        ctx.fillStyle = "#FFFFFF";
-        ctx.fillRect(0, 0, W, H);
-
-        // Шапка листа
-        ctx.fillStyle = "#174B38";
-        ctx.fillRect(0, 0, W, 150);
-        ctx.fillStyle = "#FFFFFF";
-        ctx.font = "700 44px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
-        ctx.fillText("NutriX · Список покупок", 72, 82);
-        ctx.fillStyle = "rgba(255,255,255,0.82)";
-        ctx.font = "400 24px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
-        ctx.fillText(`${dateLabel}  ·  ${list.length} поз.  ·  К покупке ${formatGroceryRub(budget.estimatedRub, budget.approximateCount)}`, 72, 122);
-
-        let y = 215;
-        while (idx < lines.length && y < maxY) {
-            const row = lines[idx];
-            if (row.kind === "dept") {
-                if (y > maxY - 95) break;
-                y += 14;
-                ctx.fillStyle = "#174B38";
-                ctx.font = "700 26px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
-                ctx.fillText(row.text.toUpperCase(), 72, y);
-                ctx.fillStyle = "#D8E5DF";
-                ctx.fillRect(72, y + 12, W - 144, 2);
-                y += 48;
-            } else {
-                // Чекбокс
-                ctx.strokeStyle = "#174B38";
-                ctx.lineWidth = 2.5;
-                ctx.strokeRect(72, y - 22, 24, 24);
-
-                ctx.fillStyle = "#121815";
-                ctx.font = "600 26px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
-                ctx.fillText(row.name.slice(0, 48), 114, y);
-
-                ctx.fillStyle = "#5B6B63";
-                ctx.font = "500 24px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
-                ctx.textAlign = "right";
-                ctx.fillText(row.pack.slice(0, 32), W - 72, y);
-                ctx.textAlign = "left";
-
-                ctx.fillStyle = "#EEF2F0";
-                ctx.fillRect(72, y + 14, W - 144, 1.5);
-                y += 46;
-            }
-            idx++;
-        }
-
-        // Подвал страницы
-        ctx.fillStyle = "#7A8982";
-        ctx.font = "400 20px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
-        ctx.fillText(`По нужному весу ${formatGroceryRub(budget.usedRub, budget.approximateCount)} · Без расчёта ${budget.unknownCount} поз. · Цены и фасовки ориентировочные`, 72, H - 56, W - 265);
-        ctx.textAlign = "right";
-        ctx.fillText(`Стр. ${pageNum}`, W - 72, H - 56);
-        ctx.textAlign = "left";
-
-        const jpgUrl = canvas.toDataURL("image/jpeg", 0.88);
-        pages.push({ bytes: dataUrlToUint8Array(jpgUrl), width: W, height: H });
-        pageNum++;
-    }
-
-    const pdfBlob = buildPdfFromJpegPages(pages);
     const pdfFile = new File([pdfBlob], "nutrix-korzina.pdf", { type: "application/pdf" });
 
     if (navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
@@ -1083,180 +959,18 @@ export async function exportProgressPdfReport() {
     }
     haptic("medium");
 
-    const user = appState.user || {};
-    const targets = appState.targets || { dailyKcal: 2000, protein: 140, fat: 65, carbs: 210 };
-    const hist = appState.dailyHistory || {};
-    const tree = getStreakTreeState();
-
-    // Собираем последние 30 дней дневника
-    const now = new Date();
-    const days30 = [];
-    for (let i = 29; i >= 0; i--) {
-        const dt = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
-        const y = dt.getFullYear();
-        const m = String(dt.getMonth() + 1).padStart(2, "0");
-        const d = String(dt.getDate()).padStart(2, "0");
-        const key = `${y}-${m}-${d}`;
-        const rec = hist[key];
-        if (rec && (Number(rec.eatenKcal) > 0 || Number(rec.eatenCount) > 0)) {
-            days30.push({ date: key, kcal: Number(rec.eatenKcal) || 0, p: Number(rec.p) || 0, f: Number(rec.f) || 0, c: Number(rec.c) || 0 });
-        }
+    let pdfBlob;
+    try {
+        const { renderProgressPdf } = await import("./pdfReports.js");
+        pdfBlob = renderProgressPdf(
+            appState.user || {},
+            appState.targets || { dailyKcal: 2000, protein: 140, fat: 65, carbs: 210 },
+            appState.dailyHistory || {}, appState.weightHistory, getStreakTreeState()
+        );
+    } catch {
+        _hooks.onShowToast("Не удалось подготовить PDF. Попробуй еще раз.");
+        return;
     }
-
-    const activeDays = days30.length;
-    const avgKcal = activeDays ? Math.round(days30.reduce((a, b) => a + b.kcal, 0) / activeDays) : 0;
-    const avgP = activeDays ? Math.round(days30.reduce((a, b) => a + b.p, 0) / activeDays) : 0;
-    const avgF = activeDays ? Math.round(days30.reduce((a, b) => a + b.f, 0) / activeDays) : 0;
-    const avgC = activeDays ? Math.round(days30.reduce((a, b) => a + b.c, 0) / activeDays) : 0;
-
-    const weights = (Array.isArray(appState.weightHistory) ? appState.weightHistory : [])
-        .filter(w => Number(w?.weight) > 20)
-        .slice(-14);
-
-    const goalLabels = { lose: "Похудение", gain: "Набор массы", maintain: "Поддержание формы" };
-    const dateLabel = now.toLocaleDateString("ru-RU", { day: "numeric", month: "long", year: "numeric" });
-
-    const W = 1240;
-    const H = 1754;
-    const canvas = document.createElement("canvas");
-    canvas.width = W;
-    canvas.height = H;
-    const ctx = canvas.getContext("2d");
-
-    ctx.fillStyle = "#FFFFFF";
-    ctx.fillRect(0, 0, W, H);
-
-    // Шапка
-    ctx.fillStyle = "#0C1119";
-    ctx.fillRect(0, 0, W, 175);
-    ctx.fillStyle = "#10E59B";
-    ctx.fillRect(0, 170, W, 5);
-
-    ctx.fillStyle = "#FFFFFF";
-    ctx.font = "700 44px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
-    ctx.fillText("NutriX PRO · Отчёт прогресса", 72, 82);
-    ctx.fillStyle = "rgba(255,255,255,0.78)";
-    ctx.font = "400 24px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
-    ctx.fillText(`${dateLabel}  ·  Цель: ${goalLabels[user.goal] || "Баланс"}  ·  Активных дней (30д): ${activeDays}`, 72, 128);
-
-    // KPI-блоки
-    const kpis = [
-        { label: "ЦЕЛЬ ККАЛ / ДЕНЬ", val: `${Math.round(targets.dailyKcal)} ккал`, sub: `Б ${Math.round(targets.protein)} · Ж ${Math.round(targets.fat)} · У ${Math.round(targets.carbs)}` },
-        { label: "СРЕДНЕЕ ЗА 30 ДНЕЙ", val: activeDays ? `${avgKcal} ккал` : "Нет данных", sub: activeDays ? `Б ${avgP} · Ж ${avgF} · У ${avgC}` : "Отмечай приёмы пищи" },
-        { label: "СЕРИЯ / РЕКОРД", val: `${tree.streak} дн.`, sub: `Рекорд: ${tree.bestStreak} дн.` }
-    ];
-    kpis.forEach((k, idx) => {
-        const bx = 72 + idx * 372;
-        const by = 220;
-        ctx.fillStyle = "#F4F7FA";
-        ctx.fillRect(bx, by, 350, 150);
-        ctx.fillStyle = "#64748B";
-        ctx.font = "700 18px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
-        ctx.fillText(k.label, bx + 24, by + 42);
-        ctx.fillStyle = "#0F172A";
-        ctx.font = "700 36px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
-        ctx.fillText(k.val, bx + 24, by + 92);
-        ctx.fillStyle = "#475569";
-        ctx.font = "500 20px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
-        ctx.fillText(k.sub, bx + 24, by + 128);
-    });
-
-    // График веса
-    let y = 430;
-    ctx.fillStyle = "#0F172A";
-    ctx.font = "700 28px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
-    ctx.fillText("Динамика веса", 72, y);
-    y += 28;
-
-    const chartX = 72, chartY = y, chartW = W - 144, chartH = 300;
-    ctx.fillStyle = "#F8FAFC";
-    ctx.fillRect(chartX, chartY, chartW, chartH);
-    ctx.strokeStyle = "#E2E8F0";
-    ctx.lineWidth = 2;
-    ctx.strokeRect(chartX, chartY, chartW, chartH);
-
-    if (weights.length >= 2) {
-        const vals = weights.map(w => Number(w.weight));
-        const minW = Math.min(...vals) - 0.5;
-        const maxW = Math.max(...vals) + 0.5;
-        const span = Math.max(0.5, maxW - minW);
-
-        ctx.strokeStyle = "#059669";
-        ctx.lineWidth = 4;
-        ctx.beginPath();
-        weights.forEach((pt, idx) => {
-            const px = chartX + 48 + (idx / (weights.length - 1)) * (chartW - 96);
-            const py = chartY + chartH - 44 - ((Number(pt.weight) - minW) / span) * (chartH - 88);
-            if (idx === 0) ctx.moveTo(px, py);
-            else ctx.lineTo(px, py);
-        });
-        ctx.stroke();
-
-        weights.forEach((pt, idx) => {
-            const px = chartX + 48 + (idx / (weights.length - 1)) * (chartW - 96);
-            const py = chartY + chartH - 44 - ((Number(pt.weight) - minW) / span) * (chartH - 88);
-            ctx.fillStyle = "#10E59B";
-            ctx.beginPath();
-            ctx.arc(px, py, 6, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.fillStyle = "#0F172A";
-            ctx.font = "600 18px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
-            ctx.textAlign = "center";
-            if (idx === 0 || idx === weights.length - 1 || idx % 3 === 0) {
-                ctx.fillText(`${Number(pt.weight).toFixed(1)}`, px, py - 14);
-            }
-            ctx.textAlign = "left";
-        });
-    } else {
-        ctx.fillStyle = "#64748B";
-        ctx.font = "500 22px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
-        ctx.fillText("Добавь минимум 2 замера веса в «Прогресс», чтобы построить график.", chartX + 36, chartY + 160);
-    }
-
-    // Таблица последних дней дневника
-    y = chartY + chartH + 64;
-    ctx.fillStyle = "#0F172A";
-    ctx.font = "700 28px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
-    ctx.fillText("Последние записи дневника (до 12 дней)", 72, y);
-    y += 38;
-
-    ctx.fillStyle = "#EEF2F6";
-    ctx.fillRect(72, y - 28, W - 144, 42);
-    ctx.fillStyle = "#334155";
-    ctx.font = "700 20px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
-    ctx.fillText("Дата", 92, y);
-    ctx.fillText("Калории", 340, y);
-    ctx.fillText("Белки", 560, y);
-    ctx.fillText("Жиры", 760, y);
-    ctx.fillText("Углеводы", 960, y);
-    y += 42;
-
-    const recentRows = days30.slice(-12).reverse();
-    if (!recentRows.length) {
-        ctx.fillStyle = "#64748B";
-        ctx.font = "400 22px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
-        ctx.fillText("За последние 30 дней пока нет завершённых записей питания.", 92, y + 10);
-    } else {
-        recentRows.forEach((r) => {
-            ctx.fillStyle = "#0F172A";
-            ctx.font = "500 22px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
-            ctx.fillText(r.date, 92, y);
-            ctx.fillText(`${Math.round(r.kcal)} ккал`, 340, y);
-            ctx.fillText(`${Math.round(r.p)} г`, 560, y);
-            ctx.fillText(`${Math.round(r.f)} г`, 760, y);
-            ctx.fillText(`${Math.round(r.c)} г`, 960, y);
-            ctx.fillStyle = "#E2E8F0";
-            ctx.fillRect(72, y + 14, W - 144, 1.5);
-            y += 46;
-        });
-    }
-
-    ctx.fillStyle = "#64748B";
-    ctx.font = "400 20px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
-    ctx.fillText("Сформировано в NutriX PRO · t.me/NutriX", 72, H - 56);
-
-    const jpgUrl = canvas.toDataURL("image/jpeg", 0.9);
-    const pdfBlob = buildPdfFromJpegPages([{ bytes: dataUrlToUint8Array(jpgUrl), width: W, height: H }]);
     const pdfFile = new File([pdfBlob], "nutrix-progress-report.pdf", { type: "application/pdf" });
 
     if (navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
@@ -1478,6 +1192,7 @@ export async function analyzeVoiceFoodInput() {
         return;
     }
 
+    _voiceParsedResult = null;
     haptic("medium");
     if (btn) btn.disabled = true;
     if (box) {
@@ -1489,10 +1204,7 @@ export async function analyzeVoiceFoodInput() {
         const res = await calculateFoodWithAI(text);
         _voiceParsedResult = {
             title: text.length > 52 ? text.slice(0, 50) + "…" : text,
-            kcal: Math.max(10, Math.round(Number(res.kcal) || 320)),
-            protein: Math.max(0, Math.round(Number(res.protein) || 0)),
-            fat: Math.max(0, Math.round(Number(res.fat) || 0)),
-            carbs: Math.max(0, Math.round(Number(res.carbs) || 0))
+            ...res
         };
 
         if (box) {
@@ -1506,7 +1218,7 @@ export async function analyzeVoiceFoodInput() {
                         <div><span>Углеводы</span><strong>${_voiceParsedResult.carbs} г</strong></div>
                     </div>
                     <button type="button" class="nx-scan-submit" onclick="commitVoiceFoodMeal()">
-                        ${renderIcon("check", 17)}<span>Добавить в дневник сегодня</span>
+                        ${renderIcon("check", 17)}<span>Проверить запись за сегодня</span>
                     </button>
                 </div>
             `;
@@ -1520,32 +1232,7 @@ export async function analyzeVoiceFoodInput() {
 
 export function commitVoiceFoodMeal() {
     if (!_voiceParsedResult) return;
-    const todayIdx = getTodayDayIndex();
-    if (!Array.isArray(appState.weekPlan)) return;
-    const dayObj = appState.weekPlan[todayIdx];
-    if (!dayObj) return;
-    if (!Array.isArray(dayObj.meals)) dayObj.meals = [];
-
-    dayObj.meals.push({
-        id: `voice_${Date.now()}`,
-        slot: "Дополнительно",
-        title: _voiceParsedResult.title,
-        kcal: _voiceParsedResult.kcal,
-        protein: _voiceParsedResult.protein,
-        fat: _voiceParsedResult.fat,
-        carbs: _voiceParsedResult.carbs,
-        grams: 250,
-        eaten: true,
-        isExtra: true,
-        source: "voice_pro"
-    });
-
-    recordTodaySnapshot();
-    saveState();
-    haptic("success");
-    closeSmartModal();
-    _hooks.onStateUpdated();
-    _hooks.onShowToast(`Добавлено: ${_voiceParsedResult.kcal} ккал`);
+    return _hooks.reviewIntake({..._voiceParsedResult,dayIndex:getTodayDayIndex()},closeSmartModal);
 }
 
 /* -------------------------------------------------------------------------
@@ -1726,10 +1413,10 @@ function renderBudgetPlannerSheet(budget = estimateWeeklyMenuBudget()) {
 
     showSmartSheet("Рацион под бюджет · PRO", "wallet", `
         <div class="nx-budget-strip" style="margin-bottom:12px;">
-            <div><span>Моё меню на неделю</span><strong>${budget.itemsCount ? formatGroceryRub(budget.estimatedRub, budget.approximateCount) : "Нет данных"}</strong></div>
+            <div><span>Оценка оставшегося меню</span><strong>${budget.itemsCount ? formatGroceryRub(budget.estimatedRub, budget.approximateCount) : "Нет данных"}</strong></div>
             <div><span>Цель недели</span><strong id="nx-budget-target-val" class="is-mint">${target.toLocaleString("ru-RU")} ₽</strong></div>
         </div>
-        <div class="nx-smart-sub">Покупки для личного меню с учётом запасов и целых упаковок. ${groceryBudgetNote(budget)}</div>
+        <div class="nx-smart-sub">С учётом домашнего запаса и упаковок, до вычета купленного. ${groceryBudgetNote(budget)}</div>
 
         <div class="nx-budget-presets">
             ${presets.map(pr => `
@@ -1780,32 +1467,26 @@ export async function applyBudgetMenuPlan() {
         if (typeof window.openProModal === "function") window.openProModal("Конструктор меню под бюджет доступен в NutriX PRO");
         return;
     }
-    if (!appState.user) return;
-    const oldUser = appState.user, oldBudget = appState.weeklyBudgetRub;
-    const oldOverlap = appState.optimizeOverlap, oldWeek = appState.weekPlan;
-    const modes = Array.isArray(oldUser.planModes) ? oldUser.planModes.slice() : (oldUser.planMode ? [oldUser.planMode] : []);
+    const user = appState.user;
+    if (!user) return;
+    const submit = document.querySelector('#nx-smart-modal button[onclick="applyBudgetMenuPlan()"]');
+    if (submit?.disabled) return;
+    if (submit) submit.disabled = true;
+    const modes = Array.isArray(user.planModes) ? user.planModes.slice() : (user.planMode ? [user.planMode] : []);
     if (!modes.includes("budget")) modes.push("budget");
     try {
-        await runWithLoader("Подбираем рацион с учётом бюджета…", () => {
-            appState.user = { ...oldUser, planModes: modes, planMode: modes[0] || null };
-            appState.weeklyBudgetRub = _draftBudgetRub;
-            appState.optimizeOverlap = true;
-            // Единый планировщик учитывает ограничения и сохраняет съеденные и закреплённые блюда.
-            rebuildUneatenMealsForWeek();
+        await runWeeklyPlanWithLoader("Обновляю рацион с учётом бюджета:", {
+            user: { ...user, planModes: modes, planMode: modes[0] || null },
+            weeklyBudgetRub: _draftBudgetRub
         });
         closeSmartModal();
         _hooks.onStateUpdated();
         _hooks.onShowToast("Рацион обновлён; итоговая стоимость примерная");
         haptic("medium");
-    } catch (e) {
-        appState.user = oldUser;
-        appState.weeklyBudgetRub = oldBudget;
-        appState.optimizeOverlap = oldOverlap;
-        appState.weekPlan = oldWeek;
-        rebuildGroceryList();
-        saveState();
-        _hooks.onStateUpdated();
-        _hooks.onShowToast(e.message || "Не удалось обновить рацион. Измените настройки и попробуйте снова.");
+    } catch (error) {
+        _hooks.onShowToast(error.message || "Не удалось обновить рацион. Проверь условия и попробуй ещё раз.");
+    } finally {
+        if (submit) submit.disabled = false;
     }
 }
 
@@ -2076,7 +1757,7 @@ export async function runCafeMenuAnalysis() {
                 <div class="nx-cafe-pick-reason">${escapeHtml(p.reason)}</div>
                 <div class="nx-cafe-pick-macros tabular">${p.kcal} ккал · Б ${p.protein} · Ж ${p.fat} · У ${p.carbs}</div>
                 <button type="button" class="nx-v15-pill nx-v15-pill--wide" style="margin-top:8px;" onclick="commitCafeMenuDish(${idx})">
-                    <span>Закажу это (+ в дневник)</span>
+                    <span>Проверить запись за сегодня</span>
                 </button>
             </div>
         `).join("");
@@ -2086,30 +1767,7 @@ export async function runCafeMenuAnalysis() {
 export function commitCafeMenuDish(idx) {
     const pick = _cafeMenuPicks[idx];
     if (!pick) return;
-    const todayIdx = getTodayDayIndex();
-    const dayObj = appState.weekPlan?.[todayIdx];
-    if (!dayObj) return;
-    if (!Array.isArray(dayObj.meals)) dayObj.meals = [];
-
-    dayObj.meals.push({
-        id: `cafe_${Date.now()}`,
-        slot: "Кафе",
-        title: pick.title,
-        kcal: pick.kcal,
-        protein: pick.protein,
-        fat: pick.fat,
-        carbs: pick.carbs,
-        grams: 300,
-        eaten: true,
-        isExtra: true,
-        source: "cafe_pro"
-    });
-    recordTodaySnapshot();
-    saveState();
-    haptic("success");
-    closeSmartModal();
-    _hooks.onStateUpdated();
-    _hooks.onShowToast(`Добавлено из меню: ${pick.title}`);
+    return _hooks.reviewIntake({...pick,dayIndex:getTodayDayIndex()},closeSmartModal);
 }
 
 /* -------------------------------------------------------------------------

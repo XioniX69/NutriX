@@ -1,0 +1,63 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+test('quick swap on a weekly pin survives local save/reload and applies only to one date', async () => {
+    const local = new Map();
+    globalThis.window = {};
+    globalThis.localStorage = { getItem: key => local.get(key) ?? null, setItem: (key, value) => local.set(key, value) };
+    const { appState, store, CloudSync, loadState, saveState, parseLiteMasterJson } = await import('../src/storage.js');
+    const { getDateStrForWeekDay, getWeekStartDateStr, calculateTargets } = await import('../src/math.js');
+    const { generateWeeklyPlanOptimized, replaceMealWithDifferentDish } = await import('../src/planner.js');
+    const json = path => JSON.parse(readFileSync(new URL(path, import.meta.url)));
+    const user = { ...json('../data/nutrition/familiar-meals-profiles.json').find(p => p.id === 'maintain-female') };
+    store.MASTER_RECIPES_DB = parseLiteMasterJson(json('../public/nutrix_db_lite_5500.json'));
+    store.proStatus = { isPro: false };
+    appState.user = user;
+    appState.activeTargets = appState.targets = calculateTargets(user);
+    appState.weekStartDate = getWeekStartDateStr();
+    generateWeeklyPlanOptimized();
+    const day = 1;
+    const slot = appState.weekPlan[day].meals.find(meal => meal.slotKey === 'lunch').name;
+    const dish = () => appState.weekPlan[day].meals.find(meal => meal.name === slot);
+    const pinned = dish().recipeId;
+    appState.pinnedSlots = { [slot]: { isCustom: false, recipeId: pinned } };
+    generateWeeklyPlanOptimized();
+    assert.equal(dish().recipeId, pinned);
+    const otherDay = 2;
+    const date = getDateStrForWeekDay(day, appState.weekStartDate);
+    const result = replaceMealWithDifferentDish(day, dish().id);
+    assert.ok(result?.recipeId && result.recipeId !== pinned);
+    assert.deepEqual(JSON.parse(CloudSync.packState().nx_p).ps[slot], [0, pinned, { [date]: result.recipeId }]);
+    saveState();
+    appState.pinnedSlots = {};
+    appState.weekPlan = [];
+    assert.equal(loadState(), true);
+    generateWeeklyPlanOptimized();
+    assert.equal(dish().recipeId, result.recipeId);
+    assert.equal(appState.weekPlan[otherDay].meals.find(meal => meal.name === slot).recipeId, pinned);
+    assert.equal(appState.pinnedSlots[slot].recipeId, pinned);
+
+    // A specific catalog choice uses the same one-date writer after applying the chosen recipe.
+    const { rebalanceEditedDay, recordDatedPinReplacement } = await import('../src/planner.js');
+    const catalogDay = 3;
+    const beforeCatalog = appState.weekPlan[catalogDay].meals.find(meal => meal.name === slot);
+    const catalogRecipe = store.MASTER_RECIPES_DB.find(recipe => recipe.recipe_id === result.recipeId);
+    rebalanceEditedDay(catalogDay, beforeCatalog.id, [catalogRecipe]);
+    const afterCatalog = appState.weekPlan[catalogDay].meals.find(meal => meal.name === slot);
+    assert.equal(afterCatalog.recipeId, catalogRecipe.recipe_id);
+    assert.equal(recordDatedPinReplacement(catalogDay, beforeCatalog, afterCatalog), true);
+    const catalogDate = getDateStrForWeekDay(catalogDay, appState.weekStartDate);
+    assert.equal(appState.pinnedSlots[slot].dateOverrides[catalogDate], catalogRecipe.recipe_id);
+    saveState();
+    appState.pinnedSlots = {};
+    appState.weekPlan = [];
+    assert.equal(loadState(), true);
+    generateWeeklyPlanOptimized();
+    assert.equal(appState.weekPlan[catalogDay].meals.find(meal => meal.name === slot).recipeId, catalogRecipe.recipe_id);
+    assert.equal(appState.weekPlan[otherDay].meals.find(meal => meal.name === slot).recipeId, pinned);
+
+    appState.weekStartDate = getDateStrForWeekDay(7, appState.weekStartDate);
+    generateWeeklyPlanOptimized();
+    assert.equal(dish().recipeId, pinned);
+});

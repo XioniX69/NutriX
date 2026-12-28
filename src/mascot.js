@@ -857,6 +857,7 @@ function finishNikoTour(openNutrition = false) {
    ========================================================================= */
 export function maybeShowNikoHint(screenKey) {
     const ms = ensureMascotState();
+    if (document.getElementById("nx-meal-editor")?.open) return false;
     if (ms.muted || _mode !== null || _tourStepIdx >= 0) return false;
     if (_autoShownThisSession >= 1) return false;
 
@@ -868,7 +869,7 @@ export function maybeShowNikoHint(screenKey) {
 
     // Небольшая задержка после switchTab, чтобы DOM успел отрисоваться для точного getBoundingClientRect
     _hintDelayTimer = setTimeout(() => {
-        if (_mode !== null || _tourStepIdx >= 0) return;
+        if (_mode !== null || _tourStepIdx >= 0 || document.getElementById("nx-meal-editor")?.open) return;
         _autoShownThisSession++;
         _activeHintKey = screenKey;
         openSpotlightView(hint);

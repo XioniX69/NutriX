@@ -6,9 +6,9 @@
    ========================================================================= */
 
 import { renderIcon } from "./icons.js";
-import { calculateTargets, escapeHtml, escapeInlineJsString, getTodayDayIndex } from "./math.js";
-import { tg, WELCOME_KEY, appState, saveState, haptic, hapticSelect, recordOnboardingConsents } from "./storage.js";
-import { runWeeklyPlanWithLoader } from "./plannerAsync.js";
+import { calculateTargets, scaleTargetsToKcal, escapeHtml, escapeInlineJsString, getTodayDayIndex } from "./math.js";
+import { tg, WELCOME_KEY, appState, applySmoothTargetTransition, saveState, haptic, hapticSelect, recordOnboardingConsents } from "./storage.js";
+import { getPlanExclusionError, runWeeklyPlanWithLoader } from "./plannerAsync.js";
 import { NIKO_POSES } from "./mascot.js";
 
 let _hooks = {
@@ -70,6 +70,22 @@ function ensureQuizRoot() {
     el.className = "nx-quiz-overlay hidden";
     el.setAttribute("role", "dialog");
     el.setAttribute("aria-modal", "true");
+    el.setAttribute("aria-labelledby", "nx-quiz-title");
+    el.addEventListener("keydown", event => {
+        if (event.key === "Escape") {
+            event.preventDefault();
+            if (!document.querySelector("#nx-global-loader:not(.hidden)")) closeQuickQuiz();
+            return;
+        }
+        if (event.key !== "Tab") return;
+        const focusable = [...el.querySelectorAll("button:not(:disabled), input:not(:disabled), a[href]")];
+        if (!focusable.length) return;
+        const index = focusable.indexOf(document.activeElement);
+        if (index < 0 || (event.shiftKey ? index === 0 : index === focusable.length - 1)) {
+            event.preventDefault();
+            focusable[event.shiftKey ? focusable.length - 1 : 0].focus();
+        }
+    });
     document.body.appendChild(el);
     return el;
 }
@@ -100,17 +116,25 @@ export function openQuickQuiz() {
         };
     }
     hapticSelect();
-    renderQuizStep();
     const root = ensureQuizRoot();
+    clearTimeout(root.hideTimer);
+    if (!root.contains(document.activeElement)) root.openedFrom = document.activeElement;
+    renderQuizStep();
     root.classList.remove("hidden");
-    requestAnimationFrame(() => root.classList.add("is-visible"));
+    root.classList.add("is-visible");
+    root.querySelector(".nx-quiz-back")?.focus({ preventScroll: true });
 }
 
 export function closeQuickQuiz() {
     const root = document.getElementById("nx-quiz-overlay");
     if (!root) return;
+    clearTimeout(root.hideTimer);
     root.classList.remove("is-visible");
-    setTimeout(() => root.classList.add("hidden"), 200);
+    root.hideTimer = setTimeout(() => {
+        root.classList.add("hidden");
+        if (root.openedFrom?.getClientRects().length) root.openedFrom.focus({ preventScroll: true });
+        root.openedFrom = null;
+    }, 200);
 }
 
 export function quizSelectGoal(goalId) {
@@ -212,6 +236,14 @@ export async function completeQuickQuiz() {
         return;
     }
     haptic("medium");
+    const mergedPrefs = [
+        ..._draft.exclusions,
+        ...String(_draft.customExclusions || "").split(/[,;\n]+/).map(s => s.trim()).filter(Boolean)
+    ].join(", ");
+
+    const validationError = getPlanExclusionError(mergedPrefs);
+    if (validationError) { alert(validationError); return; }
+
     // Не сохраняем профиль, пока сервер не подтвердил запись согласий.
     const submit = document.getElementById("nx-quiz-primary-btn");
     if (submit) submit.disabled = true;
@@ -222,11 +254,6 @@ export async function completeQuickQuiz() {
         alert(e.message || "Не удалось связаться с сервером согласий. Проверьте соединение и попробуйте снова.");
         return;
     }
-    const mergedPrefs = [
-        ..._draft.exclusions,
-        ...String(_draft.customExclusions || "").split(/[,;\n]+/).map(s => s.trim()).filter(Boolean)
-    ].join(", ");
-
     const userPayload = {
         name: tg?.initDataUnsafe?.user?.first_name || appState.user?.name || "Пользователь",
         gender: _draft.gender,
@@ -247,12 +274,16 @@ export async function completeQuickQuiz() {
 
     const next = {
         user: { ...(appState.user || {}), ...userPayload },
-        targets: calculateTargets(userPayload),
+        targets: appState.targets,
+        activeTargets: appState.activeTargets,
         currentDayIndex: getTodayDayIndex(),
         weightHistory: Array.isArray(appState.weightHistory) && appState.weightHistory.length
             ? appState.weightHistory
             : [{ date: new Date().toISOString().slice(0, 10), weight: _draft.weight }]
     };
+    const ideal = calculateTargets(next.user);
+    const offset = Number(appState.adaptiveOffsetKcal) || 0;
+    applySmoothTargetTransition(offset ? scaleTargetsToKcal(ideal, ideal.dailyKcal + offset) : ideal, "Цель из быстрой анкеты", next);
 
     try {
         await runWeeklyPlanWithLoader("Собираю рацион на 7 дней:", next);
@@ -393,12 +424,13 @@ function renderQuizStep() {
                     ${renderIcon(_step === 0 ? "close" : "chevronLeft", 20)}
                 </button>
                 <div class="nx-quiz-bar"><span style="width:${progressPct}%"></span></div>
+                <a href="./legal.html#documents" style="color:inherit;font-size:13px">Условия</a>
                 <span class="nx-quiz-step-num">${_step + 1}/4</span>
             </div>
 
             <div class="nx-quiz-hero">
                 <img class="nx-quiz-niko niko-breathe" src="${poses[_step]}" alt="Нико" width="112" height="112">
-                <h2 class="nx-quiz-title">${escapeHtml(title)}</h2>
+                <h2 id="nx-quiz-title" class="nx-quiz-title" tabindex="-1">${escapeHtml(title)}</h2>
                 <p class="nx-quiz-subtitle">${escapeHtml(subtitle)}</p>
             </div>
 
@@ -413,4 +445,5 @@ function renderQuizStep() {
             </div>
         </div>
     `;
+    if (root.classList.contains("is-visible")) root.querySelector("#nx-quiz-title")?.focus({ preventScroll: true });
 }

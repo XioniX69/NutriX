@@ -13,7 +13,6 @@ import { escapeHtml, getTodayDayIndex } from "./math.js";
 import {
     appState,
     store,
-    saveState,
     haptic,
     hapticSelect,
     lookupOpenFoodFactsByBarcode,
@@ -23,7 +22,7 @@ import {
 import { NIKO_POSES } from "./mascot.js";
 
 let _hooks = {
-    onMealLogged: () => {},
+    reviewIntake: () => {},
     onShowToast: () => {}
 };
 
@@ -38,6 +37,8 @@ let _photoDataUrl = "";
 let _photoResult = null;
 let _isLoading = false;
 let _errorMsg = "";
+let _requestId = 0;
+let _cameraId = 0;
 
 // Состояние живой камеры для 1D штрих-кодов
 let _camStream = null;
@@ -50,6 +51,7 @@ function supportsNativeBarcodeDetector() {
 }
 
 function stopLiveBarcodeCamera() {
+    ++_cameraId;
     _camActive = false;
     if (_scanRafId) {
         cancelAnimationFrame(_scanRafId);
@@ -76,7 +78,12 @@ function ensureScannerModal() {
 }
 
 export function closeFoodScanner() {
+    ++_requestId;
     stopLiveBarcodeCamera();
+    _isLoading = false;
+    _barcodeResult = null;
+    _photoDataUrl = "";
+    _photoResult = null;
     const el = document.getElementById("nx-scanner-modal");
     if (!el) return;
     el.classList.remove("is-visible");
@@ -88,6 +95,7 @@ export function closeFoodScanner() {
    1. СКАНЕР 1D ШТРИХ-КОДОВ (EAN-13 / EAN-8 / UPC)
    ------------------------------------------------------------------------- */
 export function openBarcodeScanner() {
+    ++_requestId;
     stopLiveBarcodeCamera();
     _mode = "barcode";
     _barcodeResult = null;
@@ -111,6 +119,7 @@ export function openBarcodeScanner() {
 
 export async function startLiveBarcodeCamera() {
     stopLiveBarcodeCamera();
+    const cameraId = _cameraId;
     _errorMsg = "";
 
     if (!navigator.mediaDevices?.getUserMedia) {
@@ -129,11 +138,16 @@ export async function startLiveBarcodeCamera() {
         _camActive = true;
         renderScannerModal();
 
-        _camStream = await navigator.mediaDevices.getUserMedia({
+        const stream = await navigator.mediaDevices.getUserMedia({
             video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } },
             audio: false
         });
 
+        if (cameraId !== _cameraId) {
+            stream.getTracks().forEach(track => track.stop());
+            return;
+        }
+        _camStream = stream;
         const video = document.getElementById("nx-barcode-video");
         if (!video) {
             stopLiveBarcodeCamera();
@@ -141,6 +155,7 @@ export async function startLiveBarcodeCamera() {
         }
         video.srcObject = _camStream;
         await video.play();
+        if (cameraId !== _cameraId) return;
         _camStatus = "Наведи камеру на штрих-код упаковки";
         const statusEl = document.getElementById("nx-barcode-status");
         if (statusEl) statusEl.textContent = _camStatus;
@@ -151,14 +166,15 @@ export async function startLiveBarcodeCamera() {
 
         let lastCheck = 0;
         const scanLoop = async (ts) => {
-            if (!_camActive || !_camStream) return;
+            if (cameraId !== _cameraId || !_camActive || !_camStream) return;
             if (ts - lastCheck >= 220 && video.readyState >= 2) {
                 lastCheck = ts;
                 try {
                     const codes = await detector.detect(video);
+                    if (cameraId !== _cameraId) return;
                     if (codes && codes.length) {
                         const digits = String(codes[0].rawValue || "").replace(/[^0-9]/g, "");
-                        if (digits.length >= 6) {
+                        if (digits.length >= 6 && digits.length <= 14) {
                             haptic("medium");
                             stopLiveBarcodeCamera();
                             runBarcodeLookup(digits);
@@ -167,10 +183,11 @@ export async function startLiveBarcodeCamera() {
                     }
                 } catch (e) {}
             }
-            _scanRafId = requestAnimationFrame(scanLoop);
+            if (cameraId === _cameraId) _scanRafId = requestAnimationFrame(scanLoop);
         };
         _scanRafId = requestAnimationFrame(scanLoop);
     } catch (e) {
+        if (cameraId !== _cameraId) return;
         stopLiveBarcodeCamera();
         _camStatus = "Нет доступа к камере. Введи цифры штрих-кода вручную или сделай фото этикетки.";
         renderScannerModal();
@@ -179,9 +196,12 @@ export async function startLiveBarcodeCamera() {
 
 export async function runBarcodeLookup(explicitCode = "") {
     stopLiveBarcodeCamera();
+    const requestId = ++_requestId;
+    _isLoading = false;
+    _barcodeResult = null;
     const input = document.getElementById("nx-barcode-input");
     const code = String(explicitCode || input?.value || "").replace(/[^0-9]/g, "");
-    if (code.length < 6) {
+    if (code.length < 6 || code.length > 14) {
         _errorMsg = "Введи корректный штрих-код (от 6 до 14 цифр).";
         renderScannerModal();
         return;
@@ -192,11 +212,12 @@ export async function runBarcodeLookup(explicitCode = "") {
     renderScannerModal();
 
     const res = await lookupOpenFoodFactsByBarcode(code, _barcodeWeight);
+    if (requestId !== _requestId) return;
     _isLoading = false;
     if (!res) {
         _errorMsg = `Штрих-код ${code} не найден или данные КБЖУ неполные. Нажми «Фото еды» и просто сфотографируй таблицу КБЖУ на этикетке.`;
     } else {
-        _barcodeResult = res;
+        _barcodeResult = res.per100 ? { ...res, grams: _barcodeWeight, ...scaleLabelNutrition(res.per100, _barcodeWeight) } : res;
         haptic("light");
     }
     renderScannerModal();
@@ -216,6 +237,7 @@ export function setBarcodeWeight(g) {
    2. ФОТО ЕДЫ / ЭТИКЕТКИ
    ------------------------------------------------------------------------- */
 export function openPhotoFoodScanner() {
+    ++_requestId;
     stopLiveBarcodeCamera();
     _mode = "photo";
     _photoDataUrl = "";
@@ -229,6 +251,19 @@ export function openPhotoFoodScanner() {
     clearTimeout(modal.hideTimer);
     modal.classList.remove("hidden");
     requestAnimationFrame(() => modal.classList.add("is-visible"));
+}
+
+function validatedPhotoEstimate(result) {
+    const fields = ["grams", "kcal", "protein", "fat", "carbs"];
+    if (!result) return null;
+    const values = fields.map(key => {
+        const value = result[key];
+        return typeof value === "number" || (typeof value === "string" && value.trim()) ? Number(value) : NaN;
+    });
+    const [grams, kcal, protein, fat, carbs] = values;
+    if (values.some(value => !Number.isFinite(value) || value < 0) ||
+        grams <= 0 || grams > 10000 || kcal > grams * 9 || protein + fat + carbs > grams * 1.05 || (kcal === 0 && protein + fat + carbs > 0)) return null;
+    return { ...result, grams, kcal, protein, fat, carbs };
 }
 
 function compressImageFileToJpeg(file, maxSide = 512, quality = 0.78) {
@@ -246,12 +281,14 @@ function compressImageFileToJpeg(file, maxSide = 512, quality = 0.78) {
                     w = Math.round(w * scale);
                     h = Math.round(h * scale);
                 }
-                const canvas = document.createElement("canvas");
-                canvas.width = w;
-                canvas.height = h;
-                const ctx = canvas.getContext("2d");
-                ctx.drawImage(img, 0, 0, w, h);
-                resolve(canvas.toDataURL("image/jpeg", quality));
+                try {
+                    const canvas = document.createElement("canvas");
+                    canvas.width = Math.max(1, w);
+                    canvas.height = Math.max(1, h);
+                    const ctx = canvas.getContext("2d");
+                    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                    resolve(canvas.toDataURL("image/jpeg", quality));
+                } catch (error) { reject(error); }
             };
             img.src = reader.result;
         };
@@ -262,13 +299,22 @@ function compressImageFileToJpeg(file, maxSide = 512, quality = 0.78) {
 export async function handlePhotoFoodFileChange(inputEl) {
     const file = inputEl?.files?.[0];
     if (!file) return;
+    const requestId = ++_requestId;
     _errorMsg = "";
+    _photoDataUrl = "";
     _photoResult = null;
+    _isLoading = true;
+    renderScannerModal();
     try {
-        _photoDataUrl = await compressImageFileToJpeg(file, 512, 0.78);
+        const image = await compressImageFileToJpeg(file, 512, 0.78);
+        if (requestId !== _requestId) return;
+        _photoDataUrl = image;
+        _isLoading = false;
         hapticSelect();
         renderScannerModal();
     } catch (e) {
+        if (requestId !== _requestId) return;
+        _isLoading = false;
         _errorMsg = e.message || "Не удалось обработать фото.";
         renderScannerModal();
     }
@@ -286,11 +332,14 @@ export async function runPhotoFoodAnalysis() {
         return;
     }
     const hint = document.getElementById("nx-photo-hint")?.value || "";
+    const requestId = ++_requestId;
+    _photoResult = null;
     _isLoading = true;
     _errorMsg = "";
     renderScannerModal();
 
     const res = await analyzeFoodPhotoWithAI(_photoDataUrl, hint);
+    if (requestId !== _requestId) return;
     _isLoading = false;
     if (res?.error) {
         if (res.code === "pro_required" && typeof window.openProModal === "function") {
@@ -300,8 +349,9 @@ export async function runPhotoFoodAnalysis() {
         }
         _errorMsg = res.error;
     } else {
-        _photoResult = res;
-        haptic("medium");
+        _photoResult = validatedPhotoEstimate(res);
+        if (!_photoResult) _errorMsg = "Не удалось получить согласованные КБЖУ по фото. Проверьте этикетку или введите данные вручную.";
+        else haptic("medium");
     }
     renderScannerModal();
 }
@@ -331,7 +381,7 @@ export function commitScannedMealToDiary() {
         const values = ["nx-ph-g", "nx-ph-kcal", "nx-ph-p", "nx-ph-f", "nx-ph-c"].map(id => document.getElementById(id)?.value.trim() || "");
         if (values.some(v => !v || !Number.isFinite(Number(v)) || Number(v) < 0)) { _hooks.onShowToast("Укажите вес и все значения КБЖУ, включая нули"); return; }
         [grams, kcal, protein, fat, carbs] = values.map(Number);
-        if (grams <= 0 || grams > 10000 || kcal > grams * 9 || protein + fat + carbs > grams * 1.05) { _hooks.onShowToast("Проверьте вес порции и значения КБЖУ"); return; }
+        if (grams <= 0 || grams > 10000 || kcal > grams * 9 || protein + fat + carbs > grams * 1.05 || (kcal === 0 && protein + fat + carbs > 0)) { _hooks.onShowToast("Проверьте вес порции и значения КБЖУ"); return; }
     } else {
         return;
     }
@@ -344,36 +394,10 @@ export function commitScannedMealToDiary() {
     }
     if (!Array.isArray(dayObj.meals)) dayObj.meals = [];
 
-    const mealId = `scan_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-    dayObj.meals.push({
-        id: mealId,
-        name: _mode === "photo" ? "По фото" : "Штрих-код",
-        slotKey: "snack",
-        recipeId: "CUSTOM",
-        dishTitle: title,
-        shortDescription: _mode === "photo" ? "Распознано по фото." : "Добавлено по штрих-коду.",
-        primaryCategory: "Мои блюда",
-        prepTime: "Готовое",
-        kcal,
-        protein,
-        fat,
-        carbs,
-        fiber: null,
-        nutritionProvenance: _mode === "barcode" ? {kind: "openfoodfacts", barcode: _barcodeResult.barcode} : {kind: "ai_photo"},
-        rawWeightG: grams,
-        cookedWeightG: grams,
-        eaten: true,
-        isCustom: true,
-        isOffPlan: false,
-        isExtra: true,
-        ingredients: [{ name: title, weight: grams, state: "готовый", dept: "Собственные блюда", yieldFactor: 1.0 }],
-        stepsStructured: []
-    });
-
-    saveState();
-    haptic("medium");
-    closeFoodScanner();
-    _hooks.onMealLogged(title, kcal);
+    return _hooks.reviewIntake({
+        dayIndex:dayIdx,title,grams,kcal,protein,fat,carbs,
+        nutritionProvenance: _mode === "barcode" ? {kind:"openfoodfacts", barcode:_barcodeResult.barcode} : {kind:"ai_photo"}
+    },closeFoodScanner);
 }
 
 /* -------------------------------------------------------------------------
@@ -431,7 +455,7 @@ function renderScannerModal() {
                         <div><span>Углев</span><strong>${_barcodeResult.carbs} г</strong></div>
                     </div>
                     <button type="button" class="nx-scan-submit" onclick="commitScannedMealToDiary()">
-                        ${renderIcon("plus", 18)}<span>Добавить в дневник (${_barcodeWeight} г)</span>
+                        ${renderIcon("plus", 18)}<span>Проверить запись (${_barcodeWeight} г)</span>
                     </button>
                 </div>
             ` : ""}
@@ -472,7 +496,7 @@ function renderScannerModal() {
                         <div class="nx-scan-tags">${_photoResult.items.map(it => `<span>${escapeHtml(it)}</span>`).join("")}</div>
                     ` : ""}
                     <button type="button" class="nx-scan-submit" onclick="commitScannedMealToDiary()">
-                        ${renderIcon("check", 18)}<span>Добавить в дневник</span>
+                        ${renderIcon("check", 18)}<span>Проверить запись</span>
                     </button>
                 </div>
             ` : ""}

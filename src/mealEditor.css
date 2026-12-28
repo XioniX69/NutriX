@@ -1,0 +1,80 @@
+#nx-meal-editor {
+    box-sizing: border-box;
+    width: min(94vw, 460px);
+    max-height: 90dvh;
+    margin: auto;
+    padding: 0 16px 18px;
+    background: var(--nx-bg);
+    color: var(--nx-text);
+    border: 1px solid var(--nx-border-strong);
+    border-radius: 20px;
+    overscroll-behavior: contain;
+    overflow-wrap: anywhere;
+    font: inherit;
+    line-height: 1.4;
+}
+#nx-meal-editor::backdrop {background: rgb(0 0 0 / 84%)}
+#nx-meal-editor header {
+    display:grid;
+    grid-template-columns:minmax(0,1fr) auto;
+    align-items:center;
+    justify-content:space-between;
+    position:sticky;
+    top:0;
+    background:var(--nx-bg);
+    padding:12px 0;
+    z-index:1;
+}
+#nx-meal-editor :is(h2,h3,p) {margin:0;font-size:16px}
+#nx-meal-editor h2 {font-size:19px}
+#nx-meal-editor h3 {margin-top:6px}
+#nx-meal-editor :where(form:not([hidden]),fieldset,.grid,.ingredient,section:not(:empty)) {
+    display:grid;
+    grid-template-columns:minmax(0,1fr);
+    gap:10px;
+}
+#nx-meal-editor fieldset {margin:0;padding:0;border:0;min-width:0}
+#nx-meal-editor .nx-recipe-name {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#nx-meal-editor details {min-width:0;border-block:1px solid var(--nx-border-strong)}
+#nx-meal-editor summary {min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:10px;cursor:pointer;font-size:15px;font-weight:600;list-style:none}
+#nx-meal-editor summary::-webkit-details-marker {display:none}
+#nx-meal-editor summary::after {content:"";width:8px;height:8px;margin-right:6px;flex:none;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
+#nx-meal-editor details[open]>summary::after {transform:rotate(225deg)}
+#nx-meal-editor details>:not(summary) {margin-block:4px 12px}
+#nx-meal-editor details>button {display:block;width:100%}
+#nx-meal-editor small:empty {display:none}
+#nx-meal-editor .grid {grid-template-columns:repeat(2,minmax(0,1fr))}
+#nx-meal-editor .ingredient {grid-template-columns:minmax(0,1fr) 78px 44px;gap:6px;align-items:end}
+#nx-meal-editor .ingredient:only-child {grid-template-columns:minmax(0,1fr) 88px}
+#nx-meal-editor .ingredient:only-child button {display:none}
+#nx-meal-editor .ingredient+.ingredient {margin-top:8px}
+#nx-meal-editor :is(label,small) {display:block;min-width:0;font-size:14px;color:var(--nx-text-muted)}
+#nx-meal-editor :is(input,select,button) {
+    box-sizing:border-box;
+    min-width:0;
+    min-height:44px;
+    border-radius:12px;
+    padding:9px;
+    font:inherit;
+    font-size:16px;
+    background:var(--nx-surface);
+    color:var(--nx-text);
+    border:1px solid var(--nx-border-strong);
+}
+#nx-meal-editor :is(input,select) {width:100%;margin-top:4px}
+#nx-meal-editor .nx-count {display:flex;align-items:center;justify-content:space-between;gap:12px}
+#nx-meal-editor .nx-count input {width:88px;margin:0}
+#nx-meal-editor .choice:not([hidden]) {display:flex;align-items:center;gap:10px;min-height:44px;color:var(--nx-text)}
+#nx-meal-editor input[type=checkbox] {width:21px;height:21px;min-height:0;flex:none;margin:0;accent-color:var(--nx-mint);appearance:auto}
+#nx-meal-editor button {font-weight:600;cursor:pointer}
+#nx-meal-editor header button {grid-area:1/2/3/3;width:44px;border:0;border-radius:50%;font-size:26px;font-weight:400;line-height:1;padding:0}
+#nx-meal-editor header:not(:has(small)) h2 {grid-row:span 2}
+#nx-meal-editor header h2:focus {outline:0}
+#nx-meal-editor .quiet {color:var(--nx-text);background:transparent;border:0;font-size:15px;text-align:left;padding:4px 0;text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--nx-border-strong)}
+#nx-meal-editor :is(button,h2) {white-space:normal;overflow-wrap:anywhere}
+#nx-meal-editor button:disabled {opacity:.45}
+#nx-meal-editor :is(input,select,button) {scroll-margin-block:80px 16px}
+#nx-meal-editor .primary {background:var(--nx-mint);color:var(--nx-on-mint)}
+#nx-meal-editor :focus-visible {outline:2px solid var(--nx-mint);outline-offset:1px}
+#nx-meal-editor [role=alert]:not(:empty) {padding:12px 0;font-weight:600}
+#nx-meal-editor [hidden] {display:none}

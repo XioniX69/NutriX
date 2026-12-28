@@ -43,6 +43,7 @@ test("own recipe, serving change, outside lunch, undo and shopping at 320px", {t
         assert.equal(await presets.isVisible(),false);
         assert.equal(await page.locator("#add-meal-slot-name").inputValue(),"После тренировки");
         await start();
+        await dialog.getByRole("heading",{name:"Свой рецепт",exact:true}).waitFor({state:"visible"});
         assert.equal(await dialog.getByLabel("Ккал",{exact:true}).isVisible(),false);
         await button("Далее").click();
         assert.equal(await dialog.getByLabel("Название блюда").isVisible(),true);
@@ -71,6 +72,7 @@ test("own recipe, serving change, outside lunch, undo and shopping at 320px", {t
         assert.equal((await meals()).at(-1).ingredients[0].weight,100);
         await page.evaluate(()=>openAddMealModal());
         await page.locator("#add-saved-meals-list").getByText("Рис дома").click();
+        await dialog.getByRole("heading",{name:"Порции",exact:true}).waitFor({state:"visible"});
         assert.equal(await dialog.getByLabel("Продукт 1",{exact:true}).isVisible(),false);
         assert.equal(await dialog.getByLabel("Ккал",{exact:true}).isVisible(),false);
         assert.ok(await button("Добавить в меню").isVisible());

@@ -79,6 +79,11 @@ self.addEventListener("fetch", (event) => {
     // отдаваться устаревшими после развёртывания. Кэш — только офлайн-фолбэк.
     if (/\.(?:js|css)$/i.test(url.pathname) || req.destination === "script" || req.destination === "style") {
         event.respondWith(fetch(req).then(async (res) => {
+            // Старая вкладка может впервые открыть экран уже после смены сборки.
+            if ((res.status === 404 || res.status === 410) && /\/assets\/[^/]+-[\w-]{8,}\.(js|css)$/.test(url.pathname)) {
+                const cached = await (await caches.open(CACHE_NAME)).match(req, { ignoreVary: true });
+                if (cached) return cached;
+            }
             if (res.ok) {
                 const cache = await caches.open(CACHE_NAME);
                 await cache.put(req, res.clone()).catch(() => {});

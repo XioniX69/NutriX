@@ -35,6 +35,7 @@ test("SQLite schema through Worker: consent, UTC reminder settings, blocked chec
     const { prefs } = await success(await req(81010, "/user/push-prefs"));
     assert.deepEqual(prefs, { tzOffsetMin: 0, morningEnabled: false, eveningEnabled: true, sundayEnabled: false });
     assert.equal((await req(81010, "/pro/checkout/stars", {})).status, 503);
+    assert.equal((await req(81010, "/pro/checkout/platega", {})).status, 503);
     assert.equal((await req(81010, "/pro/cancel-renew", {})).status, 503);
     assert.equal((await req(81010, "/account/delete", {})).status, 503);
     assert.equal(db.prepare("SELECT count(*) AS n FROM payment_transactions").get().n, 0);

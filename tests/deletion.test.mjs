@@ -8,7 +8,7 @@ test("test account deletion requires a request and verifies related data in SQLi
     const db = new DatabaseSync(":memory:");
     t.after(() => db.close());
     db.exec("PRAGMA foreign_keys = ON");
-    for (const file of ["schema.sql", "migrations/003_deletion.sql"]) {
+    for (const file of ["schema.sql", "migrations/003_deletion.sql", "migrations/004_family_access.sql"]) {
         db.exec(readFileSync(new URL(`../worker/${file}`, import.meta.url), "utf8"));
     }
     db.exec(`
@@ -23,6 +23,10 @@ test("test account deletion requires a request and verifies related data in SQLi
         INSERT INTO family_members (family_id,tg_id,first_name,role,joined_at,updated_at)
         VALUES ('f',81,'Fixture','owner',1,1), ('f',82,'Other','member',2,1), ('g',81,'Fixture','owner',1,1);
         INSERT INTO family_eating_out VALUES ('g','date','dinner',81,1);
+        INSERT INTO family_invites VALUES ('f','test-invite','member',999);
+        INSERT INTO family_check_requests VALUES ('f',81,'first','check'),('f',82,'second','check');
+        INSERT INTO family_guest_portions VALUES ('g','2026-12-28','dinner','rice',100,'[]');
+        INSERT INTO family_check_versions VALUES ('f','rice',4),('g','oats',2);
         INSERT INTO family_dinner_votes (id,family_id,day_index,candidates_json,votes_json,created_by,created_at,updated_at)
         VALUES ('v','f',0,'[]','{"81":{},"82":{}}',82,1,1);
     `);
@@ -67,6 +71,11 @@ test("test account deletion requires a request and verifies related data in SQLi
         assert.equal(db.prepare(`SELECT count(*) AS n FROM ${table}`).get().n, 0, table);
     }
     assert.equal(db.prepare("SELECT owner_tg_id FROM families").get().owner_tg_id, 82);
+    assert.equal(db.prepare("SELECT count(*) n FROM family_invites").get().n,0);
+    assert.deepEqual(db.prepare("SELECT tg_id FROM family_check_requests").all().map(row=>row.tg_id),[82]);
+    assert.equal(db.prepare("SELECT count(*) n FROM family_guest_portions").get().n,0);
+    assert.deepEqual(db.prepare("SELECT version FROM family_check_versions").all().map(row=>row.version),[4]);
+    assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(),[]);
     assert.equal(db.prepare("SELECT role FROM family_members").get().role, "owner");
     assert.equal(db.prepare("SELECT votes_json FROM family_dinner_votes").get().votes_json, '{"82":{}}');
     assert.equal(db.prepare("SELECT tg_id FROM test_pro_grants").get().tg_id, 82);

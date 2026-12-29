@@ -75,7 +75,24 @@ test('PRO downloads both real PDFs and defers their module until the first expor
     await tap('#nav-progress');
     await dismissCoach();
     await tap('#tab-progress details:has(button[onclick="exportProgressPdfReport()"]) > summary');
+    await page.evaluate(async () => {
+      const {appState} = await import('/src/storage.js');
+      const {getTodayStr, getDateStrForWeekDay} = await import('/src/math.js');
+      appState.user.goal = 'cut';
+      appState.weightHistory = [{date:getDateStrForWeekDay(-31,getTodayStr()),weight:77}];
+      appState.checkIns = [{date:getTodayStr(),weight:73}];
+      const draw = CanvasRenderingContext2D.prototype.fillText;
+      window.reportLabels = [];
+      CanvasRenderingContext2D.prototype.fillText = function(label,...args) {
+        window.reportLabels.push(String(label));
+        return draw.call(this,label,...args);
+      };
+    });
     await verifyPdf('button[onclick="exportProgressPdfReport()"]', 'nutrix-progress-report.pdf');
+    const labels = await page.evaluate(() => window.reportLabels.join(' '));
+    assert.match(labels, /Цель: Похудение/);
+    assert.match(labels, /минимум 2 замера/);
+    assert.doesNotMatch(labels, /77\.0|t\.me\/NutriX/);
     assert.equal(pdfRequests, 1, 'The second export must reuse the already loaded module');
     assert.deepEqual(errors, []);
     await context.close();

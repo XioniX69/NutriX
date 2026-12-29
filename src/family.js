@@ -86,11 +86,15 @@ let familyMembershipEpoch = 0;
 let familyReadTicket = 0;
 
 function persistCachedFamily(fam) {
-    if (String(fam?.id ?? "") !== String(familyStore.family?.id ?? "")) familyMembershipEpoch++;
+    if (String(fam?.id ?? "") !== String(familyStore.family?.id ?? "")) {
+        familyMembershipEpoch++;
+        globalThis.document?.querySelector?.("#nx-meal-editor[data-family]")?.close?.();
+        globalThis.document?.getElementById?.("family-vote-modal")?.classList.add("hidden");
+    }
     familyStore.family = fam || null;
     familyStore.lastSyncAt = Date.now();
     try {
-        if (fam) localStorage.setItem(FAMILY_CACHE_KEY, JSON.stringify(fam));
+        if (fam) localStorage.setItem(FAMILY_CACHE_KEY, JSON.stringify({...fam,invites:undefined}));
         else localStorage.removeItem(FAMILY_CACHE_KEY);
     } catch (e) {}
     if (!fam && store.groceryScope === "family") {
@@ -109,7 +113,7 @@ export function detectFamilyInviteParam() {
             rawParam = sp.get("startapp") || sp.get("tgWebAppStartParam") || "";
         } catch (e) {}
     }
-    const m = /^fam_([A-Za-z0-9]{4,12})$/i.exec(String(rawParam || "").trim());
+    const m = /^fam_([A-Za-z0-9]{4,16})$/i.exec(String(rawParam || "").trim());
     if (m) {
         const code = m[1].toUpperCase();
         familyStore.pendingInviteCode = code;
@@ -129,6 +133,10 @@ export function clearPendingFamilyInvite() {
    ========================================================================= */
 export function isFamilyActive() {
     return Boolean(familyStore.family && familyStore.family.id);
+}
+
+export function shoppingOnly(){
+    return familyStore.family?.myRole==="shopper_only";
 }
 
 export function getMyFamilyMember() {
@@ -178,14 +186,6 @@ export function getSharedMealInfo(dayIdx, slotKey) {
     return fam.sharedMeals[`${dayIdx}:${slotKey}`] || null;
 }
 
-export function getFamilyInviteLink() {
-    const fam = familyStore.family;
-    if (!fam?.inviteCode) return "";
-    if (fam.inviteLink) return fam.inviteLink;
-    const bot = (familyStore.botUsername || "").replace(/^@/, "");
-    return bot ? `https://t.me/${bot}/app?startapp=fam_${fam.inviteCode}` : "";
-}
-
 /**
  * Пересечение пищевых ограничений всех активных участников семьи для общих слотов.
  * Возвращает объединённую строку preferencesText — recipeMatchesUserConstraints()
@@ -196,7 +196,7 @@ export function getMergedFamilyPreferences(slotKey) {
     if (!isSlotSharedInFamily(slotKey)) return own;
     const fam = familyStore.family;
     if (!fam?.members?.length) return own;
-    const parts = [own];
+    const parts = [own,fam.sharedExclusions];
     fam.members.forEach(m => {
         if (m.role === "shopper_only") return;
         const p = (m.preferencesText || "").trim();
@@ -236,56 +236,42 @@ export function computeFamilyPortionSplit(meal, dayIdx) {
     const outIds = getEatingOutIds(dateStr, meal.slotKey);
     const eatingOutMembers = fam.members.filter(m => outIds.includes(Number(m.tgId)));
 
-    if (participants.length < 2) {
-        return {
-            canScalePot: false,
-            participants,
-            eatingOutMembers,
-            potMultiplier: 1,
-            totalCookedG: Number(meal.cookedWeightG) || 300,
-            totalRawG: Number(meal.rawWeightG) || 340,
-            splits: participants.map(m => ({
-                tgId: m.tgId,
-                firstName: m.firstName,
-                isMe: Number(m.tgId) === Number(fam.myTgId || getCurrentTgUserId()),
-                sharePct: 100,
-                cookedGrams: Number(meal.cookedWeightG) || 300,
-                visualFraction: "вся порция"
-            }))
-        };
-    }
-
     const myId = Number(fam.myTgId || getCurrentTgUserId());
     const myKcal = Number(appState.activeTargets?.dailyKcal || appState.targets?.dailyKcal || 2000);
-    const totalKcal = participants.reduce((sum, m) => {
-        const k = Number(m.tgId) === myId ? myKcal : (Number(m.dailyKcal) || 2000);
-        return sum + Math.max(1000, k);
-    }, 0);
-
-    const myMember = participants.find(m => Number(m.tgId) === myId);
-    const refKcal = myMember ? Math.max(1000, myKcal) : Math.max(1000, Number(participants[0].dailyKcal) || 2000);
-    const potMultiplier = Math.max(1, Math.min(6, Number((totalKcal / refKcal).toFixed(2))));
+    // Each meal is scaled from the local user's portion, even when they eat out.
+    const reference = fam.members.find(m => Number(m.tgId) === myId) || participants[0];
+    const relative = reference?.portionWeight > 0 && participants.every(m => m.portionWeight > 0);
+    const weight = m => relative ? Number(m.portionWeight)
+        : Math.max(1000, Number(m.tgId) === myId ? myKcal : Number(m.dailyKcal) || 2000);
+    const total = participants.reduce((sum,m) => sum + weight(m), 0);
+    const potMultiplier = total ? Math.min(6, Number((total / weight(reference)).toFixed(8))) : 0;
 
     const baseCooked = Number(meal.cookedWeightG) || 300;
     const baseRaw = Number(meal.rawWeightG) || 340;
     const totalCookedG = Math.round(baseCooked * potMultiplier);
     const totalRawG = Math.round(baseRaw * potMultiplier);
 
+    // Round cumulative amounts so the displayed plates always add up to the pot.
+    let used = 0, grams = 0, percent = 0;
     const splits = participants.map(m => {
-        const k = Number(m.tgId) === myId ? myKcal : (Number(m.dailyKcal) || 2000);
-        const ratio = Math.max(1000, k) / Math.max(1, totalKcal);
+        const ratio = weight(m) / total;
+        used += weight(m);
+        const nextGrams = Math.round(totalCookedG * used / total);
+        const nextPercent = Math.round(100 * used / total);
+        const cookedGrams = nextGrams - grams, sharePct = nextPercent - percent;
+        grams = nextGrams;
+        percent = nextPercent;
         return {
             tgId: m.tgId,
             firstName: m.firstName,
             isMe: Number(m.tgId) === myId,
-            sharePct: Math.round(ratio * 100),
-            cookedGrams: Math.round(totalCookedG * ratio),
-            visualFraction: formatVisualFraction(ratio)
+            sharePct, cookedGrams,
+            visualFraction: participants.length === 1 ? "вся порция" : formatVisualFraction(ratio)
         };
     });
 
     return {
-        canScalePot: true,
+        canScalePot: participants.length > 1 || (participants.length === 1 && potMultiplier !== 1),
         participants,
         eatingOutMembers,
         potMultiplier,
@@ -306,8 +292,9 @@ export function applySharedMealsToLocalWeek() {
 
     let changed = false;
     appState.weekPlan.forEach((dayObj, dIdx) => {
+        if(getDateStrForWeekDay(dIdx,appState.weekStartDate)<getTodayStr())return;
         (dayObj.meals || []).forEach((meal, mIdx) => {
-            if (meal.eaten || meal.prepared || meal.isOffPlan || meal.isExtra) return;
+            if (meal.eaten || meal.prepared || meal.isOffPlan || meal.isExtra || meal.isPinned || appState.pinnedSlots?.[meal.name]) return;
             if (!isSlotSharedInFamily(meal.slotKey)) return;
             const shared = fam.sharedMeals[`${dIdx}:${meal.slotKey}`];
             if (!shared?.recipeId) return;
@@ -402,7 +389,7 @@ async function familyApiRequest(endpoint, method = "GET", body = null) {
         clearTimeout(timer);
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
-            return { ok: false, status: res.status, code: data.code, membershipEpoch, error: data.error || `Ошибка сервера (${res.status})` };
+        return { ok: false, status: res.status, code: data.code, data, membershipEpoch, error: data.error || `Ошибка сервера (${res.status})` };
         }
         return { ok: true, data, membershipEpoch, endpoint };
     } catch (e) {
@@ -468,20 +455,24 @@ export async function createFamilyApi(name, sharedSlots = ["dinner"]) {
     return ok;
 }
 
+export async function changeInviteApi(role,inviteCode){
+    if(!isFamilyOwner())return false;
+    const res=await familyApiRequest(inviteCode?"/family/revoke-invite":"/family/invite","POST",inviteCode?{inviteCode}:{role});
+    return handleFamilySnapshotResponse(res,false);
+}
+export async function setGuestPortionsApi(body){
+    if(!isFamilyActive()||shoppingOnly())return false;
+    return handleFamilySnapshotResponse(await familyApiRequest("/family/guest-portions","POST",body),false);
+}
+
 export async function joinFamilyApi(inviteCode) {
     const cleanCode = String(inviteCode || "").trim().toUpperCase().replace(/^FAM_/, "");
     if (!cleanCode) {
         famHooks.onToast?.("Введи код приглашения");
         return false;
     }
-    const targetKcal = appState.activeTargets?.dailyKcal || appState.targets?.dailyKcal || 2000;
-    const res = await familyApiRequest("/family/join", "POST", {
-        inviteCode: cleanCode,
-        dailyKcal: targetKcal,
-        mealsCount: appState.user?.mealsCount || 4,
-        preferencesText: appState.user?.preferencesText || "",
-        streakDays: appState.streakDays || 0
-    });
+    const res = await familyApiRequest("/family/join", "POST", {inviteCode:cleanCode});
+    if([404,410].includes(res.status))clearPendingFamilyInvite();
     const ok = handleFamilySnapshotResponse(res, false);
     if (ok) {
         clearPendingFamilyInvite();
@@ -520,7 +511,7 @@ export function scheduleFamilyProfileSync(todayCompleted = false) {
 }
 
 export async function syncMyFamilyProfile(todayCompleted = false) {
-    if (!isFamilyActive() || !appState.user) return false;
+    if (!isFamilyActive() || shoppingOnly() || !appState.user) return false;
     const targetKcal = appState.activeTargets?.dailyKcal || appState.targets?.dailyKcal || 2000;
     const res = await familyApiRequest("/family/sync-profile", "POST", {
         dailyKcal: targetKcal,
@@ -597,28 +588,32 @@ async function mutateFamilyGrocery(body, scope) {
         void fetchFamilyState(true);
         return false;
     }
+    if(res.status===409&&res.code==="grocery_conflict"){
+        if(String(res.data?.family?.id)===String(scope.familyId))handleFamilySnapshotResponse({...res,ok:true},true);
+        else await fetchFamilyState(true);
+        return "conflict";
+    }
     if (!res.ok || String(res.data?.family?.id) !== String(scope.familyId)) return false;
     return handleFamilySnapshotResponse(res, true);
 }
 
 export function syncFamilyGroceryCheckApi(itemKey, checked, scope = activeGroceryMutationScope()) {
-    return mutateFamilyGrocery({ toggleCheck: true, itemKey, checked: Boolean(checked) }, scope);
+    return mutateFamilyGrocery({ toggleCheck: true, itemKey, checked: Boolean(checked),requestId:scope?.requestId,expectedVersion:scope?.expectedVersion??0 }, scope);
 }
 
-export function addFamilyUrgentItemApi(name, note = "", requestId, checked = false, scope = activeGroceryMutationScope()) {
-    const id = requestId && scope ? `${scope.familyId}:${scope.userId}:${requestId}` : null;
-    return mutateFamilyGrocery({
-        addUrgent: true, requestId, name, note,
-        ...(checked && id ? { toggleUrgentId: id, checked: true } : {})
-    }, scope);
+export async function addFamilyUrgentItemApi(name, note = "", requestId, checked = false, scope = activeGroceryMutationScope()) {
+    const added=await mutateFamilyGrocery({addUrgent:true,requestId,name,note},scope);
+    if(added!==true||!checked)return added;
+    const id=`${scope.familyId}:${scope.userId}:${requestId}`;
+    return toggleFamilyUrgentItemApi(id,true,{...scope,requestId:requestId+"-check",expectedVersion:0});
 }
 
 export function toggleFamilyUrgentItemApi(urgentId, checked, scope = activeGroceryMutationScope()) {
-    return mutateFamilyGrocery({ toggleUrgentId: urgentId, checked: Boolean(checked) }, scope);
+    return mutateFamilyGrocery({ toggleUrgentId: urgentId, checked: Boolean(checked),requestId:scope?.requestId,expectedVersion:scope?.expectedVersion??0 }, scope);
 }
 
 export async function toggleFamilyInStoreApi(inStore) {
-    if (!isFamilyActive()) return false;
+    if (!isFamilyActive()||shoppingOnly()) return false;
     const res = await familyApiRequest("/family/grocery/sync", "POST", {
         inStore: Boolean(inStore)
     });
@@ -637,7 +632,7 @@ export async function notifyFamilyDinnerReadyApi(dishTitle, portions) {
 }
 
 export async function notifyFamilyAchievementApi(eventType, extra = {}) {
-    if (!isFamilyActive()) return false;
+    if (!isFamilyActive()||shoppingOnly()) return false;
     const today = getTodayStr();
     const dedupKey = `${eventType}:${today}:${extra.days || ""}`;
     if (familyStore.notifiedStreaks[dedupKey]) return false;

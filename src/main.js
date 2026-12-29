@@ -6,6 +6,7 @@
    ========================================================================= */
 
 import "./styles.css";
+import { balanceEditableMeals } from "./dayChange.js";
 import { getTodayDayIndex, calculateTargets } from "./math.js";
 import { getPlanExclusionError } from "./plannerAsync.js";
 import {
@@ -31,6 +32,8 @@ import {
     scaleMasterRecipeToMeal,
     rebuildGroceryList,
     refreshStoredPlan,
+    findInlineSubs,
+    grocerySubstitutionMatches,
     generateWeeklyPlanOptimized,
     rebuildUneatenMealsForWeek
 } from "./planner.js";
@@ -40,6 +43,7 @@ import {
     loadCachedFamily,
     detectFamilyInviteParam,
     isFamilyActive,
+    isHeldPlanMeal,
     fetchFamilyState,
     syncMyFamilyProfile
 } from "./family.js";
@@ -90,20 +94,6 @@ import {
     replayNikoTourFromProfile
 } from "./mascot.js";
 import {
-    registerOnboardingHooks,
-    openQuickQuiz,
-    closeQuickQuiz,
-    quizSelectGoal,
-    quizSelectGender,
-    quizSelectMode,
-    quizToggleExclusion,
-    quizToggleVegan,
-    quizToggleConsent,
-    quizNextStep,
-    quizPrevStep,
-    completeQuickQuiz
-} from "./onboarding.js";
-import {
     registerScannerHooks,
     openBarcodeScanner,
     openPhotoFoodScanner,
@@ -147,7 +137,6 @@ import {
     togglePrefChip,
     handleDynamicActivityInput,
     setActivityScoreExact,
-    updateWizardPrecisionBadge,
     wizardPrevStep,
     wizardSkipStep,
     wizardNextStep,
@@ -249,18 +238,6 @@ import {
     forceCloudSyncNow,
     triggerAutoFetchMasterDb,
     openFamilyModal,
-    switchFamilySetupTab,
-    toggleFamilyDraftSlot,
-    submitCreateFamily,
-    submitJoinFamilyByCode,
-    copyFamilyInviteLink,
-    shareFamilyInviteLink,
-    refreshFamilyNow,
-    toggleFamilyLiveSlot,
-    toggleFamilyShareWins,
-    toggleFamilyShopperRole,
-    removeFamilyMemberClick,
-    confirmLeaveFamily,
     showPendingFamilyInvitePrompt,
     acceptPendingFamilyInvite,
     dismissFamilyJoinPrompt,
@@ -280,6 +257,7 @@ import {
 
 // 1. Регистрируем колбэки модулей (строго ациклический граф)
 registerStorageHooks({
+    balanceEditableMeals,
     scaleMasterRecipeToMeal,
     rebuildGroceryList,
     generateWeeklyPlanOptimized,
@@ -301,6 +279,7 @@ registerFamilyHooks({
     onFamilyChanged: () => {
         if (appState.user) renderApp();
         onFamilyUpdateInStoreMode();
+        if(!document.getElementById("family-modal")?.classList.contains("hidden"))window.renderFamilyModal?.();
     },
     onToast: showToast
 });
@@ -363,7 +342,7 @@ document.addEventListener("click", event => {
 
 // 4. Экспорт всех обработчиков HTML-атрибутов в глобальный window
 
-registerOnboardingHooks({
+const quizHooks = {
     onQuizComplete: () => {
         document.getElementById("welcome-view")?.classList.add("hidden");
         document.getElementById("onboarding-view")?.classList.add("hidden");
@@ -374,7 +353,31 @@ registerOnboardingHooks({
         setTimeout(() => startNikoOnboardingTour(false, true), 450);
     },
     onOpenFullOnboarding: () => showOnboarding(false)
-});
+};
+
+// A cloud restore can dismiss the welcome screen while the quiz is loading.
+{
+    const actions = ["openQuickQuiz","closeQuickQuiz","quizSelectGoal","quizSelectGender","quizSelectMode","quizToggleExclusion","quizToggleVegan","quizToggleConsent","quizNextStep","quizPrevStep","completeQuickQuiz"];
+    let loading, generation = 0;
+    for (const name of actions) {
+        window[name] = (...args) => {
+            if (name === "closeQuickQuiz") { generation++; return; }
+            if (name === "openQuickQuiz") generation++;
+            const request = generation;
+            loading ??= import("./onboarding.js").then(quiz => {
+                quiz.registerOnboardingHooks(quizHooks);
+                for (const key of actions) window[key] = quiz[key];
+                return quiz;
+            }).catch(() => {
+                loading = null;
+                if (request === generation) showToast("Не удалось открыть анкету. Попробуйте ещё раз.");
+            });
+            return loading.then(quiz => {
+                if (quiz && request === generation) return quiz[name](...args);
+            });
+        };
+    }
+}
 
 registerProHooks({ onShowToast: showToast, onProChanged: () => renderApp() });
 registerScannerHooks({
@@ -418,6 +421,17 @@ function installTools(tools) {
     }
 }
 
+// Inline handlers must be callable even on the first frame of the lazy panel.
+for (const name of ["switchFamilySetupTab","toggleFamilyDraftSlot","submitCreateFamily",
+    "submitJoinFamilyByCode","newFamilyInvite","refreshFamilyNow","toggleFamilyLiveSlot",
+    "toggleFamilyShareWins","removeFamilyMemberClick","confirmLeaveFamily"]) {
+    window[name]=async(...args)=>{
+        const panel=await import("./familyPanel.js").catch(()=>null);
+        if(!panel){showToast("Не удалось открыть раздел семьи. Проверьте связь.");return;}
+        if(!document.getElementById("family-modal")?.classList.contains("hidden"))return panel[name](...args);
+    };
+}
+
 let shareCardBusy = false;
 async function generateAndShareStoryCard(personal=false) {
     if (shareCardBusy) return;
@@ -435,8 +449,6 @@ async function generateAndShareStoryCard(personal=false) {
 
 Object.assign(window, {
     // NutriX v15: Quick Quiz, Scanner/Photo, Smart Tools, Share Story
-    openQuickQuiz, closeQuickQuiz, quizSelectGoal, quizSelectGender, quizSelectMode,
-    quizToggleExclusion, quizToggleVegan, quizToggleConsent, quizNextStep, quizPrevStep, completeQuickQuiz,
     openBarcodeScanner, openPhotoFoodScanner, closeFoodScanner, runBarcodeLookup,
     setBarcodeWeight, handlePhotoFoodFileChange, runPhotoFoodAnalysis, commitScannedMealToDiary, startLiveBarcodeCamera,
     generateAndShareStoryCard,
@@ -461,7 +473,6 @@ Object.assign(window, {
     togglePrefChip,
     handleDynamicActivityInput,
     setActivityScoreExact,
-    updateWizardPrecisionBadge,
     wizardPrevStep,
     wizardSkipStep,
     wizardNextStep,
@@ -560,18 +571,6 @@ Object.assign(window, {
     forceCloudSyncNow,
     tryAutoFetchMasterDb: triggerAutoFetchMasterDb,
     openFamilyModal,
-    switchFamilySetupTab,
-    toggleFamilyDraftSlot,
-    submitCreateFamily,
-    submitJoinFamilyByCode,
-    copyFamilyInviteLink,
-    shareFamilyInviteLink,
-    refreshFamilyNow,
-    toggleFamilyLiveSlot,
-    toggleFamilyShareWins,
-    toggleFamilyShopperRole,
-    removeFamilyMemberClick,
-    confirmLeaveFamily,
     acceptPendingFamilyInvite,
     dismissFamilyJoinPrompt,
     setDetailFamilyMode,
@@ -636,6 +635,7 @@ function withTimeout(promise, ms = 1500) {
 function registerOfflineServiceWorker() {
     // Тестовый origin не должен получать service worker обычной версии.
     if (TELEGRAM_TEST_MODE) return;
+    if (import.meta.env?.VITE_NUTRIX_STAGE === "test") return;
     if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
     const isSecure = location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1";
     if (!isSecure) return;
@@ -683,8 +683,91 @@ async function bootstrapDemo() {
         ? "ТЕСТ · только вымышленные данные · сервер и AI отключены"
         : "ДЕМО · вымышленные данные · сервер отключён";
     document.body.appendChild(banner);
+    if (designScreen) {
+        const theme = new URLSearchParams(location.search).get("theme");
+        applyTheme(["daylight", "obsidian"].includes(theme) ? theme : appState.theme || "auto", false);
+    }
     renderApp();
-    switchTab("home");
+    if (designScreen === "review") {
+        const { openDesignReview } = await import("../docs/design/review.js");
+        await openDesignReview(new URLSearchParams(location.search).get("state"));
+        return;
+    }
+    if (["welcome", "quiz", "onboarding"].includes(designScreen)) {
+        // В демо показываем первый запуск без сохранения нового профиля.
+        appState.user = null;
+        showWelcomeScreen();
+        if (designScreen === "quiz") await window.openQuickQuiz();
+        if (designScreen === "onboarding") showOnboarding(false);
+    } else if (designScreen === "tour") {
+        switchTab("home");
+        startNikoOnboardingTour(true, true);
+    } else if (designScreen === "pro" || designScreen === "subscription") {
+        switchTab("profile");
+        if (designScreen === "pro") openProModal();
+        else openSubscriptionManageModal();
+    } else if (designScreen === "water") {
+        openWaterModal();
+    } else if (designScreen === "checkin") {
+        switchTab("progress");
+        openCheckInModal();
+    } else if (["price", "pantry", "substitute", "delivery"].includes(designScreen)) {
+        switchTab("nutrition", "groceries");
+        if (designScreen === "pantry") openPantryModal();
+        if (designScreen === "delivery") await window.openDeliveryExportModal();
+        if (designScreen === "price") {
+            const first = Object.values(appState.groceryList || {}).flat()[0];
+            if (first) await window.openGroceryInputs(encodeURIComponent(first.name));
+        }
+        if (designScreen === "substitute") {
+            const items = Object.values(appState.groceryList || {}).flat();
+            const source = items.find(item => findInlineSubs(item.name, item.alt)
+                .some(option => grocerySubstitutionMatches(item.name, option).length)) || items[0];
+            if (source) openSubstitutionModal(encodeURIComponent(source.name), encodeURIComponent(source.alt || ""));
+        }
+    } else if (designScreen === "day-type") {
+        switchTab("nutrition", "diary");
+        openDayTypeModal();
+    } else if (designScreen === "exclusions") {
+        switchTab("profile");
+        await window.openExclusionsModal();
+    } else if (designScreen === "fridge") {
+        switchTab("home");
+        await window.openFridgeMatchModal();
+    } else if (["family", "edit-goal", "edit-activity", "reminders", "support", "documents"].includes(designScreen)) {
+        switchTab("profile");
+        if (designScreen === "family") openFamilyModal();
+        if (designScreen === "edit-goal") openSingleStepEditor("goal");
+        if (designScreen === "edit-activity") openSingleStepEditor("activityLevel");
+        if (designScreen === "reminders") await window.openPushPrefsModal();
+        if (designScreen === "support") await window.openSupportModal();
+        if (designScreen === "documents") await window.openLegalHubModal();
+    } else if (designScreen === "photo" || designScreen === "streak") {
+        switchTab("home");
+        if (designScreen === "photo") await openPhotoFoodScanner();
+        else await window.openStreakTreeModal();
+    } else if (designScreen === "catalog" || designScreen === "add-meal") {
+        switchTab("nutrition", designScreen === "catalog" ? "recipes" : "diary");
+        if (designScreen === "add-meal") openAddMealModal();
+    } else if (designScreen === "menu" || designScreen === "shopping") {
+        switchTab("nutrition", designScreen === "shopping" ? "groceries" : "diary");
+    } else if (designScreen === "settings") {
+        openMenuSettingsModal();
+    } else if (["store", "store-add", "store-item", "store-order"].includes(designScreen)) {
+        switchTab("nutrition", "groceries");
+        openStoreMode();
+        if (designScreen === "store-add") openStoreQuickAddModal();
+        if (designScreen === "store-item") document.querySelector("#store-items-list .store-more-btn")?.click();
+        if (designScreen === "store-order") openDeptOrderModal();
+    } else if (designScreen === "progress" || designScreen === "profile") {
+        switchTab(designScreen);
+    } else if (designScreen === "recipe" || designScreen === "replace") {
+        switchTab("nutrition", "diary");
+        const meals = appState.meals.filter(meal => !isHeldPlanMeal(meal));
+        const next = meals.find(meal => !meal.eaten) || meals[0];
+        if (next && designScreen === "recipe") openMealDetail(next.id);
+        if (next && designScreen === "replace") openEditMealModal(next.id);
+    } else switchTab("home");
     checkNikoReturnGreeting();
 }
 
@@ -750,6 +833,8 @@ function openLegalDocument(event) {
         .finally(() => { legalDocumentOpening = false; });
 }
 
+// Параметры демонстрационных экранов доступны исключительно в dev.
+const designScreen = import.meta.env.DEV && new URLSearchParams(location.search).has("demo") && new URLSearchParams(location.search).get("design");
 async function bootstrapNutriX() {
     const design = await import("./design/preview.js").catch(error => {
         if (import.meta.env.DEV) throw error;
@@ -763,6 +848,12 @@ async function bootstrapNutriX() {
         await import("./design/screens.js").catch(() => {});
     }
     document.addEventListener("click", openLegalDocument);
+    if (import.meta.env?.VITE_NUTRIX_STAGE === "test") {
+        try { sessionStorage.removeItem("qa-session-attempt"); } catch {}
+    }
+    if (import.meta.env?.VITE_NUTRIX_STAGE === "test" && new URLSearchParams(location.search).get("documents") === "1") {
+        document.querySelector('a[href="./legal.html#documents"]')?.click();
+    }
     if (TELEGRAM_TEST_MODE || (import.meta.env.DEV && new URLSearchParams(location.search).has("demo"))) {
         bootstrapDemo().catch(err => { document.body.textContent = "Не удалось запустить демо: " + err.message; });
         return;
@@ -819,7 +910,7 @@ async function bootstrapNutriX() {
         // still dismiss the welcome screen and render the actual saved account.
         cloudReady.then(pulled => {
             if (pulled && appState.user && document.getElementById("main-view").classList.contains("hidden")) {
-                closeQuickQuiz();
+                window.closeQuickQuiz();
                 showRestoredCloudDiary();
             }
         }).catch(() => {});

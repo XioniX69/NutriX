@@ -6,7 +6,7 @@
    ========================================================================= */
 
 import { renderIcon } from "./icons.js";
-import { calculateTargets, scaleTargetsToKcal, escapeHtml, escapeInlineJsString, getTodayDayIndex } from "./math.js";
+import { calculateTargets, scaleTargetsToKcal, escapeHtml, escapeInlineJsString, getTodayDayIndex, getTodayStr } from "./math.js";
 import { tg, WELCOME_KEY, appState, applySmoothTargetTransition, saveState, haptic, hapticSelect, recordOnboardingConsents } from "./storage.js";
 import { getPlanExclusionError, runWeeklyPlanWithLoader } from "./plannerAsync.js";
 import { NIKO_POSES } from "./mascot.js";
@@ -279,7 +279,8 @@ export async function completeQuickQuiz() {
         currentDayIndex: getTodayDayIndex(),
         weightHistory: Array.isArray(appState.weightHistory) && appState.weightHistory.length
             ? appState.weightHistory
-            : [{ date: new Date().toISOString().slice(0, 10), weight: _draft.weight }]
+            : [{ date: getTodayStr(), weight: _draft.weight }],
+        checkIns: appState.checkIns?.length ? appState.checkIns : [{ date: getTodayStr(), weight: _draft.weight }]
     };
     const ideal = calculateTargets(next.user);
     const offset = Number(appState.adaptiveOffsetKcal) || 0;

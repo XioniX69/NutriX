@@ -130,6 +130,7 @@ const hooks = {
     rebuildGroceryList: null,
     generateWeeklyPlanOptimized: null,
     rebuildUneatenMealsForWeek: null,
+    balanceEditableMeals: null,
     onDbUpdated: null,
     onCloudRehydrated: null,
     onApplyTheme: null,
@@ -168,6 +169,7 @@ export const NutriXPerf = {
 };
 
 export function getWorkerUrl() {
+    if (import.meta.env?.VITE_NUTRIX_STAGE === "test") return window.location.origin + "/api";
     if (TELEGRAM_TEST_MODE) return "";
     try { return (localStorage.getItem(WORKER_STORAGE_KEY) || DEFAULT_WORKER_URL).trim(); }
     catch (e) { return DEFAULT_WORKER_URL; }
@@ -192,7 +194,7 @@ export async function recordOnboardingConsents(marketing = false) {
     if (marketing) consents.push("marketing");
     const res = await fetchWithTimeout(`${getWorkerUrl()}/legal/consent`, {
         method: "POST", headers: getWorkerHeaders(true),
-        body: JSON.stringify({ consents, document_version: "1.1", marketing_consent: marketing })
+        body: JSON.stringify({ consents, document_version: "1.2", marketing_consent: marketing })
     });
     const receipt = await res.json().catch(() => null);
     if (!res.ok || !receipt?.ok || receipt.logged !== consents.length) {
@@ -378,6 +380,7 @@ export function parseLiteMasterJson(lite) {
             cook_time_min: Math.max(0, totalMin - prepMin),
             cooking_temperature_c: row[4] ?? 100,
             shelf_life_hours: row[5] ?? 48,
+            shelfLifeEstimated: row[5] == null,
             goal_tags_ru: decodeBitmask(row[6] || 0, goals),
             dietary_tags_ru: decodeBitmask(row[7] || 0, diets),
             allergens_ru: decodeBitmask(row[8] || 0, algs),
@@ -438,6 +441,7 @@ export function parseRelationalMasterJson(json) {
             total_time_min: r.total_time_min || 18,
             cooking_temperature_c: r.cooking_temperature_c || 100,
             shelf_life_hours: r.shelf_life_hours || 36,
+            shelfLifeEstimated: !r.shelf_life_hours,
             goal_tags_ru: r.goal_tags_ru || [],
             dietary_tags_ru: r.dietary_tags_ru || [],
             allergens_ru: r.allergens_ru || [],
@@ -550,8 +554,20 @@ export function getTrainingDaysMap() {
     return appState.user.trainingDays;
 }
 
-export function getDayTypeTargets(dayIdx) {
-    const base = appState.activeTargets || appState.targets;
+export function getDayTypeTargets(dayIdx, base = appState.activeTargets || appState.targets, correction = appState.rebalance) {
+    const target = weekdayTargets(dayIdx % 7, base);
+    if (!correction?.start || !correction.end) return target;
+    const date = getDateStrForWeekDay(dayIdx, appState.weekStartDate);
+    const offset = Number(correction.dailyOffset);
+    if (date < correction.start || date > correction.end || !(offset >= 40 && offset <= 150)) return target;
+    const limit = Math.max(1300, target.dailyKcal - offset);
+    const scaled = scaleTargetsToKcal(target, limit);
+    // Rounding whole grams must not push the reduction beyond the agreed limit.
+    if (scaled.dailyKcal < limit) { scaled.carbs++; scaled.dailyKcal += 4; }
+    return { ...(scaled.dailyKcal < target.dailyKcal ? scaled : target), manualRebalance: true };
+}
+
+function weekdayTargets(dayIdx, base) {
     if (!base) return { dayType: "rest", dailyKcal: 2000, protein: 120, fat: 65, carbs: 230 };
     const map = getTrainingDaysMap();
     const trainIndices = Object.keys(map).map(Number).filter(i => map[i] && map[i] !== "rest");
@@ -831,7 +847,21 @@ export function ensureCurrentWeekRollover() {
     }
     if (repeat) delete appState.weekTools.repeat;
     for (const pin of Object.values(appState.pinnedSlots || {})) delete pin.dateOverrides;
+    const resetTargets = appState.rebalance?.end >= appState.weekStartDate ||
+        appState.lastAutoAdjustDate >= appState.weekStartDate;
     appState.weekStartDate = currentMonday;
+    // Archive with the old dates first. A carried menu must not carry last week's correction.
+    if (resetTargets) {
+        if (appState.rebalance?.end < currentMonday) appState.rebalance = null;
+        appState.weekPlan?.forEach((day, i) => {
+            const target = getDayTypeTargets(i);
+            day.planTarget = null;
+            day.dayType = target.dayType;
+            if (hooks.balanceEditableMeals && day.meals?.length) {
+                day.meals = hooks.balanceEditableMeals(day.meals, { ...target, kcal:target.dailyKcal });
+            }
+        });
+    }
     appState.lastUpdated = getTodayStr();
     recalculateStreakDays();
     return true;
@@ -990,6 +1020,7 @@ export const CloudSync = {
             ad: appState.adaptation,
             ao: appState.adaptiveOffsetKcal || 0,
             la: appState.lastAutoAdjustDate || null,
+            rb: appState.rebalance?.end >= getTodayStr() ? appState.rebalance : null,
             th: normalizeThemeId(appState.theme || "auto"),
             gp: store.groceryPeriod,
             oo: appState.optimizeOverlap !== false,
@@ -1176,6 +1207,7 @@ export const CloudSync = {
                 appState.adaptation = p.ad || null;
                 appState.adaptiveOffsetKcal = p.ao || 0;
                 appState.lastAutoAdjustDate = p.la || null;
+                appState.rebalance = p.rb || null;
                 appState.theme = normalizeThemeId(p.th || "auto");
                 appState.startedAt = p.sa || getTodayStr();
                 appState.weekStartDate = p.ws || getWeekStartDateStr();

@@ -62,6 +62,10 @@ test('daily fallback updates only the requested day, preserving eaten, pinned, a
 test('a delayed daily worker result cannot overwrite a concurrent diary edit', { timeout:60000 }, async () => {
     reset();
     const OriginalWorker = globalThis.Worker;
+    const { familyStore } = await import('../src/family.js');
+    const previousFamily = familyStore.family;
+    familyStore.family = { id:"sample", sharedExclusions:["лук"], sharedSlots:["dinner"] };
+    appState.rebalance = { start:"2026-12-22", end:"2026-12-25", dailyOffset:80 };
     let reply;
     const posted = new Promise(resolve => {
         globalThis.Worker = class {
@@ -76,6 +80,8 @@ test('a delayed daily worker result cannot overwrite a concurrent diary edit', {
         const work = generateDailyPlanInBackground(1, 1);
         const message = await posted;
         assert.equal(message.dayIndex, 1);
+        assert.deepEqual(message.family.sharedExclusions, familyStore.family.sharedExclusions);
+        assert.deepEqual(message.inputs.rebalance, appState.rebalance);
         appState.weekPlan[1].meals[0].eaten = true;
         const current = structuredClone(appState.weekPlan);
         reply();
@@ -84,5 +90,6 @@ test('a delayed daily worker result cannot overwrite a concurrent diary edit', {
         assert.equal(store.variationSeed, 0);
     } finally {
         globalThis.Worker = OriginalWorker;
+        familyStore.family = previousFamily;
     }
 });

@@ -1,4 +1,5 @@
 // Canvas and PDF encoding are loaded on demand after a PRO export is requested.
+import { getDateStrForWeekDay, getTodayStr, GOALS_V4 } from "./math.js";
 function buildPdfFromJpegPages(pages) {
     // pages: [{ bytes: Uint8Array, width: number, height: number }]
     const enc = new TextEncoder();
@@ -197,11 +198,12 @@ export function renderProgressPdf(user, targets, hist, weightHistory, tree) {
     const avgF = activeDays ? Math.round(days30.reduce((a, b) => a + b.f, 0) / activeDays) : 0;
     const avgC = activeDays ? Math.round(days30.reduce((a, b) => a + b.c, 0) / activeDays) : 0;
 
+    const today = getTodayStr(), start = getDateStrForWeekDay(-29, today);
     const weights = (Array.isArray(weightHistory) ? weightHistory : [])
-        .filter(w => Number(w?.weight) > 20)
-        .slice(-14);
+        .filter(w => Number(w?.weight) > 20 && w.date >= start && w.date <= today);
 
-    const goalLabels = { lose: "Похудение", gain: "Набор массы", maintain: "Поддержание формы" };
+    const goal = GOALS_V4.find(g => g.val === user.goal)?.title
+        || ({ lose: "Похудение", gain: "Набор массы" })[user.goal] || "Не указана";
     const dateLabel = now.toLocaleDateString("ru-RU", { day: "numeric", month: "long", year: "numeric" });
 
     const W = 1240;
@@ -225,12 +227,12 @@ export function renderProgressPdf(user, targets, hist, weightHistory, tree) {
     ctx.fillText("NutriX PRO · Отчёт прогресса", 72, 82);
     ctx.fillStyle = "rgba(255,255,255,0.78)";
     ctx.font = "400 24px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
-    ctx.fillText(`${dateLabel}  ·  Цель: ${goalLabels[user.goal] || "Баланс"}  ·  Активных дней (30д): ${activeDays}`, 72, 128);
+    ctx.fillText(`${dateLabel}  ·  Цель: ${goal}  ·  Дней с записями: ${activeDays} из 30`, 72, 128, W - 144);
 
     // KPI-блоки
     const kpis = [
-        { label: "ЦЕЛЬ ККАЛ / ДЕНЬ", val: `${Math.round(targets.dailyKcal)} ккал`, sub: `Б ${Math.round(targets.protein)} · Ж ${Math.round(targets.fat)} · У ${Math.round(targets.carbs)}` },
-        { label: "СРЕДНЕЕ ЗА 30 ДНЕЙ", val: activeDays ? `${avgKcal} ккал` : "Нет данных", sub: activeDays ? `Б ${avgP} · Ж ${avgF} · У ${avgC}` : "Отмечай приёмы пищи" },
+        { label: "БАЗОВАЯ ЦЕЛЬ НА ДЕНЬ", val: `${Math.round(targets.dailyKcal)} ккал`, sub: `Б ${Math.round(targets.protein)} · Ж ${Math.round(targets.fat)} · У ${Math.round(targets.carbs)} г` },
+        { label: "В СРЕДНЕМ ПО ЗАПИСЯМ", val: activeDays ? `${avgKcal} ккал` : "Нет данных", sub: activeDays ? `Б ${avgP} · Ж ${avgF} · У ${avgC} г` : "Отмечай приёмы пищи" },
         { label: "СЕРИЯ / РЕКОРД", val: `${tree.streak} дн.`, sub: `Рекорд: ${tree.bestStreak} дн.` }
     ];
     kpis.forEach((k, idx) => {
@@ -253,7 +255,7 @@ export function renderProgressPdf(user, targets, hist, weightHistory, tree) {
     let y = 430;
     ctx.fillStyle = "#0F172A";
     ctx.font = "700 28px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
-    ctx.fillText("Динамика веса", 72, y);
+    ctx.fillText("Вес за 30 дней, кг", 72, y);
     y += 28;
 
     const chartX = 72, chartY = y, chartW = W - 144, chartH = 300;
@@ -298,7 +300,7 @@ export function renderProgressPdf(user, targets, hist, weightHistory, tree) {
     } else {
         ctx.fillStyle = "#64748B";
         ctx.font = "500 22px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
-        ctx.fillText("Добавь минимум 2 замера веса в «Прогресс», чтобы построить график.", chartX + 36, chartY + 160);
+        ctx.fillText("Для графика нужны минимум 2 замера веса за последние 30 дней.", chartX + 36, chartY + 160);
     }
 
     // Таблица последних дней дневника
@@ -341,7 +343,7 @@ export function renderProgressPdf(user, targets, hist, weightHistory, tree) {
 
     ctx.fillStyle = "#64748B";
     ctx.font = "400 20px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
-    ctx.fillText("Сформировано в NutriX PRO · t.me/NutriX", 72, H - 56);
+    ctx.fillText("Сформировано в NutriX PRO", 72, H - 56);
 
     const jpgUrl = canvas.toDataURL("image/jpeg", 0.9);
     return buildPdfFromJpegPages([{ bytes: dataUrlToUint8Array(jpgUrl), width: W, height: H }]);

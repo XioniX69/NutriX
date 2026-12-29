@@ -4,7 +4,8 @@ import { buildMealsForOneDay, commitWeeklyPlan, computeWeeklyPlanSteps, rebuildG
 import { getTodayStr, validateUserExclusions } from "./math.js";
 
 const inputKeys = ["user", "targets", "activeTargets", "weekPlan", "pinnedSlots",
-    "dailyHistory", "weightHistory", "weeklyBudgetRub", "optimizeOverlap", "weekStartDate"];
+    "dailyHistory", "weightHistory", "weeklyBudgetRub", "optimizeOverlap", "weekStartDate",
+    "rebalance", "lastAutoAdjustDate"];
 const localInputs = () => Object.fromEntries(inputKeys.map(key => [key, appState[key]]));
 
 function takeSnapshot(overrides, seed) {
@@ -14,6 +15,7 @@ function takeSnapshot(overrides, seed) {
     const day = getTodayStr();
     const family = familyStore.family;
     const familyPreferences = family ? { id: family.id, sharedSlots: family.sharedSlots,
+        sharedExclusions: family.sharedExclusions,
         members: family.members?.map(({ role, preferencesText }) => ({ role, preferencesText })) } : null;
     return {
         recipes, pro, seed,

@@ -4,7 +4,7 @@ import {appState,store,tg,saveState,syncSelectedDayMeals} from "./storage.js";
 import {showToast,renderApp,selectDay,openMealDetail,closeMealDetail,switchTab,syncTelegramBackButton} from "./ui.js";
 import {getTodayDayIndex,formatHouseholdMeasure,toRawStoreGrams} from "./math.js";
 import {rebuildGroceryList,buildDetailedCookingSteps,getGroceryPeriod,getGroceryRangeLabel,calculateGroceryPurchase} from "./planner.js";
-import {isFamilyActive,isSlotSharedInFamily,isHeldPlanMeal} from "./family.js";
+import {isFamilyActive,isSlotSharedInFamily,isHeldPlanMeal,scheduleFamilyProfileSync} from "./family.js";
 import {shortDate,optionsForMeal,applyOption,rememberChoice,repeatBreakfast,repeatNextWeek,preferences,moveServing,shareText,stockAfterCooking} from "./weekActions.js";
 import {recipePortion} from "./homeRecipe.js";
 import {changeable} from "./dayChange.js";
@@ -60,6 +60,7 @@ export function openWeekSheet(view){
         syncSelectedDayMeals();
         rebuildGroceryList();
         saveState();
+        if(isFamilyActive())scheduleFamilyProfileSync();
         renderApp();
         if(store.activeDetailMealId && appState.meals.some(m=>m.id===store.activeDetailMealId)) openMealDetail(store.activeDetailMealId);
     }
@@ -141,12 +142,15 @@ export function openWeekSheet(view){
         note([entry.prepTime,entry.kcal+" ккал",entry.cookedWeightG+" г"].join(" · "));
         const ingredients=fold(root,"Состав");
         for(const i of entry.ingredients) add(ingredients,"small",i.name+" · "+toRawStoreGrams(i)+" г");
-        if(option.delta){
-            const {changes,rub}=option.delta;
-            const costs=fold(root,rub==null?"Покупки · известны не все цены":rub?"Покупки · ≈ "+(rub>0?"+":"")+rub+" ₽":"Покупки · сумма та же");
-            add(costs,"small",getGroceryRangeLabel());
-            for(const c of changes) add(costs,"small",c.name+" · к покупке "+(c.grams>0?"+":"")+c.grams+" г"+(c.left!=null?" · останется "+c.left+" г":""));
-        }else note("Дата вне периода покупок.");
+        function showPurchaseChange(){
+            if(option.delta){
+                const {changes,rub}=option.delta;
+                const costs=fold(root,rub==null?"Покупки · известны не все цены":rub?"Покупки · ≈ "+(rub>0?"+":"")+rub+" ₽":"Покупки · сумма та же");
+                add(costs,"small",getGroceryRangeLabel());
+                for(const c of changes) add(costs,"small",c.name+" · к покупке "+(c.grams>0?"+":"")+c.grams+" г"+(c.left!=null?" · останется "+c.left+" г":""));
+            }else note("Дата вне периода покупок.");
+        }
+        showPurchaseChange();
         const avoid=!meal.isCustom&&select(root,"Прежнее блюдо в подборе",[["","Оставить"],["week","Скрыть до конца недели"],["always","Скрыть до сброса"]]);
         button("Применить замену",()=>{
             checkCurrent();
@@ -154,6 +158,7 @@ export function openWeekSheet(view){
             save();
             page("Блюдо заменено");
             title(entry.dishTitle);
+            showPurchaseChange();
             if(!preferences().quick) button("Сохранить быстрый доступ",()=>{
                 preferences().quick=true;
                 saveState();
@@ -231,6 +236,10 @@ export function openWeekSheet(view){
         switchTab("nutrition","diary");
         selectDay(index);
     }
+    async function weekly(tool){
+        const {showWeeklyTool}=await import("./weeklyViews.js");
+        if(dialog.open) showWeeklyTool(tool,{root,week,page,button,note,title,select,save,plans,go});
+    }
     function plans(){
         page("Планы и повторы");
         const rules=preferences();
@@ -277,6 +286,8 @@ export function openWeekSheet(view){
             }
             if(rules.quick) button("Убрать быстрый доступ",()=>{delete rules.quick;saveState();plans();},false,settings);
         }
+        button("Моя обычная неделя",()=>weekly("routine"));
+        button("Готовлю дважды",()=>weekly("kitchen"));
         button("Поделиться меню",()=>share("menu"));
     }
     function nextMeal(mode){
@@ -369,6 +380,7 @@ export function openWeekSheet(view){
     syncTelegramBackButton(true);
     try{
         const open={meal:mealPage,fast:compare,cook:cooking,plans,today:todayPage,demo,share:()=>share("shopping"),story:()=>story().catch(failed)};
-        open[view]();
+        if(view==="prices"||view==="family") weekly(view).catch(failed);
+        else open[view]();
     }catch(e){failed(e);}
 }

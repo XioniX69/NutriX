@@ -1029,13 +1029,14 @@ export function scoreRecipeMicronutrientBonus(recipe, microHits = {}, dayCountSo
     return bonus;
 }
 
-export function computeProAutopilotTargets(dayT, user, dailyHistory = {}, weightHistory = [], isToday = false) {
+export function computeProAutopilotTargets(dayT, user, dailyHistory = {}, weightHistory = [], isToday = false, adjustedThrough = appState.lastAutoAdjustDate) {
     if (!dayT) return { targets: dayT, notes: [] };
     let t = Object.assign({}, dayT);
     const notes = [];
 
     // 1. Авто-пересчёт TDEE по реальному тренду веса (безопасный шаг ±150 ккал)
-    if (Array.isArray(weightHistory) && weightHistory.length >= 2 && typeof computeAdaptiveTdeeAdjustment === "function") {
+    if (Array.isArray(weightHistory) && weightHistory.length >= 4 &&
+        (!adjustedThrough || weightHistory.some(w => w?.date > adjustedThrough))) {
         const tdeeInfo = computeAdaptiveTdeeAdjustment(weightHistory, t.dailyKcal, user?.goal || "maintain");
         if (tdeeInfo && tdeeInfo.ready && tdeeInfo.deltaKcal !== 0) {
             const safeDelta = Math.max(-150, Math.min(150, Math.round(tdeeInfo.deltaKcal)));
@@ -1063,7 +1064,7 @@ export function computeProAutopilotTargets(dayT, user, dailyHistory = {}, weight
 
             const yGoalK = Number(yRec.targetKcal || yRec.goalKcal || t.dailyKcal || 2000);
             const kDiff = Math.round(Number(yRec.eatenKcal) - yGoalK);
-            if (kDiff >= 200) {
+            if (kDiff >= 200 && !dayT.manualRebalance) {
                 const softCut = Math.min(180, Math.round(kDiff / 3));
                 const nextK = Math.max(1200, Math.round(t.dailyKcal - softCut));
                 const keepP = t.protein;
@@ -1134,7 +1135,7 @@ export function diversifyMacroCandidates(ranked, target) {
 
 const PLAN_REVISION = 2;
 
-function planTargetForDay(dayT, source) {
+export function planTargetForDay(dayT, source) {
     const { dayType, dailyKcal, protein, fat, carbs } = dayT;
     return { dayType, dailyKcal, protein, fat, carbs, source, revision: hasFullRecipeCatalog() ? PLAN_REVISION : 0 };
 }
@@ -2075,7 +2076,7 @@ function isPerishableIngredient(dept, ingName) {
         || /шпинат|руккол|зелен|голубик|клубник|малин|томат|огурец|салат|микрозелен/.test(n);
 }
 
-function isRealRecipeIngredient(ing, meal) {
+export function isRealRecipeIngredient(ing, meal) {
     if (!ing?.name || ing.name === COOKING_WATER_NAME) return false;
     if (meal.isCustom && !meal.homeRecipe && (ing.dept === "Собственные блюда" || ing.name === meal.dishTitle)) return false;
     return true;
@@ -2085,7 +2086,8 @@ function collectGroceries(targetDays, period, isFamilyGrocery, includeCustom, pl
     const today = getTodayStr(), week = groceryWeek();
     const scope = purchaseScope(week, isFamilyGrocery);
     const records = new Map();
-    const consumed = getPersonalGroceryConsumption(plan);
+    const shopper=isFamilyGrocery&&familyStore.family?.myRole==="shopper_only";
+    const consumed = shopper?new Map():getPersonalGroceryConsumption(plan);
     let totalUses = 0, uniqueCount = 0;
     function ensure(identity, dept, alt = "", original = "") {
         const { id, name } = identity;
@@ -2096,7 +2098,7 @@ function collectGroceries(targetDays, period, isFamilyGrocery, includeCustom, pl
         });
         return records.get(id);
     }
-    targetDays.forEach((dayObj) => {
+    if(!shopper)targetDays.forEach((dayObj) => {
         if (!dayObj) return;
         const date = getDateStrForWeekDay(dayObj.dayIndex, week);
         if (date < today) return;
@@ -2122,9 +2124,12 @@ function collectGroceries(targetDays, period, isFamilyGrocery, includeCustom, pl
         }
     });
 
-    if (isFamilyGrocery && familyStore.family?.members?.length) {
+    if (isFamilyGrocery && familyStore.family) {
         const myId = Number(familyStore.family.myTgId || getCurrentTgUserId());
-        for (const member of familyStore.family.members) {
+        const f=familyStore.family;
+        const others=f.otherGroceries?[{groceryContrib:f.otherGroceries}]:(f.members||[]);
+        const groups=shopper?[{groceryContrib:f.groceryContrib}]:[...others,{groceryContrib:f.guestGroceries,firstName:"Гости"}];
+        for (const member of groups) {
             if (Number(member.tgId) === myId || member.role === "shopper_only") continue;
             for (const c of Array.isArray(member.groceryContrib) ? member.groceryContrib : []) {
                 if (!c?.n || (c.w && c.w !== week)) continue;
@@ -2167,7 +2172,7 @@ function collectGroceries(targetDays, period, isFamilyGrocery, includeCustom, pl
         const remote = isFamilyGrocery ? familyGroceryAmount(familyChecks, familyGroceryPrefix(week, id), consumedGrams) : null;
         const bought = includeCustom ? remote?.amount ?? remainingGroceryCredit(localAmount, consumedGrams) : 0;
         const rawW = Math.round(info.rawWeight + info.manualWeight);
-        const inputs = appState.groceryInputs?.[name] || appState.groceryInputs?.[info.original] || {};
+        const inputs = shopper?{}:appState.groceryInputs?.[name] || appState.groceryInputs?.[info.original] || {};
         const stockGrams = inputs.stockWeek === week ? remainingGroceryCredit([inputs.stockGrams, inputs.stockUsed], consumedGrams) : 0;
         const purchase = calculateGroceryPurchase({ name, dept, rawGrams: rawW, boughtGrams: bought === true ? 0 : bought }, { ...inputs, stockGrams });
         const isChecked = rawW > 0 ? purchase.fullyBought : bought === true;
@@ -2302,7 +2307,7 @@ export function computeZeroGuiltRebalance(eatenKcal, targetKcal, spreadDays = 4)
         dailyOffset,
         days,
         newDailyKcal,
-        message: `Превышение +${surplus} ккал — это абсолютно нормально. Можно мягко вычесть по ${dailyOffset} ккал на следующие ${days} дн. (до ${newDailyKcal} ккал/день), и недельный баланс останется в цели.`
+        message: `Сегодня сверх цели ${surplus} ккал. На следующие ${days} дн. можно снизить дневную цель максимум на ${dailyOffset} ккал.`
     };
 }
 

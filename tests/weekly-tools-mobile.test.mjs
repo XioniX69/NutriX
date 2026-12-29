@@ -1,0 +1,90 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createServer} from "vite";
+import {launchBrowser} from "./browser.mjs";
+test("weekly planner, kitchen progress and a manual price comparison on a narrow phone", {timeout:90000},async()=>{
+ const server=await createServer({configFile:false,optimizeDeps:{noDiscovery:true},server:{host:"127.0.0.1",port:0,watch:null,hmr:false}});
+ await server.listen();
+ const base="http://127.0.0.1:"+server.httpServer.address().port;
+ let browser;
+ try{
+  browser=await launchBrowser();
+  const p=await browser.newPage({viewport:{width:320,height:568},hasTouch:true,isMobile:true,serviceWorkers:"block",reducedMotion:"reduce"});
+  p.setDefaultTimeout(6000);
+  const errors=[];
+  p.on("pageerror",e=>errors.push(e.message));
+  await p.clock.setFixedTime(new Date("2026-12-21T11:00:00"));
+  await p.route("**/*",route=>route.request().url().startsWith(base)?route.continue():route.abort());
+  await p.goto(base+"/?demo=1",{waitUntil:"domcontentloaded"});
+  await p.locator("#bottom-nav #nut-sub-groceries").waitFor({timeout:40000});
+  await p.evaluate(async()=>{
+    const {appState}=await import("/src/storage.js");
+    window.dismissNiko();appState.mascot.muted=true;
+    appState.weekPlan[2].meals=[];
+    switchTab("nutrition","diary");
+  });
+  const sheet=p.locator("#nx-meal-editor");
+  const tap=name=>sheet.getByRole("button",{name,exact:true}).click();
+  const fits=async()=>assert.ok(await sheet.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  const open=()=>p.locator("#nx-week-tools").click();
+  await open();await tap("Моя обычная неделя");await fits();
+  await tap("Проверить неделю");await fits();
+  await tap("Заполнить свободные места");
+  await tap("Запомнить условия");
+  assert.equal(await p.evaluate(async()=>(await import("/src/storage.js")).appState.weekTools.routine.minutes),30);
+  await tap("Отменить заполнение");
+  assert.equal(await p.evaluate(async()=>(await import("/src/storage.js")).appState.weekPlan[2].meals.length),0);
+  await tap("Закрыть");
+  await open();await tap("Готовлю дважды");await fits();await tap("Показать готовку");
+  await sheet.locator("details summary").first().click();
+  const done=sheet.getByRole("checkbox").first();await done.check();await fits();
+  await sheet.getByText("Сверить результат",{exact:true}).first().click();
+  await sheet.getByLabel("Активное время, мин").first().fill("35");
+  await sheet.getByLabel("Всего, мин").first().fill("54");
+  await sheet.getByLabel("Выход партии, г").first().fill("720");
+  await sheet.getByRole("button",{name:"Сохранить замер"}).first().click();
+  await fits();
+  await tap("Закрыть");await open();await tap("Готовлю дважды");await tap("Показать готовку");
+  await sheet.locator("details summary").first().click();
+  assert.ok(await sheet.getByRole("checkbox").first().isChecked());
+  await sheet.getByText("Сверить результат",{exact:true}).first().click();
+  assert.equal(await sheet.getByLabel("Выход партии, г").first().inputValue(),"720");
+  await tap("Закрыть");
+  await p.locator("#bottom-nav #nut-sub-groceries").click();
+  await p.locator(".dt-shop-actions summary").click();
+  await p.getByRole("button",{name:"Сверить цены"}).click();
+  await sheet.getByLabel("Магазин и город").fill("Тест");
+  await tap("Сравнить");
+  assert.match(await sheet.innerText(),/Нет цен для расчёта/);
+  await sheet.locator("details summary").first().click();
+  await sheet.getByLabel("Вес пачки, г").first().fill("500");
+  await sheet.getByLabel("Цена пачки, ₽").first().fill("90");
+  await sheet.getByLabel("По чеку, ₽").first().fill("95");
+  await sheet.getByText("Проверить замену",{exact:true}).first().click();
+  await sheet.getByLabel("Нужно после замены, г").first().fill("0");
+  await tap("Сравнить");await fits();
+  assert.match(await sheet.innerText(),/Изменение по выбранным товарам · -/);
+  assert.match(await sheet.innerText(),/Тест/);
+  assert.match(await sheet.innerText(),/Нет цен/);
+  await tap("Закрыть");
+  await p.evaluate(async()=>{
+    const {appState}=await import("/src/storage.js");
+    const {familyStore}=await import("/src/family.js");
+    const m=appState.weekPlan[0].meals.find(x=>x.slotKey==="dinner");
+    familyStore.family={id:"test",myTgId:167,ownerTgId:167,name:"Тест",sharedSlots:["dinner"],
+      members:[{tgId:167,firstName:"Тест",role:"owner"},{tgId:168,firstName:"Два"}],
+      sharedMeals:{"0:dinner":{dayIndex:0,slotKey:"dinner",recipeId:m.recipeId,dishTitle:m.dishTitle}},
+      inviteCode:"DEMO12",groceryChecks:{},urgentItems:[]};
+    openFamilyModal();window.dismissNiko();
+  });
+  await p.getByRole("button",{name:"Общая неделя"}).click();
+  await fits();
+  assert.match(await sheet.innerText(),/Едят · 2/);
+  await sheet.getByText("Для гостей",{exact:true}).click();
+  await sheet.getByLabel("Дополнительно, г").fill("250");
+  assert.match(await sheet.innerText(),/К готовке ≈/);
+  await sheet.getByRole("combobox",{name:"День",exact:true}).selectOption("1");
+  assert.match(await sheet.innerText(),/общих блюд нет/);
+  assert.deepEqual(errors,[]);
+ }finally{await browser?.close();await server.close()}
+});

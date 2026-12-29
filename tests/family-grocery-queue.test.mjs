@@ -44,6 +44,9 @@ globalThis.fetch = async (url,opts={})=>{
     requests.push(body);
     if (String(body.expectedFamilyId)!==activeFamily) return Response.json({code:"family_scope_changed"},{status:409});
     const family=serverFamilies.get(activeFamily);
+    if(body.toggleCheck&&body.itemKey.endsWith("|999")){
+        return Response.json({code:"grocery_conflict",family},{status:409});
+    }
     if (body.addUrgent) {
         const id=activeFamily+":"+actor+":"+body.requestId;
         if (!family.urgentItems.some(row=>row.id===id)) family.urgentItems.push({id,name:body.name,note:body.note,checked:false,addedByTgId:actor,createdAt:Date.now()});
@@ -79,7 +82,10 @@ test("shopping queue retries online failures by stable urgent ID without persona
     await waitFor(()=>queue().length===0);
     const again=requests.filter(r=>r.requestId===first.requestId);
     assert.equal(again.length,2);
-    assert.equal(again[0].toggleUrgentId,again[1].toggleUrgentId);
+    assert.ok(again.every(x=>x.addUrgent&&!x.toggleUrgentId));
+    const mark=requests.find(x=>x.toggleUrgentId===familyStore.family.urgentItems[0].id);
+    assert.equal(mark.expectedVersion,0);
+    assert.notEqual(mark.requestId,first.requestId);
     assert.equal(familyStore.family.urgentItems.length,1);
     assert.equal(familyStore.family.urgentItems[0].checked,true);
     assert.deepEqual(appState.customGroceries,personalBefore);
@@ -127,4 +133,68 @@ test("unavailable local storage does not acknowledge or send an unsaved urgent e
         assert.ok(!getFamilyStoreUrgents().some(item=>item.name==="Не потерять эту строку"));
         assert.equal(requests.length,before);
     }finally{localStorage.setItem=original;}
+});
+
+test("reconnect rechecks access and preserves another buyer's amount while merging an independent purchase",async()=>{
+    setFamily("home");
+    const remote=serverFamilies.get("home");
+    const prefix="nx2|2026-12-21|r|рис|";
+    const oil="nx2|2026-12-21|o|масло|300";
+    network.onLine=false;
+    submitFamilyStoreCheck(prefix+"250",true);
+    submitFamilyStoreCheck(oil,true);
+    remote.groceryChecks[prefix+"500"]={checked:true,actorTgId:78};
+    const count=requests.length;
+    network.onLine=true;
+    await flushStoreOfflineQueue();
+    assert.deepEqual(requests.slice(count).map(r=>r.itemKey),[oil]);
+    assert.equal(queue().length,0);
+    assert.equal(familyStore.family.groceryChecks[prefix+"500"].checked,true);
+    network.onLine=false;
+    submitFamilyStoreCheck(oil,true);
+    network.onLine=true;
+    await flushStoreOfflineQueue();
+    assert.equal(requests.length,count+1,"already confirmed click is not repeated");
+});
+
+test("a stale write carries its original version and is not retried on conflict",async()=>{
+    const prefix="nx2|2026-12-21|t|чай|";
+    const home=serverFamilies.get("home");
+    home.groceryVersions={[prefix]:3};
+    setFamily("home");
+    const count=requests.length;
+    home.groceryVersions[prefix]=4;
+    home.groceryChecks[prefix+"400"]={checked:true,actorTgId:78};
+    submitFamilyStoreCheck(prefix+"999",true);
+    await waitFor(()=>requests.length>count);
+    assert.equal(requests[count].expectedVersion,3);
+    assert.ok(requests[count].requestId);
+    await waitFor(()=>!queue().length);
+    assert.equal(familyStore.family.groceryVersions[prefix],4);
+    assert.equal(familyStore.family.groceryChecks[prefix+"400"].checked,true);
+});
+test("revocation received by an earlier poll cancels the queued write before rejoining",async()=>{
+    setFamily("home");network.onLine=false;
+    submitFamilyStoreCheck("nx2|week|tea|125",true);
+    familyStore.family=null;
+    onFamilyUpdateInStoreMode();
+    assert.equal(queue().length,0);
+    setFamily("home");network.onLine=true;
+    const count=requests.length;
+    await flushStoreOfflineQueue();
+    assert.equal(requests.length,count);
+});
+test("confirmed removal while offline discards queued operations without writing to the family",async()=>{
+    setFamily("home");
+    const count=requests.length;
+    network.onLine=false;
+    submitFamilyStoreCheck("nx2|week|rice|750",true);
+    submitFamilyStoreUrgent("Лимон","1 шт.");
+    network.onLine=true;
+    activeFamily="removed";
+    serverFamilies.set("removed",null);
+    await flushStoreOfflineQueue();
+    assert.equal(requests.length,count);
+    assert.equal(familyStore.family,null);
+    assert.equal(queue().length,0);
 });

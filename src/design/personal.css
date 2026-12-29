@@ -106,8 +106,6 @@
 .dt-preview #tab-profile .dt-fold .bio-item {background:var(--nx-bg);border:0}
 .dt-preview #tab-profile .dt-fold .section-meta {margin-left:auto;color:var(--nx-text-muted)}
 .dt-preview #main-view #tab-profile :is(.nx-card.tint,.science-box) {background:none;box-shadow:none;border:0;padding:0 0 14px;margin:0}
-.dt-preview #prof-precision-bar {background:var(--dt-action)}
-.dt-preview #prof-precision-pct {background:var(--nx-surface-2);color:var(--nx-text);border:0}
 .dt-preview #tab-profile .science-row strong {text-align:right}
 .dt-preview #tab-profile .science-box .science-row {border-bottom-style:dashed;flex-wrap:wrap}
 .dt-preview #theme-picker-grid {gap:8px;grid-template-columns:repeat(3,minmax(0,1fr))}

@@ -141,7 +141,6 @@
                 </button>
                 <div class="nx-text-center">
                     <div id="wizard-step-counter" class="wizard-step-counter">Шаг 1 из 5</div>
-                    <div id="wizard-precision-pill" class="precision-pill">Точность: 72%</div>
                 </div>
                 <button id="cancel-onboarding-btn" class="nx-icon-circle hidden" onclick="cancelOnboarding()" aria-label="Закрыть">
                     <svg class="nx-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12"/><path d="M18 6 6 18"/></svg>
@@ -607,6 +606,7 @@
                     </div>
 
                     <div class="grocery-toolbar">
+                        <button type="button" class="btn-small" onclick="openWeekSheet('prices')">Сверить цены</button>
                         <button class="btn-small" onclick="copyGroceriesToClipboard()">
                             <svg class="nx-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect class="icon-duotone" x="9" y="9" width="11" height="11" rx="2"/> <rect x="9" y="9" width="11" height="11" rx="2"/><path d="M15 9V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h3"/></svg>
                             <span>Копировать</span>
@@ -805,13 +805,9 @@
                         <div class="section-title" id="prof-goal-title">Профиль</div>
                         <div class="nx-subtitle" id="prof-formula-sub">Формула: Mifflin-St Jeor</div>
                     </div>
-                    <span class="precision-pill" id="prof-precision-pct">72%</span>
-                </div>
-                <div class="nx-bar-track nx-bar-track--md nx-mb-8">
-                    <div id="prof-precision-bar" class="nx-bar-fill protein" style="width: 72%;"></div>
                 </div>
                 <div id="prof-precision-hint" class="detail-yield-hint nx-mb-0">
-                    Добавь % жира или сухую массу ниже — расчёт станет ещё точнее.
+                    Расчёт зависит от данных профиля.
                 </div>
             </div>
 
@@ -835,7 +831,7 @@
             </div>
 
             <div class="section-header" data-nx-stagger>
-                <div class="section-title section-title--sm">Точный расчёт (Pro)</div>
+                <div class="section-title section-title--sm">Дополнительные замеры</div>
                 <span class="section-meta nx-text-accent">Опционально</span>
             </div>
             <div class="bio-grid" data-nx-stagger>
@@ -1633,16 +1629,16 @@
                     <div class="hint-ref-box">
                         В семью добавляются только пользователи NutriX по ссылке-приглашению в Telegram. Каждый сохраняет свой КБЖУ и приватность.
                     </div>
-                    <button id="family-create-submit-btn" class="nx-cta-pill" onclick="submitCreateFamily()">Создать и получить ссылку</button>
+                    <button id="family-create-submit-btn" class="nx-cta-pill" onclick="submitCreateFamily()">Создать семью</button>
                 </div>
 
                 <div id="fam-pane-join" class="hidden">
                     <div class="form-group">
                         <label class="form-label">Код приглашения из Telegram</label>
-                        <input type="text" id="family-join-code-input" class="form-input" placeholder="Например: A7K9P2" maxlength="12">
+                        <input type="text" id="family-join-code-input" class="form-input" placeholder="Код из приглашения" maxlength="16">
                     </div>
                     <div class="hint-ref-box">
-                        Попроси создателя семьи прислать ссылку-приглашение или 6-значный код из раздела «Семья».
+                        Попросите владельца семьи создать приглашение в разделе «Семья».
                     </div>
                     <button id="family-join-submit-btn" class="nx-cta-pill" onclick="submitJoinFamilyByCode()">Присоединиться к семье</button>
                 </div>
@@ -1650,22 +1646,20 @@
 
             <!-- Состояние B: Уже в семье -->
             <div id="family-manage-pane" class="hidden">
-                <div class="family-code-box">
-                    <div>
-                        <div class="bio-label">Код приглашения в NutriX</div>
-                        <div class="family-code-val" id="family-invite-code-display">------</div>
-                    </div>
+                <div id="family-member-controls">
+                <button class="btn-small" type="button" onclick="openWeekSheet('family')">Общая неделя</button>
+                <details id="family-invitations" class="nx-mb-8">
+                    <summary class="form-label">Пригласить по ссылке</summary>
+                    <div class="family-invite-hint">Одна ссылка для одного человека. Действует 24 часа.</div>
                     <div class="nx-row">
-                        <button class="btn-small" onclick="copyFamilyInviteLink()"><svg class="nx-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect class="icon-duotone" x="9" y="9" width="11" height="11" rx="2"/> <rect x="9" y="9" width="11" height="11" rx="2"/><path d="M15 9V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h3"/></svg><span>Копия</span></button>
-                        <button class="btn-small active-eat" onclick="shareFamilyInviteLink()"><svg class="nx-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="icon-duotone" d="M20 4.5 10.5 14l-5.5-2.5L20 4.5Z"/> <path d="M20 4.5 10.5 14"/><path d="M20 4.5 13.75 20l-3.25-6-6-3.25L20 4.5Z"/></svg><span>Позвать</span></button>
+                        <button class="btn-small" type="button" onclick="newFamilyInvite('shopper_only',this)">Только покупки</button>
+                        <button class="btn-small" type="button" onclick="newFamilyInvite('member',this)">Участник семьи</button>
                     </div>
-                </div>
-                <div class="family-invite-hint">
-                    Отправь ссылку близкому в Telegram — после запуска NutriX он автоматически попадёт в вашу семью.
-                </div>
+                    <div id="family-invite-list" aria-live="polite"></div>
+                </details>
 
                 <div class="nx-row-between nx-mb-8">
-                    <span class="form-label nx-mb-0">Участники (<span id="family-members-count">1</span> / 6)</span>
+                    <span class="form-label nx-mb-0">Участники (<span id="family-members-count">1</span> / 4)</span>
                     <button class="text-btn" onclick="refreshFamilyNow()"><svg class="nx-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19.5 11a7.5 7.5 0 0 0-13-4.5L4.5 8.5"/><path d="M4.5 4.5v4h4"/><path d="M4.5 13a7.5 7.5 0 0 0 13 4.5l2-2"/><path d="M19.5 19.5v-4h-4"/></svg><span>Обновить</span></button>
                 </div>
                 <div id="family-members-list" class="family-members-list"></div>
@@ -1683,10 +1677,7 @@
                     <span>Нико может сообщать семье о моих достижениях</span>
                 </label>
 
-                <label id="family-shopper-role-row" class="nx-check-row hidden" for="family-shopper-only-cb">
-                    <input type="checkbox" id="family-shopper-only-cb" onchange="toggleFamilyShopperRole(this.checked)">
-                    <span>Роль «Только покупки» (не учитывать меня в общих блюдах)</span>
-                </label>
+                </div>
 
                 <div class="modal-btns">
                     <button class="btn-cancel nx-text-danger" onclick="confirmLeaveFamily()">Выйти из семьи</button>
@@ -1701,7 +1692,7 @@
         <div class="modal-sheet">
             <div class="sheet-handle"></div>
             <div class="modal-title">Приглашение в семью</div>
-            <div class="modal-sub" id="family-join-prompt-sub">Тебя пригласили в общую кухню NutriX. Твой вес и личные параметры тела останутся приватными.</div>
+            <div class="modal-sub" id="family-join-prompt-sub">Владелец приглашает вас к покупкам или в общее меню. Уточните у него вид доступа перед входом.</div>
             <div class="family-code-box">
                 <div>
                     <div class="bio-label">Код приглашения</div>
@@ -1724,7 +1715,7 @@
                 <div class="modal-title nx-mb-0" id="family-vote-title">Голосование за ужин</div>
                 <span class="precision-pill" id="family-vote-day-pill">Сегодня</span>
             </div>
-            <div class="modal-sub" id="family-vote-sub">Варианты подобраны с учётом ограничений всех участников семьи.</div>
+            <div class="modal-sub" id="family-vote-sub">Меню изменится после выбора лидера.</div>
 
             <div id="family-vote-body"></div>
 

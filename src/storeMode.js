@@ -73,6 +73,8 @@ let _prevFamilyChecksSnap = null;
 let _prevFamilyUrgentIds = null;
 let _storeBackBound = false;
 let _offlineQueue = [];
+// Recovered and disconnected operations must see a fresh family snapshot before replay.
+const recheck = new WeakSet();
 let _flushingQueue = null;
 let _queueRetry = null;
 let _queueDelay = 1000;
@@ -83,6 +85,7 @@ function loadOfflineQueue() {
         const raw = localStorage.getItem(OFFLINE_QUEUE_KEY);
         _offlineQueue = raw ? JSON.parse(raw) : [];
         if (!Array.isArray(_offlineQueue)) _offlineQueue = [];
+        for (const op of _offlineQueue) if (op && typeof op === "object") recheck.add(op);
     } catch (_) { _offlineQueue = []; }
     updatePendingFamilyStoreChecks();
 }
@@ -110,6 +113,13 @@ function pendingStoreOperations(scope = currentStoreScope()) {
 }
 
 const urgentStoreId = op => `${op.familyId}:${op.userId}:${op.requestId}`;
+const versionKey=op=>op.type==="urgent_toggle"?"urgent:"+op.id:
+    op.itemKey?.startsWith("nx2|")?op.itemKey.slice(0,op.itemKey.lastIndexOf("|")+1):op.itemKey;
+function versionOf(op){
+    const f=familyStore.family;
+    return f?.groceryVersions?.[versionKey(op)]??(op.type==="urgent_toggle"?
+        f?.urgentItems?.find(i=>i.id===op.id)?.version:f?.groceryChecks?.[op.itemKey]?.version)??0;
+}
 
 function enqueueOfflineOp(input) {
     const scope = currentStoreScope();
@@ -117,6 +127,8 @@ function enqueueOfflineOp(input) {
     const id = globalThis.crypto?.randomUUID?.();
     if (!id) return false;
     const op = { ...input, ...scope, ts: Date.now(), requestId: id };
+    if(op.type!=="urgent_add")op.expectedVersion=versionOf(op);
+    if (!navigator.onLine) recheck.add(op);
     // Replace unsent writes to the same boolean, but never discard the in-flight write
     // or an add. The following compensating action then keeps the latest user intent.
     const sameToggle = x => x !== _flushingQueue && matchesStoreScope(x, scope) && x.type === op.type &&
@@ -135,6 +147,7 @@ export function submitFamilyStoreCheck(itemKey, checked) {
 }
 
 export function submitFamilyStoreUrgent(name, note = "", checked = false) {
+    if(familyStore.family?.myRole==="shopper_only")return false;
     const title = String(name || "").trim();
     if (!title) return false;
     if (title.length > 80) { smHooks.onToast?.("Сократи название товара до 80 знаков."); return false; }
@@ -185,7 +198,7 @@ export async function flushStoreOfflineQueue() {
     if (_flushingQueue || !navigator.onLine || !currentStoreScope()) return;
     clearTimeout(_queueRetry);
     _queueRetry = null;
-    let changed = false;
+    let changed = false, verified = null, conflict = false;
     try {
         while (navigator.onLine) {
             const scope = currentStoreScope();
@@ -194,10 +207,36 @@ export async function flushStoreOfflineQueue() {
             if (!op) break;
             _flushingQueue = op;
             let ok = false;
-            if (op.type === "check") ok = await syncFamilyGroceryCheckApi(op.itemKey, op.checked, scope);
+            if (recheck.has(op)) {
+                if (!verified || !matchesStoreScope(verified,scope)) {
+                    if (!await fetchFamilyState(true)) { scheduleStoreRetry(); break; }
+                    if (!matchesStoreScope(op)) {
+                        saveOfflineQueue(_offlineQueue.filter(item=>!matchesStoreScope(item,scope)));
+                        smHooks.onToast?.("Доступ к списку изменился. Правки не отправлены.");
+                        break;
+                    }
+                    verified=scope;
+                }
+                if (op.type==="check") {
+                    const checks=familyStore.family.groceryChecks||{};
+                    const prefix=op.itemKey.slice(0,op.itemKey.lastIndexOf("|")+1);
+                    const other=prefix.startsWith("nx2|")&&Object.entries(checks).some(([key,c])=>
+                        key.startsWith(prefix)&&c?.checked&&Number(c.actorTgId)!==Number(scope.userId));
+                    ok=Boolean(checks[op.itemKey]?.checked)===op.checked;
+                    if(!ok&&other){conflict=true;ok=true;}
+                }
+            }
+            if (!ok && op.type === "check") ok = await syncFamilyGroceryCheckApi(op.itemKey, op.checked, op);
             if (op.type === "urgent_add") ok = await addFamilyUrgentItemApi(op.name, op.note, op.requestId, op.checked, scope);
-            if (op.type === "urgent_toggle") ok = await toggleFamilyUrgentItemApi(op.id, op.checked, scope);
-            if (!ok || !saveOfflineQueue(_offlineQueue.filter(item => item !== op))) {
+            if (op.type === "urgent_toggle") ok = await toggleFamilyUrgentItemApi(op.id, op.checked, op);
+            const rest=_offlineQueue.filter(item=>item!==op);
+            if(ok==="conflict")conflict=true;
+            else if(ok&&!recheck.has(op)&&versionKey(op)){
+                for(const next of rest)if(matchesStoreScope(next,scope)&&versionKey(next)===versionKey(op))
+                    next.expectedVersion=versionOf(op);
+            }
+            if (!ok || !saveOfflineQueue(rest)) {
+                recheck.add(op);
                 scheduleStoreRetry();
                 break;
             }
@@ -205,6 +244,7 @@ export async function flushStoreOfflineQueue() {
             changed = true;
         }
     } finally { _flushingQueue = null; }
+    if(conflict)smHooks.onToast?.("Покупку уже изменили. Сохранена отметка другого участника.");
     if (changed) {
         rebuildGroceryList();
         if (store.inStoreFullscreen) renderStoreModeView();
@@ -372,6 +412,10 @@ function snapshotFamilyStoreDiffBase() {
 }
 
 export function onFamilyUpdateInStoreMode() {
+    if(!familyStore.family&&_offlineQueue.length){
+        const user=getCurrentTgUserId();
+        saveOfflineQueue(_offlineQueue.filter(op=>String(op.userId)!==String(user)));
+    }
     updatePendingFamilyStoreChecks();
     if (!_queueRetry) void flushStoreOfflineQueue();
     if (!store.inStoreFullscreen) return;

@@ -70,16 +70,9 @@ export function stylePro(root){
   }else{
     nikoTicket(q(".nx-pro-active-box",sheet),"celebrate")
   }
-  const names=["Ввод по фото и голосом","Коррекция рациона","Итоги недели и расход энергии","Заморозка серии","Отчёты и покупки в PDF","Семейная скидка"]
-  features.querySelectorAll(".nx-pro-feat").forEach((item,i)=>{
+  features.querySelectorAll(".nx-pro-feat").forEach(item=>{
     const label=q("strong",item)
     const copy=q(".nx-pro-feat-copy span",item)
-    label.textContent=names[i]
-    if(i===0)copy.textContent="Опиши еду голосом или сделай фото. Проверь продукты и порции перед записью в дневник."
-    if(i===1)copy.textContent="Если съедено больше цели, можно рассчитать поправку на следующие дни."
-    if(i===2)copy.textContent="Нико покажет итоги недели. По динамике веса можно уточнить расход калорий."
-    if(i===4)copy.textContent="Можно скачать отчёт за 30 дней и список покупок."
-    if(i===5)copy.textContent="Скидка 40% на первый месяц для участников семьи при действующем предложении."
     disclosure(item,q(".nx-pro-feat-ico",item),label,copy)
   })
   const heading=document.createElement("h3")

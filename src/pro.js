@@ -209,7 +209,9 @@ function renderProModalContent(el, reason = "") {
                    <span class="nx-pro-active-pill">АКТИВНА · ${st.daysLeft} ДН.</span>
                </div>
                <div class="nx-pro-active-title">NutriX PRO подключена</div>
-               <div class="nx-pro-active-sub">Все AI-инструменты, защита Дерева серии и PDF-отчёты открыты. Участники твоей семьи (до 4 чел.) получают −40% на первый месяц.</div>
+               <div class="nx-pro-active-sub">${st.source === "test_stars"
+                    ? "Тестовый доступ без автопродления. Возврат тестовых Stars отключит этот доступ."
+                    : "Все AI-инструменты, защита Дерева серии и PDF-отчёты открыты. Участники твоей семьи (до 4 чел.) получают −40% на первый месяц."}</div>
            </div>`
         : `<div class="nx-pro-plans" role="radiogroup" aria-label="Выбор периода подписки">
                <button type="button" class="nx-pro-plan-card ${!isYearly ? "is-selected" : ""}" onclick="selectProBillingPlan('monthly')">
@@ -227,56 +229,59 @@ function renderProModalContent(el, reason = "") {
             <div class="nx-pro-feat">
                 <span class="nx-pro-feat-ico is-emerald">${PRO_ICONS.camera}</span>
                 <div class="nx-pro-feat-copy">
-                    <strong>Голосовой ввод и безлимит AI-фото</strong>
-                <span>Добавляй еду голосом или по фото</span>
+                    <strong>Ввод по фото и голосом</strong>
+                    <span>Опиши еду голосом или сделай фото. Проверь продукты и порции перед записью в дневник.</span>
                 </div>
             </div>
             <div class="nx-pro-feat">
                 <span class="nx-pro-feat-ico is-amber">${PRO_ICONS.zap}</span>
                 <div class="nx-pro-feat-copy">
-                    <strong>Zero-Guilt «Переел?»</strong>
-                    <span>Мягкий пересчёт лишних калорий без срывов и чувства вины</span>
+                    <strong>Коррекция рациона</strong>
+                    <span>При превышении цели от 180 ккал можно снизить цели на следующие четыре дня.</span>
                 </div>
             </div>
             <div class="nx-pro-feat">
                 <span class="nx-pro-feat-ico is-cyan">${PRO_ICONS.trend}</span>
                 <div class="nx-pro-feat-copy">
-                    <strong>Итоги недели от Нико + Адаптивный TDEE</strong>
-                    <span>Персональный AI-разбор, прогноз цели и день тренировки</span>
+                    <strong>Итоги недели и пересчёт по весу</strong>
+                    <span>Сводка дневника за 7 дней. Для пересчёта цели нужны минимум 4 замера веса с интервалом от 10 дней между первым и последним.</span>
                 </div>
             </div>
             <div class="nx-pro-feat">
                 <span class="nx-pro-feat-ico is-sky">${PRO_ICONS.shield}</span>
                 <div class="nx-pro-feat-copy">
-                    <strong>Заморозка серии и защита Дерева</strong>
-                    <span>2 заморозки в месяц — твоё дерево не увянет при пропуске</span>
+                    <strong>Заморозка серии</strong>
+                    <span>Дважды в месяц можно сохранить серию, включив заморозку на сегодня.</span>
                 </div>
             </div>
             <div class="nx-pro-feat">
                 <span class="nx-pro-feat-ico is-violet">${PRO_ICONS.file}</span>
                 <div class="nx-pro-feat-copy">
-                    <strong>PDF-отчёт за 30 дней и PDF-корзина</strong>
-                    <span>Готовая аналитика для тренера, личного архива и быстрой закупки</span>
+                    <strong>Отчёты и покупки в PDF</strong>
+                    <span>Можно скачать отчёт за 30 дней и список покупок.</span>
                 </div>
             </div>
             <div class="nx-pro-feat">
                 <span class="nx-pro-feat-ico is-rose">${PRO_ICONS.users}</span>
                 <div class="nx-pro-feat-copy">
-                    <strong>Скидка 40% всей семье</strong>
-                    <span>При действующей скидке первый месяц стоит 60 Stars</span>
+                    <strong>Семейная скидка</strong>
+                    <span>Скидка 40% на первый месяц для участников семьи при действующем предложении.</span>
                 </div>
             </div>
         </div>
     `;
 
+    const testStars = import.meta.env?.VITE_NUTRIX_STAGE === "test" && st.testStars && tg?.openInvoice;
     const payButtons = st.isPro
         ? `<div class="nx-pro-pay-stack">
                <button type="button" class="nx-pro-cta-primary" onclick="closeProModal()"><span>Продолжить в NutriX</span></button>
-               <button type="button" class="nx-pro-cta-stars" onclick="closeProModal(); openSubscriptionManageModal();"><span>Управление подпиской и автопродлением</span></button>
+               ${testStars && st.source === "test_stars"
+                   ? '<button type="button" class="nx-pro-cta-stars" id="nx-test-refund">Вернуть тестовые Stars</button>'
+                   : '<button type="button" class="nx-pro-cta-stars" onclick="closeProModal(); openSubscriptionManageModal();"><span>Управление подпиской и автопродлением</span></button>'}
            </div>`
         : `<div class="nx-pro-pay-stack">
-               <div class="nx-pay-legal-info">Покупка PRO пока недоступна</div>
-               <button type="button" id="nx-pay-stars-btn" class="nx-pro-cta-stars" disabled>
+               <div class="nx-pay-legal-info">${testStars ? "Тестовая покупка без автопродления" : "Покупка PRO пока недоступна"}</div>
+               <button type="button" id="nx-pay-stars-btn" class="nx-pro-cta-stars" ${testStars ? 'onclick="startStarsCheckout()"' : "disabled"}>
                    <span>Telegram Stars</span><strong class="tabular">${activePriceStars} Stars</strong>
                </button>
                <div id="nx-pro-pay-err" class="nx-pro-err hidden"></div>
@@ -308,6 +313,17 @@ function renderProModalContent(el, reason = "") {
             ${st.isAdmin ? `<button type="button" class="nx-admin-pro-modal-btn" onclick="toggleAdminProMode()">Админ-переключатель: ${st.isPro ? "Отключить PRO (тест Free)" : "Включить PRO бесплатно"}</button>` : ""}
         </div>
     `;
+    el.querySelector("#nx-test-refund")?.addEventListener("click", async event => {
+        const button = event.currentTarget;
+        if (!window.confirm("Вернуть тестовые Stars и отключить PRO?")) return;
+        button.disabled = true;
+        try {
+            await postStars("/test/refund", {});
+            await fetchProStatus();
+            renderProModalContent(el, reason);
+        } catch { _proHooks.onShowToast("Возврат не подтверждён"); }
+        finally { button.disabled = false; }
+    });
 }
 
 function renderProLegalLinks() {
@@ -332,7 +348,44 @@ function setPayError(msg) {
 }
 
 export function startPlategaCheckout() { setPayError("Покупка PRO пока закрыта"); }
-export function startStarsCheckout() { setPayError("Покупка PRO пока закрыта"); }
+async function postStars(path, body) {
+    const result = await fetchWithTimeout(getWorkerUrl() + "/pro" + path, {
+        method: "POST", headers: getWorkerHeaders(), body: JSON.stringify(body)
+    });
+    if (!result.ok) throw new Error("Stars request failed");
+    return result.json();
+}
+
+export async function startStarsCheckout() {
+    if (import.meta.env?.VITE_NUTRIX_STAGE !== "test" || !getProState().testStars || !tg?.openInvoice) {
+        return setPayError("Покупка PRO пока закрыта");
+    }
+    const button = document.getElementById("nx-pay-stars-btn");
+    if (!button || button.disabled) return;
+    button.disabled = true;
+    let txId;
+    try {
+        const data = await postStars("/checkout/stars", { plan: _selectedBillingPlan });
+        txId = data.txId;
+        const status = await new Promise(resolve => tg.openInvoice(data.invoice, resolve));
+        if (status === "cancelled" || status === "failed") {
+            await postStars("/test/cancel", { txId });
+            return setPayError(status === "cancelled" ? "Оплата отменена" : "Оплата не прошла");
+        }
+        for (let attempt = 0; attempt < 5; attempt++) {
+            if (attempt) await new Promise(resolve => setTimeout(resolve, 1000));
+            if ((await fetchProStatus()).isPro) {
+                const modal = document.getElementById("nx-pro-modal");
+                if (modal?.dataset.screen === "plans") renderProModalContent(modal, _lastModalReason);
+                return;
+            }
+        }
+        setPayError("Ждём подтверждение. Открой PRO позже, чтобы проверить статус.");
+    } catch {
+        if (txId) await postStars("/test/cancel", { txId }).catch(() => {});
+        setPayError("Не удалось открыть или проверить счёт");
+    } finally { button.disabled = false; }
+}
 
 export async function toggleAdminProMode() {
     haptic("medium");

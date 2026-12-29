@@ -31,9 +31,6 @@ export function familyAndProfile(observe){
     field.querySelector("label").htmlFor=id
     nikoTicket(field,id==="family-create-name"?"guide":"idle")
   }
-  q("#family-join-code-input").placeholder="A7K9P2"
-  q(".family-invite-hint").textContent="Отправь ссылку в Telegram. Чтобы вступить в семью, нужно подтвердить приглашение в NutriX."
-  q("#family-manage-pane .family-code-box button span").textContent="Копировать"
   q("#fam-pane-create .hint-ref-box").textContent="Близкие смогут присоединиться по ссылке или коду. У каждого останется своя норма КБЖУ."
   q("#fam-pane-join .hint-ref-box").textContent="Попроси у создателя семьи код из раздела «Семья» или ссылку в Telegram."
 

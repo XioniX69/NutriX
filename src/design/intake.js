@@ -1,7 +1,6 @@
 import "./intake.css"
 import {appState} from "../storage.js"
-import {computeWeeklyNikoDigest} from "../smartTools.js"
-import {formatDateYmd,pluralRu} from "../math.js"
+import {formatDateYmd} from "../math.js"
 
 function photoControl(label){
   // Сохраняем штатный выбор файла и открытие камеры с мобильного устройства.
@@ -104,18 +103,6 @@ function tree(sheet){
 
 function week(sheet,fold){
   const find=s=>sheet.querySelector(s)
-  const d=computeWeeklyNikoDigest(appState.dailyHistory,appState.weightHistory,appState.targets,appState.user)
-  const weights=Array.isArray(appState.weightHistory)?appState.weightHistory:[]
-  const weightCount=Math.min(7,weights.filter(w=>Number(w?.weight)>20).length)
-  const stats=sheet.querySelectorAll(".nx-scan-macros > div")
-  stats[0].querySelector("span").textContent="Ккал в день"
-  stats[1].querySelector("span").textContent="Белок в день"
-  stats[2].querySelector("span").textContent="Вес · "+weightCount+" "+pluralRu(weightCount,"замер","замера","замеров")
-  if(weightCount<2)stats[2].querySelector("strong").textContent="—"
-  find(".nx-smart-badge").textContent="Дни с записями · "+d.activeCount+" из 7"
-  find(".nx-smart-copy").textContent=d.activeCount
-    ?"Совпадение средней калорийности с целью за дни с записями — "+d.kcalAdherencePct+"%."
-    :"Отметь первый приём пищи. Здесь появится сводка за последние семь дней."
   const days=document.createElement("div")
   days.className="dt-week-days"
   const today=new Date()
@@ -131,21 +118,9 @@ function week(sheet,fold){
   }
   find(".nx-smart-hero-row").after(days)
   const details=find(".nx-digest-actions")
-  const notes=details.querySelectorAll(".nx-digest-step p")
-  if(!d.activeCount)details.remove()
-  else{
-    notes[0].textContent="Белок в среднем — "+d.avgProtein+" г в день при цели "+d.goalProtein+" г."
-    notes[1].textContent=d.hardestDay
-      ?d.hardestDay.dayName+" · "+d.hardestDay.reason+"."
-      :"Записи есть за все семь дней. Превышений дневной цели более чем на 15% нет."
-    fold("Подробности недели",details)
-  }
+  if(details.hidden)details.remove()
+  else fold("Подробности недели",details)
   find(".nx-digest-box .nx-digest-lbl").textContent="Прогноз цели"
-  if(!Number(appState.user?.targetWeight)){
-    find(".nx-digest-val").textContent=weightCount>=2
-      ?"Укажи целевой вес в профиле, чтобы увидеть прогноз."
-      :"Для прогноза укажи целевой вес и внеси минимум два замера."
-  }
   find(".nx-scan-submit span").textContent="Пересобрать неделю с Автопилотом"
 }
 
@@ -184,15 +159,6 @@ export function styleIntakeAndProgress(sheet,fold){
   }
   if(menu)cafe(sheet,fold)
   if(streak)tree(sheet)
-  if(weight){
-    title.textContent="Пересчёт по весу · PRO"
-    const badge=has(".nx-smart-badge")
-    badge.textContent=badge.textContent.replace("Автопилот PRO · ","")
-    const copy=has(".nx-smart-copy")
-    copy.textContent=copy.textContent.replace(" В NutriX PRO эта поправка автоматически учитывается при расчёте рациона.","")
-    const labels=["Сейчас, ккал","Разница, ккал","Цель, ккал"]
-    sheet.querySelectorAll(".nx-scan-macros span").forEach((node,i)=>node.textContent=labels[i])
-  }
   if(digest){
     title.textContent="Неделя с Нико · PRO"
     week(sheet,fold)

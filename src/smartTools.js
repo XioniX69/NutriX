@@ -1,9 +1,13 @@
+import { previewAdjustment, commitAdjustment, shortDate, weightRecords } from "./targetAdjustments.js";
+import { scheduleFamilyProfileSync } from "./family.js";
+export { weightRecords };
 import { pluralDaysRu, renderStreakTreeSvg, renderHomeStreakTreeCard } from "./streak.js";
 export { renderStreakTreeSvg, renderHomeStreakTreeCard } from "./streak.js";
 import { groceryIdentity } from "./groceryLedger.js";
 import { setGroceryPurchase } from "./planner.js";
 import { submitFamilyStoreCheck } from "./storeMode.js";
 import { fetchWithTimeout } from "./network.js";
+import { eraseTestClientData } from "./accountDeletion.js";
 /* =========================================================================
    NUTRIX v15.1 — src/smartTools.js
    Умные инструменты на понятном русском языке:
@@ -25,11 +29,10 @@ import {
     formatRetailPack,
     getTodayDayIndex,
     getTodayStr,
+    formatDateYmd,
     getWeekStartDateStr,
     recipeMatchesUserConstraints,
-    computeAdaptiveTdeeAdjustment,
-    computeTrainingDayMacros,
-    scaleTargetsToKcal
+    computeTrainingDayMacros
 } from "./math.js";
 import {
     tg,
@@ -39,6 +42,7 @@ import {
     haptic,
     hapticSelect,
     syncPushPrefsToWorker,
+    fetchPushPrefs,
     getWorkerUrl,
     recalculateStreakDays,
     getStreakTreeState,
@@ -50,7 +54,6 @@ import {
 } from "./storage.js";
 import {
     rankRecipesByFridge,
-    computeZeroGuiltRebalance,
     estimateGroceryBudgetAndSavings,
     estimateWeeklyMenuBudget,
     calculateGroceryPurchase,
@@ -538,122 +541,82 @@ export function addFridgeRecipeToToday(cacheIdx) {
 /* -------------------------------------------------------------------------
    3. СГЛАДИТЬ ЛИШНИЕ КАЛОРИИ (БЕЗ ЧУВСТВА ВИНЫ)
    ------------------------------------------------------------------------- */
+let pendingAdjustment = null;
+
 export function openRebalanceModal() {
-    if (!store.proStatus?.isPro && typeof window.openProModal === "function") {
-        window.openProModal("Мягкий пересчёт Zero-Guilt «Переел?» доступен в NutriX PRO");
+    showAdjustment("rebalance");
+}
+
+export function openAdaptiveTdeeModal() {
+    showAdjustment("weight");
+}
+
+function showAdjustment(kind) {
+    pendingAdjustment = null;
+    const weight = kind === "weight";
+    const title = weight ? "Пересчёт по весу · PRO" : "Коррекция рациона";
+    const icon = weight ? "activity" : "scale";
+    if (!store.proStatus?.isPro) {
+        window.openProModal?.(weight ? "Пересчёт по весу доступен в NutriX PRO" : "Коррекция рациона доступна в NutriX PRO");
         return;
     }
     hapticSelect();
-    const { eaten, goal } = getDayNutritionStats(getTodayDayIndex());
-    const eatenKcal = eaten.kcal;
-    const targetKcal = goal.kcal;
-    const plan = computeZeroGuiltRebalance(eatenKcal, targetKcal, 4);
-
-    if (!plan.needed) {
-        showSmartSheet("Сгладить лишние калории", "scale", `
+    const plan = previewAdjustment(kind);
+    if (!plan.rows.length) {
+        showSmartSheet(title, icon, `
             <div class="nx-smart-empty">
                 <img src="${NIKO_POSES.idle}" width="84" height="84" alt="Нико">
-                <h4>Сегодня всё по плану</h4>
-                <p>Съедено ${Math.round(eatenKcal)} из ${Math.round(targetKcal)} ккал. Сглаживать ничего не нужно — идёшь ровно в цели.</p>
+                <p>${escapeHtml(plan.reason)}</p>
             </div>
-        `);
+            <button type="button" class="nx-scan-submit" onclick="closeSmartModal()">Понятно</button>`);
         return;
     }
-
-    showSmartSheet("Сгладить лишние калории", "scale", `
+    pendingAdjustment = plan;
+    const today = plan.rows[0];
+    const caption = weight ? `Вес · ${plan.rate > 0 ? "+" : ""}${plan.rate} кг/нед.` : `Сверх цели · ${plan.surplus} ккал`;
+    const detail = weight
+        ? `Базовая цель с ${shortDate(plan.today)}. Сегодня с учётом плана — ${today.target.dailyKcal} ккал.`
+        : "Цели на следующие четыре дня, ккал. Сегодняшняя цель сохранится.";
+    const values = weight
+        ? [["Сейчас, ккал",plan.current],["Разница, ккал",plan.base.dailyKcal-plan.current],["Цель, ккал",plan.base.dailyKcal]]
+        : plan.rows.map(row => [shortDate(row.date),row.target.dailyKcal]);
+    showSmartSheet(title, icon, `
         <div class="nx-smart-hero-row">
-            <img src="${NIKO_POSES.support}" width="78" height="78" alt="Нико">
+            <img src="${weight ? NIKO_POSES.guide : NIKO_POSES.support}" width="78" height="78" alt="Нико">
             <div>
-                <div class="nx-smart-badge">Лишние +${plan.surplus} ккал</div>
-                <p class="nx-smart-copy">Ничего страшного — один сытный день не портит результат. Можно незаметно убрать по ${plan.dailyOffset} ккал на следующие ${plan.days} дн. (до ${plan.newDailyKcal} ккал в день), и итог недели останется в норме.</p>
+                <div class="nx-smart-badge">${caption}</div>
+                <p class="nx-smart-copy">${detail}</p>
             </div>
         </div>
-        <div class="nx-scan-macros" style="margin-bottom:14px;">
-            <div><span>Минус в день</span><strong>-${plan.dailyOffset}</strong></div>
-            <div><span>На сколько</span><strong>${plan.days} дн.</strong></div>
-            <div><span>Новая норма</span><strong>${plan.newDailyKcal}</strong></div>
+        <div class="nx-scan-macros" style="margin-bottom:14px;grid-template-columns:repeat(${values.length},minmax(0,1fr))">
+            ${values.map(([label,value]) => `<div><span>${label}</span><strong>${value}</strong></div>`).join("")}
         </div>
-        <button type="button" class="nx-scan-submit" onclick="applyZeroGuiltRebalance(${plan.dailyOffset}, ${plan.days})">
-            ${renderIcon("check", 18)}<span>Сгладить на ${plan.days} дня</span>
-        </button>
-    `);
+        <button type="button" class="nx-scan-submit" onclick="${weight ? "applyAdaptiveTdeeKcal" : "applyZeroGuiltRebalance"}()">
+            ${renderIcon("check",18)}<span>${weight ? "Обновить норму" : "Сгладить на 4 дня"}</span>
+        </button>`);
 }
 
-export function applyZeroGuiltRebalance(dailyOffset, days) {
-    const baseKcal = Number(appState.targets?.dailyKcal) || 2000;
-    const nextKcal = Math.max(1300, Math.round(baseKcal - Number(dailyOffset || 0)));
-    appState.rebalance = {
-        active: true,
-        dailyOffset: Number(dailyOffset) || 0,
-        daysRemaining: Number(days) || 4,
-        startedDate: getTodayStr(),
-        originalKcal: baseKcal
-    };
-    if (typeof scaleTargetsToKcal === "function" && appState.targets) {
-        appState.targets = scaleTargetsToKcal(appState.targets, nextKcal);
-    } else if (appState.targets) {
-        appState.targets.dailyKcal = nextKcal;
+export function applyZeroGuiltRebalance() { confirmAdjustment("rebalance"); }
+export function applyAdaptiveTdeeKcal() { confirmAdjustment("weight"); }
+
+function confirmAdjustment(kind) {
+    const plan = pendingAdjustment;
+    if (plan?.kind !== kind) return;
+    pendingAdjustment = null;
+    if (!commitAdjustment(plan)) {
+        closeSmartModal();
+        _hooks.onShowToast("Данные изменились. Откройте расчёт ещё раз.");
+        return;
     }
+    rebuildGroceryList();
     saveState();
+    if (plan.base) scheduleFamilyProfileSync(false);
     haptic("medium");
     closeSmartModal();
     _hooks.onStateUpdated();
-    _hooks.onShowToast(`Норма мягко снижена до ${nextKcal} ккал на ${days} дн.`);
-}
-
-/* -------------------------------------------------------------------------
-   4. УМНЫЙ ПЕРЕСЧЁТ КАЛОРИЙ ПО ВЕСУ И ДЕНЬ ТРЕНИРОВКИ
-   ------------------------------------------------------------------------- */
-export function openAdaptiveTdeeModal() {
-    hapticSelect();
-    if (!store.proStatus?.isPro) {
-        if (typeof window.openProModal === "function") {
-            window.openProModal("Умный пересчёт калорий по тренду веса доступен в NutriX PRO");
-        }
-        return;
-    }
-    const targetKcal = Number(appState.targets?.dailyKcal) || 2000;
-    const goal = appState.user?.goal || "maintain";
-    const info = computeAdaptiveTdeeAdjustment(appState.weightHistory, targetKcal, goal);
-
-    const friendlyReason = info.reason
-        .replace(/EMA-тренд/g, "Средний тренд веса");
-
-    showSmartSheet("Умный пересчёт калорий по весу", "activity", `
-        <div class="nx-smart-hero-row">
-            <img src="${info.ready ? NIKO_POSES.guide : NIKO_POSES.thinking}" width="78" height="78" alt="Нико">
-            <div>
-                <div class="nx-smart-badge">${info.ready ? `Автопилот PRO · Темп: ${info.weeklyKgRate > 0 ? "+" : ""}${info.weeklyKgRate} кг/нед.` : "Автопилот PRO · Собираем замеры"}</div>
-                <p class="nx-smart-copy">${escapeHtml(friendlyReason)} В NutriX PRO эта поправка автоматически учитывается при расчёте рациона.</p>
-            </div>
-        </div>
-        ${info.ready && info.deltaKcal !== 0 ? `
-            <div class="nx-scan-macros" style="margin-bottom:14px;">
-                <div><span>Сейчас</span><strong>${Math.round(targetKcal)}</strong></div>
-                <div><span>Поправка</span><strong>${info.deltaKcal > 0 ? "+" : ""}${info.deltaKcal}</strong></div>
-                <div><span>Новая норма</span><strong>${info.suggestedKcal}</strong></div>
-            </div>
-            <button type="button" class="nx-scan-submit" onclick="applyAdaptiveTdeeKcal(${info.suggestedKcal})">
-                ${renderIcon("check", 18)}<span>Обновить норму до ${info.suggestedKcal} ккал</span>
-            </button>
-        ` : `
-            <button type="button" class="nx-scan-submit" onclick="closeSmartModal()">Понятно</button>
-        `}
-    `);
-}
-
-export function applyAdaptiveTdeeKcal(newKcal) {
-    if (!appState.targets) return;
-    if (typeof scaleTargetsToKcal === "function") {
-        appState.targets = scaleTargetsToKcal(appState.targets, Number(newKcal));
-    } else {
-        appState.targets.dailyKcal = Number(newKcal);
-    }
-    saveState();
-    haptic("medium");
-    closeSmartModal();
-    _hooks.onStateUpdated();
-    _hooks.onShowToast(`Норма обновлена: ${newKcal} ккал`);
+    _hooks.onShowToast(plan.base
+        ? `С ${shortDate(plan.today)} базовая цель — ${plan.base.dailyKcal} ккал в день`
+        : `Цели обновлены на ${shortDate(plan.rebalance.start)}–${shortDate(plan.rebalance.end)}`);
 }
 
 export function toggleTrainingDayMode() {
@@ -891,7 +854,7 @@ export async function exportGroceryListPdf() {
 /* -------------------------------------------------------------------------
    7. НАСТРОЙКИ УМНЫХ НАПОМИНАНИЙ НИКО
    ------------------------------------------------------------------------- */
-export function openPushPrefsModal() {
+export async function openPushPrefsModal() {
     hapticSelect();
     const p = appState.pushPrefs || { morningEnabled: true, eveningEnabled: true, sundayEnabled: true };
     showSmartSheet("Напоминания Нико", "bell", `
@@ -916,6 +879,18 @@ export function openPushPrefsModal() {
             ${renderIcon("check", 18)}<span>Сохранить настройки</span>
         </button>
     `);
+    if (!tg?.initData || !getWorkerUrl()) return;
+    const button = document.getElementById("nx-push-save");
+    const error = document.getElementById("nx-push-error");
+    const inputs = ["morning", "evening", "sunday"].map(key => document.getElementById(`nx-push-${key}`));
+    [button, ...inputs].forEach(el => { el.disabled = true; });
+    error.textContent = "Загружаем сохранённые настройки…";
+    const saved = await fetchPushPrefs();
+    if (!button.isConnected) return;
+    error.textContent = saved ? "" : "Не удалось загрузить настройки. Открой этот экран ещё раз.";
+    if (!saved) return;
+    inputs.forEach((el, i) => { el.checked = saved[["morningEnabled", "eveningEnabled", "sundayEnabled"][i]]; el.disabled = false; });
+    button.disabled = false;
 }
 
 export async function savePushPrefsFromModal() {
@@ -964,8 +939,8 @@ export async function exportProgressPdfReport() {
         const { renderProgressPdf } = await import("./pdfReports.js");
         pdfBlob = renderProgressPdf(
             appState.user || {},
-            appState.targets || { dailyKcal: 2000, protein: 140, fat: 65, carbs: 210 },
-            appState.dailyHistory || {}, appState.weightHistory, getStreakTreeState()
+            appState.activeTargets || appState.targets,
+            appState.dailyHistory || {}, weightRecords(), getStreakTreeState()
         );
     } catch {
         _hooks.onShowToast("Не удалось подготовить PDF. Попробуй еще раз.");
@@ -1238,113 +1213,81 @@ export function commitVoiceFoodMeal() {
 /* -------------------------------------------------------------------------
    11. NUTRIX PRO v18 (ШАГ 1) — ЕЖЕНЕДЕЛЬНЫЙ AI-РАЗБОР ОТ НИКО
    ------------------------------------------------------------------------- */
+
 export function computeWeeklyNikoDigest(dailyHistory = {}, weightHistory = [], targets = {}, user = {}) {
-    const goalKcal = Math.max(1200, Number(targets?.dailyKcal) || 2000);
-    const goalProtein = Math.max(60, Number(targets?.protein) || 130);
-    const now = new Date();
-    const dayNames = ["Воскресенье", "Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота"];
-
-    const days = [];
-    for (let i = 6; i >= 0; i--) {
-        const dt = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
-        const key = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
-        const rec = dailyHistory?.[key];
-        const kcal = Number(rec?.eatenKcal) || 0;
-        const p = Number(rec?.p) || 0;
-        const active = kcal > 0 || (Number(rec?.eatenCount) || 0) >= 1;
-        days.push({ key, dayName: dayNames[dt.getDay()], kcal, p, active, diff: kcal - goalKcal });
+    const now=new Date();
+    const days=[];
+    const positive=n=>Number.isFinite(Number(n))&&Number(n)>0?Number(n):null;
+    for(let i=6;i>=0;i--){
+        const dt=new Date(now.getFullYear(),now.getMonth(),now.getDate()-i);
+        const key=formatDateYmd(dt);
+        const rec=dailyHistory?.[key];
+        const kcal=positive(rec?.eatenKcal)||0;
+        const goal=positive(rec?.goalKcal)??positive(targets?.dailyKcal);
+        days.push({key,dayName:dt.toLocaleDateString("ru-RU",{weekday:"long"}),kcal,
+            p:positive(rec?.p??rec?.eatenProtein)||0,goal,
+            protein:positive(rec?.targetProtein)??positive(targets?.protein),
+            active:kcal>0||Number(rec?.eatenCount)>0});
     }
-
-    const activeDays = days.filter(d => d.active);
-    const activeCount = activeDays.length;
-    const avgKcal = activeCount ? Math.round(activeDays.reduce((a, b) => a + b.kcal, 0) / activeCount) : 0;
-    const avgProtein = activeCount ? Math.round(activeDays.reduce((a, b) => a + b.p, 0) / activeCount) : 0;
-    const kcalAdherencePct = activeCount ? Math.max(0, Math.min(100, Math.round(100 - (Math.abs(avgKcal - goalKcal) / goalKcal) * 100))) : 0;
-    const proteinGapG = activeCount ? Math.round(goalProtein - avgProtein) : 0;
-
-    // Самый сложный день недели (перебор >15% или пропуск)
-    let hardestDay = null;
-    const overDays = activeDays.filter(d => d.diff > goalKcal * 0.15).sort((a, b) => b.diff - a.diff);
-    if (overDays.length) {
-        hardestDay = { dayName: overDays[0].dayName, reason: `перебор +${Math.round(overDays[0].diff)} ккал` };
-    } else {
-        const missed = days.find(d => !d.active);
-        if (missed) hardestDay = { dayName: missed.dayName, reason: "день остался без записей" };
+    const logged=days.filter(d=>d.active);
+    const activeCount=logged.length;
+    const mean=key=>activeCount&&logged.every(d=>d[key]!=null)?
+        Math.round(logged.reduce((s,d)=>s+d[key],0)/activeCount):null;
+    const avgKcal=mean("kcal")??0,avgProtein=mean("p")??0;
+    const goalKcal=mean("goal"),goalProtein=mean("protein");
+    const kcalAdherencePct=goalKcal?Math.max(0,Math.round(100-100*Math.abs(avgKcal-goalKcal)/goalKcal)):null;
+    const proteinGapG=goalProtein==null?null:goalProtein-avgProtein;
+    const over=logged.filter(d=>d.goal&&d.kcal>d.goal*1.15).sort((a,b)=>(b.kcal-b.goal)-(a.kcal-a.goal))[0];
+    const missed=days.find(d=>!d.active);
+    const hardestDay=over?{dayName:over.dayName,reason:"перебор +"+Math.round(over.kcal-over.goal)+" ккал"}:
+        missed&&activeCount?{dayName:missed.dayName,reason:"день без записей"}:null;
+    const weights=weightRecords({weightHistory}).filter(w=>w.date>=days[0].key);
+    const weightCount=weights.length;
+    const last=weights.at(-1),first=weights[0];
+    const weightDeltaKg=weightCount<2?null:Number((last.weight-first.weight).toFixed(1));
+    const target=positive(user?.targetWeight);
+    let etaText=target?"Цель · "+target+" кг. Нужны два замера за последние 7 дней.":"Укажите целевой вес в профиле.";
+    if(target&&weightCount>=2){
+        const left=target-last.weight;
+        const span=(Date.parse(last.date)-Date.parse(first.date))/86400000;
+        const duration=Math.ceil(left*span/weightDeltaKg);
+        if(Math.abs(left)<0.05)etaText="Последний замер совпадает с целью · "+target+" кг.";
+        else if(weightDeltaKg&&duration>0)etaText="До "+target+" кг ≈ "+duration+" дн., если сохранится темп между замерами за "+span+" дн.";
+        else etaText="По последним замерам нет движения к цели "+target+" кг.";
     }
-
-    // Динамика веса и прогноз
-    const cleanW = (Array.isArray(weightHistory) ? weightHistory : []).filter(w => Number(w?.weight) > 20);
-    const latestWeight = cleanW.length ? Number(cleanW[cleanW.length - 1].weight) : Number(user?.weight || 0);
-    const prevWeight = cleanW.length >= 2 ? Number(cleanW[Math.max(0, cleanW.length - 7)].weight) : latestWeight;
-    const weightDeltaKg = Number((latestWeight - prevWeight).toFixed(1));
-
-    const targetWeight = Number(user?.targetWeight || 0);
-    let etaText = "Добавь целевой вес и 2 замера — построю прогноз даты цели";
-    if (latestWeight > 0 && targetWeight > 0 && Math.abs(latestWeight - targetWeight) >= 0.3) {
-        const remainingKg = Math.abs(latestWeight - targetWeight);
-        const weeklyRate = Math.max(0.25, Math.min(1.0, Math.abs(weightDeltaKg) >= 0.15 ? Math.abs(weightDeltaKg) : 0.45));
-        const weeks = Math.max(1, Math.ceil(remainingKg / weeklyRate));
-        const etaDate = new Date(now.getTime() + weeks * 7 * 24 * 3600 * 1000);
-        const etaLabel = etaDate.toLocaleDateString("ru-RU", { day: "numeric", month: "long" });
-        etaText = `При темпе ~${weeklyRate.toFixed(2)} кг/нед. до ${targetWeight} кг примерно ${weeks} нед. (около ${etaLabel})`;
-    }
-
-    // Что Автопилот PRO автоматически корректирует на новую неделю (без ручных заданий пользователю)
-    const actions = [];
-    if (proteinGapG >= 15) {
-        actions.push(`Зафиксирован недобор ${proteinGapG} г белка/день — Автопилот PRO автоматически усилил белковые порции и точность БЖУ в новом плане.`);
-    } else if (activeCount >= 4) {
-        actions.push("Баланс белка в норме — Автопилот PRO удерживает текущий профиль БЖУ и 6 ключевых микронутриентов без лишних правок.");
-    } else {
-        actions.push("Отмечай съеденные приёмы (или надиктуй голосом за 3 сек) — Автопилот PRO сам подстроит остаток дня под твой факт.");
-    }
-
-    if (hardestDay) {
-        actions.push(`В ${hardestDay.dayName} на прошлой неделе был ${hardestDay.reason} — Автопилот PRO автоматически сглаживает такие отклонения на следующий день.`);
-    } else {
-        actions.push("Все 7 дней закрыты ровно — Автопилот PRO автоматически калибрует калорийность по тренду веса и целевому весу.");
-    }
-
-    return {
-        activeCount,
-        avgKcal,
-        avgProtein,
-        goalKcal: Math.round(goalKcal),
-        goalProtein: Math.round(goalProtein),
-        kcalAdherencePct,
-        proteinGapG,
-        hardestDay,
-        weightDeltaKg,
-        etaText,
-        actions
-    };
+    const actions=activeCount?[
+        "Белок в среднем · "+avgProtein+" г в день"+(goalProtein==null?"":" при цели "+goalProtein+" г")+".",
+        hardestDay?hardestDay.dayName+" · "+hardestDay.reason+".":"Записи есть за все семь дней."
+    ]:[];
+    return {activeCount,avgKcal,avgProtein,goalKcal,goalProtein,kcalAdherencePct,proteinGapG,hardestDay,
+        weightCount,weightDeltaKg,etaText,actions};
 }
 
 export function openWeeklyNikoDigestModal() {
     hapticSelect();
     if (!store.proStatus?.isPro) {
         if (typeof window.openProModal === "function") {
-            window.openProModal("Еженедельный персональный AI-разбор от Нико доступен в NutriX PRO");
+            window.openProModal("Итоги за последние 7 дней доступны в NutriX PRO");
         }
         return;
     }
 
-    const d = computeWeeklyNikoDigest(appState.dailyHistory, appState.weightHistory, appState.targets, appState.user);
+    const d = computeWeeklyNikoDigest(appState.dailyHistory, weightRecords(), appState.targets, appState.user);
     const pose = d.activeCount >= 5 ? NIKO_POSES.celebrate : d.activeCount >= 2 ? NIKO_POSES.guide : NIKO_POSES.support;
 
     showSmartSheet("Итоги недели от Нико · PRO", "sparkles", `
         <div class="nx-smart-hero-row">
             <img src="${pose}" width="76" height="76" alt="Нико">
             <div>
-                <div class="nx-smart-badge">Активных дней: ${d.activeCount} из 7</div>
-                <p class="nx-smart-copy">${d.activeCount ? `Среднее попадание в норму калорий — <strong>${d.kcalAdherencePct}%</strong>. Вот твой персональный разбор и 2 правки на новую неделю.` : "За последние 7 дней ещё нет записей — отметь сегодня первый приём, и я соберу точный разбор."}</p>
+                <div class="nx-smart-badge">Дни с записями · ${d.activeCount} из 7</div>
+                <p class="nx-smart-copy">${d.activeCount ? (d.goalKcal ? `Средняя цель за дни с записями · ${d.goalKcal} ккал в день` : "Для этих дней нет цели по калориям.") : "За последние 7 дней нет записей о еде."}</p>
             </div>
         </div>
 
         <div class="nx-scan-macros" style="margin-bottom:12px;">
-            <div><span>Ср. калории</span><strong>${d.avgKcal || "—"}</strong></div>
-            <div><span>Ср. белок</span><strong>${d.avgProtein ? `${d.avgProtein} г` : "—"}</strong></div>
-            <div><span>Вес (7 дн.)</span><strong>${d.weightDeltaKg > 0 ? "+" : ""}${d.weightDeltaKg} кг</strong></div>
+            <div><span>Ккал в день</span><strong>${d.activeCount ? d.avgKcal : "—"}</strong></div>
+            <div><span>Белок в день</span><strong>${d.activeCount ? `${d.avgProtein} г` : "—"}</strong></div>
+            <div><span>Изменение веса</span><strong>${d.weightDeltaKg==null?"—":(d.weightDeltaKg>0?"+":"")+d.weightDeltaKg+" кг"}</strong></div>
         </div>
 
         <div class="nx-digest-box">
@@ -1352,8 +1295,8 @@ export function openWeeklyNikoDigestModal() {
             <div class="nx-digest-val">${escapeHtml(d.etaText)}</div>
         </div>
 
-        <div class="nx-digest-actions">
-            <div class="nx-digest-lbl">ЧТО АВТОПИЛОТ PRO УЖЕ УЧЁЛ</div>
+        <div class="nx-digest-actions" ${d.activeCount?"":"hidden"}>
+            <div class="nx-digest-lbl">ДАННЫЕ ДНЕВНИКА</div>
             ${d.actions.map((a, idx) => `<div class="nx-digest-step"><span>${idx + 1}</span><p>${escapeHtml(a)}</p></div>`).join("")}
         </div>
 
@@ -1896,7 +1839,7 @@ export function applyProAutopilotNow(reopenMode = "") {
         runProAutopilotRebalance();
         haptic("medium");
         _hooks.onStateUpdated();
-        _hooks.onShowToast("Автопилот PRO: рацион пересобран с идеальным БЖУ и микронутриентами");
+        _hooks.onShowToast("Меню на неделю обновлено");
         if (reopenMode === "radar") openMicronutrientRadarModal();
         else if (reopenMode === "digest") openWeeklyNikoDigestModal();
         else closeSmartModal();
@@ -1953,7 +1896,8 @@ export async function submitSupportTicket() {
     if (statusEl) statusEl.innerText = "";
 
     try {
-        const base = typeof getWorkerUrl === "function" ? getWorkerUrl() : "https://nutrix.zaharshitov222.workers.dev";
+        const base = getWorkerUrl().replace(/\/$/, "");
+        if (!base || !tg?.initData) throw new Error("Открой NutriX в Telegram, чтобы отправить заявку.");
         const res = await fetchWithTimeout(`${base}/support/ticket`, {
             method: "POST",
             headers: {
@@ -2035,7 +1979,19 @@ export function openLegalHubModal() {
         <button type="button" id="nx-del-acc-btn" class="nx-btn-danger-outline" onclick="closeSmartModal(); openSupportModal('Персональные данные')">
             Запросить удаление данных
         </button>
+        <button type="button" id="nx-test-deletion" class="nx-btn-danger-outline" hidden
+            onclick="confirmDeleteAccountNow()">Запросить удаление тестовых данных</button>
     `);
+    if (import.meta.env?.VITE_NUTRIX_TEST_DELETION === "true" && tg?.initData && tg?.CloudStorage) {
+        const button = document.getElementById("nx-test-deletion");
+        void testDeletionCall().then(result => {
+            if (!button?.isConnected) return;
+            button.dataset.status = result.status;
+            button.textContent = result.status === "requested"
+                ? "Удалить тестовые данные" : "Запросить удаление тестовых данных";
+            button.hidden = false;
+        }).catch(() => {});
+    }
 }
 
 export async function toggleMarketingConsentNow(enabled) {
@@ -2061,31 +2017,40 @@ export async function toggleMarketingConsentNow(enabled) {
     }
 }
 
+async function testDeletionCall(suffix = "", method = "GET") {
+    const response = await fetchWithTimeout(`${getWorkerUrl()}/account/delete${suffix}`, {
+        method,
+        headers: { "X-Telegram-Init-Data": tg.initData }
+    });
+    if (!response.ok) throw new Error("Test deletion API failed");
+    return response.json();
+}
+
 export async function confirmDeleteAccountNow() {
-    const ok = typeof window !== "undefined" && window.confirm
-        ? window.confirm("Удалить аккаунт и все твои персональные данные из NutriX без возможности восстановления?")
-        : true;
-    if (!ok) return;
-    const btn = document.getElementById("nx-del-acc-btn");
-    if (btn) { btn.disabled = true; btn.innerText = "Удаляем данные…"; }
+    const button = document.getElementById("nx-test-deletion");
+    if (import.meta.env?.VITE_NUTRIX_TEST_DELETION !== "true" || button?.hidden || !button?.dataset.status || button.disabled) return;
+    const executing = button.dataset.status === "requested";
+    if (executing && !window.confirm("Удалить данные этого тестового аккаунта?")) return;
+    button.disabled = true;
     try {
-        const base = typeof getWorkerUrl === "function" ? getWorkerUrl() : "https://nutrix.zaharshitov222.workers.dev";
-        const response = await fetchWithTimeout(`${base}/account/delete`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json", "X-Telegram-Init-Data": tg?.initData || "" }
-        });
-        if (!response.ok) throw new Error("delete failed");
-        try {
-            for (const key of [STORAGE_KEY, WELCOME_KEY, accountKey("nutrix_family_cache_v1"),
-                accountKey("nutrix_pending_family_invite"), accountKey("nutrix_store_offline_queue_v1")]) {
-                localStorage.removeItem(key);
-            }
-        } catch (e) {}
-        try { indexedDB.deleteDatabase("NutriX_MasterDB_v5"); } catch (e) {}
-        _hooks.onShowToast("Аккаунт и персональные данные удалены");
-        setTimeout(() => window.location.reload(), 650);
-    } catch (e) {
-        if (btn) { btn.disabled = false; btn.innerText = "Удалить аккаунт и все мои данные (152-ФЗ)"; }
-        _hooks.onShowToast("Не удалось подтвердить удаление на сервере. Попробуйте снова или обратитесь в поддержку.");
+        if (!executing) {
+            const result = await testDeletionCall("/request", "POST");
+            if (result.status !== "requested") throw new Error("Test deletion request failed");
+            button.dataset.status = "requested";
+            button.textContent = "Удалить тестовые данные";
+            _hooks.onShowToast("Запрос на удаление тестовых данных принят");
+            return;
+        }
+        const result = await testDeletionCall("", "POST");
+        if (result.status !== "empty" || result.remaining !== 0) throw new Error("Test server data remains");
+        await eraseTestClientData(tg.CloudStorage);
+        const final = await testDeletionCall();
+        if (final.status !== "empty" || final.remaining !== 0) throw new Error("Test server data remains");
+        window.alert("Удаление тестовых данных проверено");
+        tg.close();
+    } catch {
+        _hooks.onShowToast("Не удалось подтвердить удаление тестовых данных. Попробуй снова.");
+    } finally {
+        button.disabled = false;
     }
 }

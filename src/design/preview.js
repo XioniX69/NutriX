@@ -821,22 +821,7 @@ function styleTool(modal){
       q("p",empty).textContent="Добавь продукты, и здесь появятся подходящие рецепты."
     }
   }
-  if(rebalance){
-    title.textContent="Коррекция рациона"
-    const hero=has(".nx-smart-hero-row")
-    if(hero){
-      hero.classList.add("dt-ticket")
-      has(".nx-smart-copy").textContent="Можно временно снизить дневную цель по калориям. Подтверди, если хочешь применить расчёт."
-      const labels=sheet.querySelectorAll(".nx-scan-macros span")
-      labels[0].textContent="В день, ккал"
-      labels[1].textContent="Срок"
-      labels[2].textContent="Цель, ккал"
-    }else{
-      const {eaten,goal}=getDayNutritionStats(getTodayDayIndex())
-      has(".nx-smart-empty h4").textContent="Коррекция не нужна"
-      has(".nx-smart-empty p").textContent="Сегодня съедено "+Math.round(eaten.kcal)+" ккал. Цель на день — "+Math.round(goal.kcal)+" ккал."
-    }
-  }
+  if(rebalance)has(".nx-smart-hero-row")?.classList.add("dt-ticket")
 }
 
 // renderApp also fills hidden tabs. Only opening a screen should request its assets.
@@ -897,3 +882,4 @@ export function mountDesign(showToast){
   intro(observe)
   sharedStates({observe,fold,el})
 }
+

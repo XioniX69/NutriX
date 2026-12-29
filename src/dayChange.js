@@ -18,6 +18,11 @@ export function planChange(meals, food, replaceId, goal, adjust) {
     if (original) next[index] = entry;
     else next.push(entry);
     if (!adjust) return next;
+    return balanceEditableMeals(next, goal);
+}
+
+export function balanceEditableMeals(meals, goal) {
+    const next = meals.slice();
     const fixed = [], flexible = [];
     next.forEach((meal,i) => {
         if (!meal.eaten && (meal.isOffPlan || isHeldPlanMeal(meal))) return;
@@ -30,13 +35,16 @@ export function planChange(meals, food, replaceId, goal, adjust) {
     const distance = () => Math.abs([...fixed,...flexible].reduce((n,m)=>n+m.kcal,0)-goal.kcal);
     const initial=distance();
     balanceDayMealPortions(flexible,{...goal,dailyKcal:goal.kcal},{},fixed);
-    if(distance()>initial) return planChange(meals,food,replaceId,goal,false);
+    if(distance()>initial) return meals;
     return next;
 }
 
 export function shoppingDelta(dayIndex, meals) {
     const before = previewGroceries(dayIndex);
     const after = previewGroceries(dayIndex, meals);
+    return compareGroceries(before,after);
+}
+export function compareGroceries(before,after) {
     const changes = [];
     const due = r => r && !r.isDeferred && !r.isChecked && !r.purchase.covered;
     for (const id of new Set([...before.keys(), ...after.keys()])) {

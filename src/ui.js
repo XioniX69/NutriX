@@ -34,6 +34,7 @@ import {
     pluralRu,
     formatCountRu,
     getTodayStr,
+    formatDateYmd,
     getTodayDayIndex,
     getWeekStartDateStr,
     getDateStrForWeekDay,
@@ -42,7 +43,6 @@ import {
     formatUserSportsShort,
     activityScoreToPal,
     palToActivityScore,
-    computePrecisionScore,
     calculateTargets,
     scaleTargetsToKcal,
     toRawStoreGrams,
@@ -133,20 +133,12 @@ import {
     isMeEatingOut,
     getActiveParticipantsForSlot,
     getSharedMealInfo,
-    getFamilyInviteLink,
     computeFamilyPortionSplit,
     fetchFamilyState,
-    createFamilyApi,
     joinFamilyApi,
-    leaveFamilyApi,
-    removeFamilyMemberApi,
-    updateFamilySettingsApi,
     scheduleFamilyProfileSync,
     syncSharedMealToFamily,
     toggleEatingOutApi,
-    startDinnerVoteApi,
-    castDinnerVoteApi,
-    applyDinnerVoteApi,
     syncFamilyGroceryCheckApi,
     toggleFamilyInStoreApi,
     notifyFamilyDinnerReadyApi,
@@ -161,7 +153,7 @@ import {
    ========================================================================= */
 let _toastTimer = null;
 // В базовом оформлении, в том числе при сбое загрузки темы, остаётся системный диалог.
-function askForConfirmation(message, action, destructive = false) {
+export function askForConfirmation(message, action, destructive = false) {
     if (document.documentElement.classList.contains("dt-preview")) {
         return import("./design/states.js").then(({ confirmSheet }) => confirmSheet(message, action, destructive));
     }
@@ -455,25 +447,36 @@ export function setDraftVal(key, val, autoAdvance = false) {
 }
 
 export function stepDraftNum(key, delta, min, max, isFloat = false) {
-    const cur = parseFloat(wizardDraft[key]) || min;
+    const cur = parseFloat(wizardDraft[key]) || (key === "targetWeight" ? Number(wizardDraft.weight) : min);
     let next = cur + delta;
     next = Math.max(min, Math.min(max, next));
-    wizardDraft[key] = isFloat ? Number(next.toFixed(1)) : Math.round(next);
+    setDraftNum(key, isFloat ? next.toFixed(1) : Math.round(next));
     const inp = document.getElementById("wizard-num-input");
     if (inp) inp.value = wizardDraft[key];
-    updateWizardPrecisionBadge();
     hapticSelect();
 }
 
 export function setDraftNum(key, rawVal) {
     const v = parseFloat(rawVal);
     wizardDraft[key] = isNaN(v) ? "" : v;
-    updateWizardPrecisionBadge();
+    if (key === "targetWeight" && wizardSingleEditField === key) {
+        const hint = document.getElementById("weight-goal-hint");
+        if (hint) hint.textContent = weightGoalHint();
+    }
+}
+
+function weightGoalHint() {
+    const current = Number(wizardDraft.weight);
+    const target = Number(wizardDraft.targetWeight);
+    if (wizardDraft.targetWeight === "") return `Сейчас ${current} кг. Цель не задана.`;
+    if (target < 35 || target > 220) return "Введите вес от 35 до 220 кг.";
+    const diff = Number((target - current).toFixed(1));
+    if (!diff) return "Цель совпадает с текущим весом.";
+    return `На ${Math.abs(diff).toLocaleString("ru-RU")} кг ${diff < 0 ? "меньше" : "больше"} текущего веса (${current} кг).`;
 }
 
 export function setDraftPrefs(rawVal) {
     wizardDraft.preferencesText = String(rawVal || "");
-    updateWizardPrecisionBadge();
 }
 
 export function togglePrefChip(label) {
@@ -524,10 +527,6 @@ export function setActivityScoreExact(n) {
     handleDynamicActivityInput(String(n));
 }
 
-export function updateWizardPrecisionBadge() {
-    const el = document.getElementById("wizard-precision-pill");
-    if (el) el.innerText = `Точность: ${computePrecisionScore(wizardDraft)}%`;
-}
 
 export function renderWizardStep() {
     const isSingle = Boolean(wizardSingleEditField);
@@ -540,7 +539,6 @@ export function renderWizardStep() {
         : `Шаг ${wizardStepIdx + 1} из ${total}`;
     document.getElementById("wizard-progress-fill").style.width = `${isSingle ? 100 : Math.round(((wizardStepIdx + 1) / total) * 100)}%`;
     document.getElementById("wizard-back-btn").style.visibility = (!isSingle && wizardStepIdx === 0) ? "hidden" : "visible";
-    updateWizardPrecisionBadge();
 
     let bodyHtml = "";
     const isOptionalSingle = isSingle && ["preferencesText", "bodyFatPct", "leanBodyMass", "waistCm"].includes(key);
@@ -550,7 +548,7 @@ export function renderWizardStep() {
             <div>
                 <span class="wizard-badge">Базовая биометрия</span>
                 <h2 class="wizard-q-title">Ваши параметры</h2>
-                <p class="wizard-q-desc">Нужны для точного расчёта базового обмена (BMR), нормы белка и воды.</p>
+                <p class="wizard-q-desc">По этим данным рассчитаем базовый обмен, норму белка и воды.</p>
                 <div class="form-label">Пол</div>
                 <div class="wizard-gender-row">
                     <button type="button" class="wizard-gender-btn ${wizardDraft.gender === "male" ? "active" : ""}" onclick="setDraftVal('gender','male',false)">Мужской</button>
@@ -643,29 +641,25 @@ export function renderWizardStep() {
             </div>`;
     } else if (key === "targetWeight") {
         const curW = Number(wizardDraft.weight) || Number(appState.user?.weight) || 70;
-        const curTw = wizardDraft.targetWeight ? Number(wizardDraft.targetWeight) : curW;
-        const diff = Number((curTw - curW).toFixed(1));
-        const diffHint = Math.abs(diff) < 0.2
-            ? "Удержание текущего веса"
-            : (diff < 0 ? `Снижение на ${Math.abs(diff)} кг от текущего (${curW} кг)` : `Набор +${diff} кг от текущего (${curW} кг)`);
         bodyHtml = `
             <div>
                 <span class="wizard-badge">Цель по весу</span>
                 <h2 class="wizard-q-title">Какой целевой вес?</h2>
-                <p class="wizard-q-desc">${escapeHtml(diffHint)}. Используется на графике прогресса и в прогнозе даты цели.</p>
+                <p class="wizard-q-desc" id="weight-goal-hint" aria-live="polite">${weightGoalHint()}</p>
                 <div class="big-num-box">
-                    <button class="stepper-btn" onclick="stepDraftNum('targetWeight',-0.5,35,220,true)">−</button>
+                    <button class="stepper-btn" aria-label="Уменьшить на 0,5 кг" onclick="stepDraftNum('targetWeight',-0.5,35,220,true)">−</button>
                     <div class="big-num-input-wrap">
-                        <input type="number" step="0.1" id="wizard-num-input" class="big-num-input" value="${curTw}" oninput="setDraftNum('targetWeight',this.value)">
+                        <input type="number" step="0.1" min="35" max="220" inputmode="decimal" aria-label="Целевой вес, кг" id="wizard-num-input" class="big-num-input" placeholder="—" value="${wizardDraft.targetWeight ? Number(wizardDraft.targetWeight) : ""}" oninput="setDraftNum('targetWeight',this.value)">
                         <span class="big-num-unit">кг</span>
                     </div>
-                    <button class="stepper-btn" onclick="stepDraftNum('targetWeight',0.5,35,220,true)">+</button>
+                    <button class="stepper-btn" aria-label="Увеличить на 0,5 кг" onclick="stepDraftNum('targetWeight',0.5,35,220,true)">+</button>
                 </div>
                 <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:12px;">
-                    <button type="button" class="btn-small" onclick="setDraftVal('targetWeight', ${Math.max(35, Number((curW - 5).toFixed(1)))}, true)">−5 кг</button>
-                    <button type="button" class="btn-small" onclick="setDraftVal('targetWeight', ${Math.max(35, Number((curW - 3).toFixed(1)))}, true)">−3 кг</button>
-                    <button type="button" class="btn-small" onclick="setDraftVal('targetWeight', ${Number((curW + 3).toFixed(1))}, true)">+3 кг</button>
-                    <button type="button" class="btn-small" onclick="setDraftVal('targetWeight', ${Number((curW + 5).toFixed(1))}, true)">+5 кг</button>
+                    ${[-5,-3,3,5].map(delta => {
+                        const value = Number((curW + delta).toFixed(1));
+                        if (value < 35 || value > 220) return "";
+                        return `<button type="button" class="btn-small" onclick="setDraftVal('targetWeight', ${value}, true)">${delta < 0 ? "−" : "+"}${Math.abs(delta)} кг</button>`;
+                    }).join("")}
                     <button type="button" class="btn-small" onclick="setDraftVal('targetWeight', '', true)">Сбросить</button>
                 </div>
             </div>`;
@@ -800,7 +794,7 @@ export function renderWizardStep() {
     } else if (key === "bodyFatPct") {
         bodyHtml = `
             <div>
-                <span class="wizard-badge optional">Точный расчёт (Pro)</span>
+                <span class="wizard-badge optional">Дополнительные замеры</span>
                 <h2 class="wizard-q-title">Процент жира (BF%)</h2>
                 <p class="wizard-q-desc">Позволяет перевести расчёт BMR и белка на сухую массу тела.</p>
                 <div class="big-num-box">
@@ -816,7 +810,7 @@ export function renderWizardStep() {
     } else if (key === "leanBodyMass") {
         bodyHtml = `
             <div>
-                <span class="wizard-badge optional">Точный расчёт (Pro)</span>
+                <span class="wizard-badge optional">Дополнительные замеры</span>
                 <h2 class="wizard-q-title">Безжировая масса (LBM)</h2>
                 <p class="wizard-q-desc">Вес тела без жира для расчёта по формулам Katch-McArdle / Cunningham.</p>
                 <div class="big-num-box">
@@ -831,7 +825,7 @@ export function renderWizardStep() {
     } else if (key === "waistCm") {
         bodyHtml = `
             <div>
-                <span class="wizard-badge optional">Точный расчёт (Pro)</span>
+                <span class="wizard-badge optional">Дополнительные замеры</span>
                 <h2 class="wizard-q-title">Обхват талии</h2>
                 <p class="wizard-q-desc">Уточняет безопасный темп профицита на наборе массы (индекс талия/рост).</p>
                 <div class="big-num-box">
@@ -965,6 +959,15 @@ export async function finishOnboardingWizard() {
     };
 
     const applyWizardResult = async () => {
+        // A weight milestone is only used for tracking progress, not meal selection.
+        if (wasExistingUser && wizardSingleEditField === "targetWeight") {
+            appState.user.targetWeight = cleanUser.targetWeight;
+            saveState();
+            cancelOnboarding();
+            renderApp();
+            showToast(cleanUser.targetWeight ? "Целевой вес сохранён" : "Цель по весу сброшена");
+            return;
+        }
         const validationError = getPlanExclusionError(cleanUser.preferencesText);
         if (validationError) throw new Error(validationError);
         const goalChanged = appState.user?.goal !== cleanUser.goal;
@@ -1988,7 +1991,7 @@ export function setPlanMode(mode) {
 function renderFamilyDiaryBar() {
     const bar = document.getElementById("family-diary-bar");
     if (!bar) return;
-    if (!isFamilyActive()) {
+    if (!isFamilyActive()||familyStore.family.myRole==="shopper_only") {
         bar.classList.add("hidden");
         return;
     }
@@ -2152,7 +2155,11 @@ function getDetailCookingPortions(meal, includePair = store.detailPortionMult ==
     return portions.map(portion => {
         const split = family && isSlotSharedInFamily(portion.meal.slotKey)
             ? computeFamilyPortionSplit(portion.meal, portion.dayIdx) : null;
-        return { ...portion, split, mult: split?.participants.length === 0 ? 0 : split?.canScalePot ? split.potMultiplier : 1 };
+        const day=getDateStrForWeekDay(portion.dayIdx,appState.weekStartDate);
+        const extra=split&&portion.meal.cookedWeightG>0&&!portion.meal.isExtra&&getSharedMealInfo(portion.dayIdx,portion.meal.slotKey)?.recipeId===portion.meal.recipeId
+            ? Number(familyStore.family?.guestPortions?.[day]?.[portion.meal.slotKey])||0 : 0;
+        const mult=split?.participants.length===0?0:split?.canScalePot?split.potMultiplier:1;
+        return {...portion,split,extra,mult:extra?mult+extra/portion.meal.cookedWeightG:mult};
     });
 }
 
@@ -2195,8 +2202,9 @@ function renderDetailFamilyPlates(meal) {
         box.classList.add("hidden");
         return;
     }
-    const totalCooked = portions.reduce((sum, p) => sum + (p.mult ? p.split?.totalCookedG ?? Number(p.meal.cookedWeightG) : 0), 0);
-    const isVisual = store.detailWeightMode === "visual";
+    const guests=portions.reduce((sum,p)=>sum+p.extra,0);
+    const totalCooked = portions.reduce((sum,p)=>sum+Math.round(p.meal.cookedWeightG*p.mult),0);
+    const isVisual = !guests&&store.detailWeightMode === "visual";
     const plates = new Map();
     for (const p of portions) {
         for (const sp of p.split?.splits || []) {
@@ -2206,7 +2214,7 @@ function renderDetailFamilyPlates(meal) {
     }
     const rowsHtml = [...plates.values()].map(sp => {
         const g = sp.cookedGrams;
-        const share = portions.length > 1 ? Math.round(100 * g / totalCooked) : sp.sharePct;
+        const share = guests||portions.length > 1 ? Math.round(100 * g / totalCooked) : sp.sharePct;
         const primary = isVisual && portions.length === 1 ? sp.visualFraction : `~${g} г готового`;
         const secondary = isVisual && portions.length === 1 ? `${share}% (~${g} г)` : `${share}% кастрюли`;
         return `
@@ -2229,6 +2237,7 @@ function renderDetailFamilyPlates(meal) {
             <span class="section-meta tabular">Кастрюля ~${totalCooked} г</span>
         </div>
         ${rowsHtml}
+        ${guests?`<div class="family-plate-row">Для гостей · ${guests} г</div>`:""}
         ${outNote}`;
     box.classList.remove("hidden");
 }
@@ -2263,7 +2272,7 @@ function renderDetailFamilyBar(meal) {
         subEl.innerText = meOut ? "Ты отметил(а) «Ем вне дома» — твоя порция вычтена" : cookText;
     }
 
-    const canScale = getDetailCookingPortions(meal, true, true).some(p => p.split?.canScalePot || p.split?.participants.length === 0);
+    const canScale = getDetailCookingPortions(meal, true, true).some(p => p.extra || p.split?.canScalePot || p.split?.participants.length === 0);
     const sw = document.getElementById("detail-family-pot-switch");
     if (sw) sw.classList.toggle("hidden", !canScale);
     if (!canScale) store.detailFamilyMode = false;
@@ -2860,10 +2869,11 @@ export function renderProgressTab() {
     for (let i = spanDays - 1; i >= 0; i--) {
         const dObj = new Date(todayDate);
         dObj.setDate(todayDate.getDate() - i);
-        const iso = dObj.toISOString().slice(0, 10);
+        const iso = formatDateYmd(dObj);
         const rec = historyMap[iso];
         calendarDays.push({
             date: iso,
+            goalKcal: Number(rec?.goalKcal) || t.dailyKcal,
             eatenKcal: rec ? (Number(rec.eatenKcal) || 0) : 0,
             hasData: Boolean(rec && (Number(rec.eatenKcal) || 0) > 0)
         });
@@ -2876,10 +2886,11 @@ export function renderProgressTab() {
     document.getElementById("prog-period-label").innerText = `${periodText} · День ${daysSinceStart}`;
 
     const avg = loggedDays.length ? Math.round(loggedDays.reduce((s, d) => s + d.eatenKcal, 0) / loggedDays.length) : 0;
-    document.getElementById("prog-avg-kcal").innerText = avg.toLocaleString("ru-RU");
+    const avgGoal = loggedDays.length ? Math.round(loggedDays.reduce((s, d) => s + d.goalKcal, 0) / loggedDays.length) : 0;
+    document.getElementById("prog-avg-kcal").innerText = loggedDays.length ? avg.toLocaleString("ru-RU") : "—";
     document.getElementById("prog-status-badge").innerText = avg > 0
-        ? (Math.abs(avg - t.dailyKcal) <= 180 ? "В коридоре" : (avg < t.dailyKcal ? "Ниже плана" : "Выше плана"))
-        : "День старта";
+        ? (Math.abs(avg - avgGoal) <= 180 ? "В коридоре" : (avg < avgGoal ? "Ниже плана" : "Выше плана"))
+        : "Нет записей";
 
     const maxVal = Math.max(...calendarDays.map(d => d.eatenKcal), t.dailyKcal, 1);
     const chartEl = document.getElementById("prog-bar-chart");
@@ -3046,12 +3057,10 @@ export function renderProfileTab() {
     const actScore = u.activityScore ?? palToActivityScore(u.activityLevel);
 
     document.getElementById("prof-goal-title").innerText = goalObj.title;
-    document.getElementById("prof-formula-sub").innerText = `Формула: ${t.formulaName}`;
-    document.getElementById("prof-precision-pct").innerText = `${t.precisionScore || 75}%`;
-    document.getElementById("prof-precision-bar").style.width = `${t.precisionScore || 75}%`;
-    document.getElementById("prof-precision-hint").innerText = t.derivedLbm
-        ? `Расчёт идёт по сухой массе тела (${t.derivedLbm} кг) с учётом профиля «${sportsLabel}».`
-        : "Добавь % жира или сухую массу ниже — расчёт станет ещё точнее.";
+    document.getElementById("prof-formula-sub").innerText = t.formulaName ? `Формула: ${t.formulaName}` : "Расчётная цель";
+    document.getElementById("prof-precision-hint").innerText = t.derivedLbm && /Cunningham|Katch/.test(t.formulaName)
+        ? `Базовый обмен рассчитан по сухой массе тела (${t.derivedLbm} кг).`
+        : "Для оценки базового обмена использованы пол, возраст, рост и вес.";
 
     document.getElementById("prof-gender").innerText = u.gender === "female" ? "Женский" : "Мужской";
     document.getElementById("prof-age").innerText = formatCountRu(u.age, "год", "года", "лет");
@@ -3203,6 +3212,8 @@ export function clearGroceryChecks() {
 }
 
 function renderFamilyGroceryChrome() {
+    const restricted=store.groceryScope==="family"&&familyStore.family?.myRole==="shopper_only";
+    for(const node of document.querySelectorAll(".grocery-add-bar,.store-bar-add"))node.classList.toggle("hidden",restricted);
     const scopeBar = document.getElementById("family-grocery-scope-bar");
     const banner = document.getElementById("family-instore-banner");
     const urgentBox = document.getElementById("family-urgent-container");
@@ -3221,7 +3232,7 @@ function renderFamilyGroceryChrome() {
     const famBtn = document.getElementById("gscope-family-btn");
     if (famBtn) {
         famBtn.classList.toggle("active", isFamScope);
-        famBtn.innerText = `Семья (${fam.members?.length || 1})`;
+        famBtn.innerText = fam.myRole==="shopper_only"?"Общий список":`Семья (${fam.members?.length || 1})`;
     }
 
     const me = getMyFamilyMember();
@@ -3315,7 +3326,7 @@ export function renderGroceriesList() {
     if (progBar) progBar.style.width = `${pct}%`;
 
     const hasResettable = Object.values(list).flat().some(item => item.boughtAmount) || checkedItems > 0;
-    document.getElementById("btn-reset-grocery-checks")?.classList.toggle("hidden", !hasResettable);
+    document.getElementById("btn-reset-grocery-checks")?.classList.toggle("hidden", !hasResettable||(store.groceryScope==="family"&&familyStore.family?.myRole==="shopper_only"));
 
     const covered = new Map((appState.pantryActiveList || []).filter(it => !appState.pantryItems?.[it.name]).map(it => [it.name, it.purchase]));
     const pantryNames = [...covered.keys(), ...Object.keys(appState.pantryItems || {}).filter(k => appState.pantryItems[k])];
@@ -4592,7 +4603,6 @@ export async function triggerAutoFetchMasterDb(notify = true) {
 /* =========================================================================
    UI-КОНТРОЛЛЕР РЕЖИМА «СЕМЬЯ» (МОДАЛКИ, ИНВАЙТЫ, ПОРЦИИ, ГОЛОСОВАНИЕ)
    ========================================================================= */
-let familyDraftSlots = ["dinner"];
 
 export function renderProfileFamilyCard() {
     const card = document.getElementById("profile-family-card");
@@ -4603,6 +4613,12 @@ export function renderProfileFamilyCard() {
     if (isFamilyActive()) {
         const fam = familyStore.family;
         const cnt = fam.members?.length || 1;
+        if(fam.myRole==="shopper_only"){
+            card.classList.add("active");
+            titleEl.innerText="Общий список";
+            subEl.innerText="Только покупки";
+            return;
+        }
         const slotsText = (fam.sharedSlots || ["dinner"]).map(k => FAMILY_SLOT_LABELS[k] || k).join(", ");
         card.classList.add("active");
         titleEl.innerText = `Семья «${fam.name}»`;
@@ -4614,243 +4630,14 @@ export function renderProfileFamilyCard() {
     }
 }
 
-export function openFamilyModal() {
-    renderFamilyModal();
-    document.getElementById("family-modal")?.classList.remove("hidden");
-    if (tg?.initData) fetchFamilyState(true).then(() => renderFamilyModal());
-    if (isFamilyActive()) maybeShowNikoHint("family");
-    haptic("light");
-}
-
-export function switchFamilySetupTab(tab) {
-    const isCreate = tab !== "join";
-    document.getElementById("fam-tab-create")?.classList.toggle("active", isCreate);
-    document.getElementById("fam-tab-join")?.classList.toggle("active", !isCreate);
-    document.getElementById("fam-pane-create")?.classList.toggle("hidden", !isCreate);
-    document.getElementById("fam-pane-join")?.classList.toggle("hidden", isCreate);
-    hapticSelect();
-}
-
-export function toggleFamilyDraftSlot(slotKey, btnEl) {
-    const idx = familyDraftSlots.indexOf(slotKey);
-    if (idx >= 0) {
-        if (familyDraftSlots.length > 1) familyDraftSlots.splice(idx, 1);
-    } else {
-        familyDraftSlots.push(slotKey);
-    }
-    document.querySelectorAll("#family-create-slots .family-slot-pill").forEach(el => {
-        el.classList.toggle("active", familyDraftSlots.includes(el.dataset.slot));
-    });
-    hapticSelect();
-}
-
-export async function submitCreateFamily() {
-    const name = (document.getElementById("family-create-name")?.value || "Наша кухня").trim();
-    const btn = document.getElementById("family-create-submit-btn");
-    if (btn) { btn.disabled = true; btn.innerText = "Создаём семью…"; }
-    const ok = await createFamilyApi(name, familyDraftSlots.slice());
-    if (btn) { btn.disabled = false; btn.innerText = "Создать и получить ссылку"; }
-    if (ok) {
-        renderFamilyModal();
-        renderApp();
-        showToast(`Семья «${familyStore.family?.name || name}» создана`);
-        NutriXPerf.notify("success");
-    }
-}
-
-export async function submitJoinFamilyByCode() {
-    const code = (document.getElementById("family-join-code-input")?.value || "").trim();
-    const btn = document.getElementById("family-join-submit-btn");
-    if (btn) { btn.disabled = true; btn.innerText = "Подключаемся…"; }
-    const ok = await joinFamilyApi(code);
-    if (btn) { btn.disabled = false; btn.innerText = "Присоединиться к семье"; }
-    if (ok) {
-        renderFamilyModal();
-        renderApp();
-        showToast(`Ты в семье «${familyStore.family?.name || "Семья"}»`);
-        NutriXPerf.notify("success");
-        setTimeout(() => showNikoMoment("family_joined"), 260);
-    }
-}
-
-export function renderFamilyModal() {
-    const setupPane = document.getElementById("family-setup-pane");
-    const managePane = document.getElementById("family-manage-pane");
-    const titleEl = document.getElementById("family-modal-title");
-    const subEl = document.getElementById("family-modal-sub");
-    const coopPill = document.getElementById("family-coop-pill");
-    if (!setupPane || !managePane) return;
-
-    if (!isFamilyActive()) {
-        setupPane.classList.remove("hidden");
-        managePane.classList.add("hidden");
-        coopPill?.classList.add("hidden");
-        if (titleEl) titleEl.innerText = "Режим «Семья»";
-        if (subEl) subEl.innerText = "Приглашай пользователей NutriX в общую кухню. Вес и личные параметры тела остаются скрытыми.";
-        return;
-    }
-
-    const fam = familyStore.family;
-    const owner = isFamilyOwner();
-    const me = getMyFamilyMember();
-    const myId = Number(fam.myTgId || getCurrentTgUserId());
-
-    setupPane.classList.add("hidden");
-    managePane.classList.remove("hidden");
-    if (titleEl) titleEl.innerText = fam.name;
-    if (subEl) subEl.innerText = "Общие блюда пересчитываются под норму каждого участника. Личные параметры тела скрыты.";
-    if (coopPill) {
-        coopPill.innerText = `Co-op ${fam.coopStreak || 0} дн.`;
-        coopPill.classList.remove("hidden");
-    }
-
-    const codeEl = document.getElementById("family-invite-code-display");
-    if (codeEl) codeEl.innerText = fam.inviteCode || "------";
-    const cntEl = document.getElementById("family-members-count");
-    if (cntEl) cntEl.innerText = String(fam.members?.length || 1);
-
-    const listEl = document.getElementById("family-members-list");
-    if (listEl) {
-        const today = getTodayStr();
-        listEl.innerHTML = (fam.members || []).map(m => {
-            const isMe = Number(m.tgId) === myId;
-            const roleLbl = m.role === "owner" ? "Создатель" : (m.role === "shopper_only" ? "Только покупки" : "Участник");
-            const doneToday = m.lastDayDoneDate === today;
-            const statusParts = [roleLbl];
-            if (m.inStore) statusParts.push("в магазине");
-            else if (doneToday) statusParts.push("план дня закрыт");
-            if (m.streakDays > 0) statusParts.push(`серия ${m.streakDays} дн.`);
-
-            const delBtn = (owner && !isMe)
-                ? `<button type="button" class="saved-meal-del" title="Удалить из семьи" aria-label="Удалить" onclick="removeFamilyMemberClick(${Number(m.tgId)})">${renderIcon("close", { size: 14 })}</button>`
-                : "";
-            const initial = (m.firstName || "U")[0].toUpperCase();
-            return `
-                <div class="family-member-row">
-                    <div class="nx-row nx-minw0">
-                        <div class="family-avatar">${escapeHtml(initial)}</div>
-                        <div class="nx-minw0">
-                            <div class="cloud-sync-title">${escapeHtml(m.firstName)}${isMe ? " (ты)" : ""}</div>
-                            <div class="ing-meta">${escapeHtml(statusParts.join(" · "))}</div>
-                        </div>
-                    </div>
-                    ${delBtn}
-                </div>`;
-        }).join("");
-    }
-
-    const shared = Array.isArray(fam.sharedSlots) ? fam.sharedSlots : ["dinner"];
-    document.querySelectorAll("#family-manage-slots .family-slot-pill").forEach(el => {
-        el.classList.toggle("active", shared.includes(el.dataset.slot));
-    });
-
-    const winsCb = document.getElementById("family-share-wins-cb");
-    if (winsCb) winsCb.checked = me ? Boolean(me.shareWins) : true;
-
-    const shopperRow = document.getElementById("family-shopper-role-row");
-    const shopperCb = document.getElementById("family-shopper-only-cb");
-    if (shopperRow && shopperCb) {
-        shopperRow.classList.toggle("hidden", owner);
-        shopperCb.checked = me?.role === "shopper_only";
-    }
-}
-
-export function copyFamilyInviteLink() {
-    const link = getFamilyInviteLink();
-    const code = familyStore.family?.inviteCode || "";
-    const text = link || code;
-    if (!text) return;
-    const fallback = () => {
-        const ta = document.createElement("textarea");
-        ta.value = text;
-        ta.style.cssText = "position:fixed;left:-9999px;top:0;opacity:0;";
-        document.body.appendChild(ta);
-        ta.focus();
-        ta.select();
-        try { document.execCommand("copy"); showToast(link ? "Ссылка-приглашение скопирована" : "Код скопирован"); }
-        catch (e) { showToast("Не удалось скопировать"); }
-        document.body.removeChild(ta);
-    };
-    if (navigator.clipboard?.writeText) {
-        navigator.clipboard.writeText(text)
-            .then(() => showToast(link ? "Ссылка-приглашение скопирована" : "Код приглашения скопирован"))
-            .catch(fallback);
-    } else {
-        fallback();
-    }
-    haptic("medium");
-}
-
-export function shareFamilyInviteLink() {
-    const fam = familyStore.family;
-    if (!fam) return;
-    const link = getFamilyInviteLink();
-    const shareText = link
-        ? `Присоединяйся к нашей семье «${fam.name}» в NutriX — общие ужины под разные КБЖУ и живая корзина покупок.`
-        : `Присоединяйся к семье «${fam.name}» в NutriX! Открой Профиль → Режим «Семья» и введи код: ${fam.inviteCode}`;
-    const url = `https://t.me/share/url?url=${encodeURIComponent(link || " ")}&text=${encodeURIComponent(shareText)}`;
-    if (tg?.openTelegramLink) tg.openTelegramLink(url);
-    else window.open(url, "_blank");
-    haptic("light");
-}
-
-export async function refreshFamilyNow() {
-    const ok = await fetchFamilyState(false);
-    renderFamilyModal();
-    if (ok) showToast("Данные семьи обновлены");
-    haptic("light");
-}
-
-export async function toggleFamilyLiveSlot(slotKey) {
-    if (!isFamilyActive()) return;
-    const cur = Array.isArray(familyStore.family.sharedSlots) ? familyStore.family.sharedSlots.slice() : ["dinner"];
-    const idx = cur.indexOf(slotKey);
-    if (idx >= 0) cur.splice(idx, 1);
-    else cur.push(slotKey);
-    const ok = await updateFamilySettingsApi({ sharedSlots: cur });
-    if (ok) {
-        renderFamilyModal();
-        renderApp();
-        showToast("Общие приёмы пищи обновлены");
-    }
-    hapticSelect();
-}
-
-export async function toggleFamilyShareWins(checked) {
-    const ok = await updateFamilySettingsApi({ shareWins: Boolean(checked) });
-    if (ok) showToast(checked ? "Нико будет делиться твоими победами" : "Уведомления о победах выключены");
-    hapticSelect();
-}
-
-export async function toggleFamilyShopperRole(isShopperOnly) {
-    const ok = await updateFamilySettingsApi({ myRole: isShopperOnly ? "shopper_only" : "member" });
-    if (ok) {
-        renderFamilyModal();
-        renderApp();
-        showToast(isShopperOnly ? "Включён режим «Только покупки»" : "Ты снова участвуешь в общих блюдах");
-    }
-    hapticSelect();
-}
-
-export async function removeFamilyMemberClick(targetTgId) {
-    if (!await askForConfirmation("Удалить участника из семьи?", "Удалить", true)) return;
-    const ok = await removeFamilyMemberApi(targetTgId);
-    if (ok) {
-        renderFamilyModal();
-        renderApp();
-        showToast("Участник удалён из семьи");
-    }
-}
-
-export async function confirmLeaveFamily() {
-    if (!await askForConfirmation("Выйти из текущей семьи? Твоё личное меню и прогресс сохранятся.", "Выйти", true)) return;
-    const ok = await leaveFamilyApi();
-    if (ok) {
-        renderFamilyModal();
-        renderApp();
-        closeModal("family-modal");
-        showToast("Ты вышел(ла) из семьи");
-    }
+export async function openFamilyModal() {
+    const modal=document.getElementById("family-modal");
+    modal.classList.remove("hidden");
+    try{
+        const panel=await import("./familyPanel.js");
+        window.renderFamilyModal=panel.renderFamilyModal;
+        if(!modal.classList.contains("hidden"))panel.displayFamilyPanel();
+    }catch{closeModal("family-modal");showToast("Не удалось открыть раздел семьи.");}
 }
 
 /* --- Приглашение по диплинку (startapp=fam_CODE) --- */
@@ -4873,7 +4660,7 @@ export async function acceptPendingFamilyInvite() {
     if (ok) {
         closeModal("family-join-prompt-modal");
         renderApp();
-        showToast(`Добро пожаловать в семью «${familyStore.family?.name || "Семья"}»`);
+        showToast(familyStore.family?.myRole==="shopper_only"?"Доступны общие покупки":`Добро пожаловать в семью «${familyStore.family?.name || "Семья"}»`);
         NutriXPerf.notify("success");
     }
 }
@@ -5004,132 +4791,14 @@ export function toggleFamilyUrgentItem(urgentId, nextChecked) {
     hapticSelect();
 }
 
-/* --- Голосование за общий ужин --- */
-function pickDinnerVoteCandidates(dayIdx) {
-    const slotKey = "dinner";
-    const pool = filterMasterRecipesForUser(slotKey, appState.user)
-        .slice()
-        .sort((a, b) => scoreRecipeForUser(b, appState.user) - scoreRecipeForUser(a, appState.user));
-    const top = pool.slice(0, Math.min(pool.length, 24));
-    const chosen = [];
-    const seen = new Set();
-    while (chosen.length < 4 && seen.size < top.length) {
-        const pick = top[Math.floor(Math.random() * top.length)];
-        if (!pick || seen.has(pick.recipe_id)) continue;
-        seen.add(pick.recipe_id);
-        chosen.push({
-            recipe_id: pick.recipe_id,
-            title_ru: pick.title_ru,
-            kcal: Math.round(pick.nutrition?.serving_kcal || 420),
-            time_min: Number(pick.total_time_min) || 20
-        });
-    }
-    return chosen;
+async function dinnerAction(name,...args){
+    try {return await (await import("./dinnerVote.js"))[name](...args);}
+    catch {showToast("Не удалось обновить голосование. Проверьте связь.");}
 }
-
-export function openDinnerVoteModal() {
-    if (!isFamilyActive()) { openFamilyModal(); return; }
-    renderDinnerVoteModal();
-    document.getElementById("family-vote-modal")?.classList.remove("hidden");
-    fetchFamilyState(true).then(() => renderDinnerVoteModal());
-    haptic("light");
-}
-
-export function renderDinnerVoteModal() {
-    const bodyEl = document.getElementById("family-vote-body");
-    const dayPill = document.getElementById("family-vote-day-pill");
-    const applyBtn = document.getElementById("family-vote-apply-btn");
-    if (!bodyEl) return;
-
-    const fam = familyStore.family;
-    const vote = fam?.activeVote;
-    const dayIdx = vote ? vote.dayIndex : store.selectedDayIndex;
-    if (dayPill) dayPill.innerText = WEEK_DAYS[dayIdx]?.full || "Сегодня";
-
-    if (!vote || vote.status !== "open" || !vote.candidates?.length) {
-        applyBtn?.classList.add("hidden");
-        bodyEl.innerHTML = `
-            <div class="hint-ref-box nx-text-center">
-                Открытого голосования пока нет. Нажми «Новые варианты», чтобы Нико предложил 4 ужина с учётом ограничений всей семьи.
-            </div>`;
-        return;
-    }
-
-    const myIdStr = String(fam.myTgId || getCurrentTgUserId() || "");
-    const myVotes = vote.votes?.[myIdStr] || {};
-
-    const scored = vote.candidates.map(c => {
-        let total = 0;
-        let voters = 0;
-        Object.values(vote.votes || {}).forEach(userMap => {
-            if (typeof userMap?.[c.recipe_id] === "number") {
-                total += userMap[c.recipe_id];
-                voters++;
-            }
-        });
-        return { cand: c, total, voters };
-    });
-
-    const maxScore = Math.max(...scored.map(s => s.total));
-    applyBtn?.classList.remove("hidden");
-
-    bodyEl.innerHTML = scored.map(({ cand, total, voters }) => {
-        const myChoice = myVotes[cand.recipe_id];
-        const isLeader = voters > 0 && total === maxScore;
-        return `
-            <div class="vote-option-card ${isLeader ? "leader" : ""}">
-                <div class="nx-row-between">
-                    <div class="cloud-sync-title">${escapeHtml(cand.title_ru)}</div>
-                    <span class="precision-pill">${total > 0 ? `+${total}` : total}</span>
-                </div>
-                <div class="ing-meta">${Number(cand.kcal)} ккал · ${Number(cand.time_min)} мин${voters ? ` · голосов: ${voters}` : ""}</div>
-                <div class="vote-btns-row">
-                    <button type="button" class="vote-btn ${myChoice === 2 ? "active" : ""}" onclick="castFamilyVoteClick('${escapeInlineJsString(vote.id)}', '${escapeInlineJsString(cand.recipe_id)}', 2)">Хочу</button>
-                    <button type="button" class="vote-btn ${myChoice === 1 ? "active" : ""}" onclick="castFamilyVoteClick('${escapeInlineJsString(vote.id)}', '${escapeInlineJsString(cand.recipe_id)}', 1)">Нормально</button>
-                    <button type="button" class="vote-btn dislike ${myChoice === -1 ? "active" : ""}" onclick="castFamilyVoteClick('${escapeInlineJsString(vote.id)}', '${escapeInlineJsString(cand.recipe_id)}', -1)">Не сегодня</button>
-                </div>
-            </div>`;
-    }).join("");
-}
-
-export async function startNewFamilyDinnerVote() {
-    const cands = pickDinnerVoteCandidates(store.selectedDayIndex);
-    if (cands.length < 2) { showToast("Недостаточно рецептов для голосования"); return; }
-    const ok = await startDinnerVoteApi(store.selectedDayIndex, "dinner", cands);
-    if (ok) {
-        renderDinnerVoteModal();
-        renderFamilyDiaryBar();
-        showToast("Голосование запущено — семья уведомлена");
-        haptic("medium");
-    }
-}
-
-export async function castFamilyVoteClick(voteId, recipeId, score) {
-    await castDinnerVoteApi(voteId, recipeId, score);
-    renderDinnerVoteModal();
-    hapticSelect();
-}
-
-export async function applyFamilyVoteWinner() {
-    const vote = familyStore.family?.activeVote;
-    if (!vote?.candidates?.length) return;
-    let best = vote.candidates[0];
-    let bestScore = -999;
-    vote.candidates.forEach(c => {
-        let sum = 0;
-        Object.values(vote.votes || {}).forEach(u => { sum += Number(u?.[c.recipe_id]) || 0; });
-        if (sum > bestScore) { bestScore = sum; best = c; }
-    });
-    const ok = await applyDinnerVoteApi(vote.id, best.recipe_id, best.title_ru);
-    if (ok) {
-        closeModal("family-vote-modal");
-        renderApp();
-        showToast(`Ужин выбран: ${best.title_ru.slice(0, 32)}`);
-        NutriXPerf.notify("success");
-    } else {
-        renderDinnerVoteModal();
-    }
-}
+export const openDinnerVoteModal=()=>dinnerAction("openDinnerVoteModal");
+export const startNewFamilyDinnerVote=()=>dinnerAction("startNewFamilyDinnerVote");
+export const castFamilyVoteClick=(...args)=>dinnerAction("castFamilyVoteClick",...args);
+export const applyFamilyVoteWinner=()=>dinnerAction("applyFamilyVoteWinner");
 export async function toggleVeganMode() {
     if (!appState.user) return;
     const isVegan = !appState.user.isVegan;

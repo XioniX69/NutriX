@@ -1,3 +1,5 @@
+import { applyCheck, checkPrefix, groceryRows, savePortion, shoppingList, weekStart } from "./family-access.js";
+import { createPlategaRequest } from "./platega.js";
 /* =========================================================================
    NUTRIX — Cloudflare Worker (worker/worker.js)
    • AI-расчёт КБЖУ через OpenRouter (openai/gpt-4o-mini)
@@ -68,6 +70,10 @@ function buildCorsHeaders(request, env) {
     };
 }
 
+function catalogUnavailable() {
+    return jsonRes({ error: "Каталог временно недоступен. Повторите поиск позже." }, 503);
+}
+
 function jsonRes(data, status = 200, cors = _activeCorsHeaders, extraHeaders = {}) {
     return new Response(JSON.stringify(data), {
         status,
@@ -103,7 +109,7 @@ function checkRateLimit(bucketKey, maxReqs, windowMs) {
     return { allowed: true, retryAfter: 0 };
 }
 
-function timingSafeEqualStr(a, b) {
+export function timingSafeEqualStr(a, b) {
     const sa = String(a || "");
     const sb = String(b || "");
     if (!sa || sa.length !== sb.length) return false;
@@ -174,7 +180,7 @@ function toHex(bytes) {
     return Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
 }
 
-async function verifyTelegramInitData(initData, botToken, maxAgeSec = 86400) {
+export async function verifyTelegramInitData(initData, botToken, maxAgeSec = 86400) {
     if (!initData || !botToken) return null;
     try {
         const params = new URLSearchParams(initData);
@@ -295,7 +301,7 @@ async function buildFamilySnapshot(db, familyId, myTgId, botUsername = "") {
             FROM family_grocery_checks WHERE family_id = ?
         `).bind(familyId).all(),
         db.prepare(`
-            SELECT id, name, note, added_by_tg_id, added_by_name, checked, created_at, updated_at
+            SELECT rowid AS row_no, id, name, note, added_by_tg_id, added_by_name, checked, created_at, updated_at
             FROM family_grocery_urgent WHERE family_id = ? ORDER BY created_at DESC LIMIT 40
         `).bind(familyId).all()
     ]);
@@ -336,7 +342,7 @@ async function buildFamilySnapshot(db, familyId, myTgId, botUsername = "") {
         eatingOut[k].push(r.tg_id);
     });
 
-    const groceryChecks = {};
+    const groceryChecks = Object.create(null);
     (checksRes.results || []).forEach(r => {
         if (r.checked) {
             groceryChecks[r.item_key] = {
@@ -359,32 +365,69 @@ async function buildFamilySnapshot(db, familyId, myTgId, botUsername = "") {
         createdAt: voteRes.created_at
     } : null;
 
-    const cleanBot = (botUsername || "").replace(/^@/, "");
+    const myRole = members.find(m => m.tgId === myTgId)?.role;
+    if (!myRole) return null;
+    const start = weekStart(now);
+    const [guestRows, versions, tokens] = await Promise.all([
+        db.prepare("SELECT * FROM family_guest_portions WHERE family_id=? AND date_str>=? AND date_str<date(?, '+7 days')")
+            .bind(familyId, start, start).all(),
+        db.prepare("SELECT prefix,version FROM family_check_versions WHERE family_id=?").bind(familyId).all(),
+        myRole === "owner" ? db.prepare("SELECT code,role,expires_at FROM family_invites WHERE family_id=? AND expires_at>?")
+            .bind(familyId, now).all() : null
+    ]);
+    const guestPortions = {};
+    const guestGroceries = [];
+    for (const row of guestRows.results) {
+        (guestPortions[row.date_str] ||= {})[row.slot_key] = row.grams;
+        guestGroceries.push(...safeJsonParse(row.items_json, []));
+    }
+    const groceryVersions = Object.fromEntries(versions.results.map(r => [r.prefix, r.version]));
+    const urgentItems = urgentRes.results.map(u => ({
+        id: u.id, name: u.name, note: u.note || "", checked: Boolean(u.checked),
+        version: groceryVersions["urgent:" + u.id] || 0, createdAt: u.created_at,
+        ...(myRole === "shopper_only" ? {} : { addedByTgId: u.added_by_tg_id, addedByName: u.added_by_name })
+    }));
+    for (const [key, info] of Object.entries(groceryChecks)) {
+        info.version = groceryVersions[checkPrefix(key)] || 0;
+        if (myRole === "shopper_only") {
+            delete info.actorName;
+            delete info.actorTgId;
+        }
+    }
+    const common = { id: fam.id, myRole, groceryVersions, groceryChecks, urgentItems, serverTime: now };
+    if (myRole === "shopper_only") {
+        // Legacy urgent IDs contain the author's Telegram ID. Keep those internal.
+        for(const key of Object.keys(groceryVersions))if(key.startsWith("urgent:"))delete groceryVersions[key];
+        urgentItems.forEach((item,i)=>{
+            item.id="u_"+urgentRes.results[i].row_no+"_"+item.createdAt;
+            groceryVersions["urgent:"+item.id]=item.version;
+        });
+        return { ...common, groceryContrib: shoppingList(members, guestGroceries) };
+    }
+    const invites = tokens?.results.map(i => ({ inviteCode: i.code, role: i.role, expiresAt: i.expires_at }));
+    const others=members.filter(m=>m.tgId!==myTgId&&m.role!=="shopper_only");
+    const weight=m=>m.role==="shopper_only"?0:Math.max(1000,Number(m.dailyKcal)||2000);
+    const total=members.reduce((sum,m)=>sum+weight(m),0);
     return {
-        id: fam.id,
+        ...common, guestPortions, guestGroceries,
         name: fam.name,
-        inviteCode: fam.invite_code,
-        inviteLink: cleanBot ? `https://t.me/${cleanBot}/app?startapp=fam_${fam.invite_code}` : "",
+        ...(invites ? { invites, botUsername: botUsername.replace(/^@/, "") } : {}),
         ownerTgId: fam.owner_tg_id,
         myTgId,
         sharedSlots: safeJsonParse(fam.shared_slots_json, ["dinner"]),
         coopStreak: fam.coop_streak || 0,
         lastCoopDate: fam.last_coop_date || null,
-        members,
+        members: members.map(m=>({
+            tgId:m.tgId,firstName:m.firstName,role:m.role,inStore:m.inStore,
+            portionWeight:total?weight(m)/total:0,
+            ...(m.tgId===myTgId?{shareWins:m.shareWins}:{}),
+            ...(m.shareWins?{streakDays:m.streakDays,lastDayDoneDate:m.lastDayDoneDate}:{})
+        })),
+        otherGroceries:shoppingList(others,[]),
+        sharedExclusions:[...new Set(others.map(m=>m.preferencesText.trim()).filter(Boolean))].join(", "),
         sharedMeals,
         eatingOut,
-        activeVote,
-        groceryChecks,
-        urgentItems: (urgentRes.results || []).map(u => ({
-            id: u.id,
-            name: u.name,
-            note: u.note || "",
-            addedByTgId: u.added_by_tg_id,
-            addedByName: u.added_by_name,
-            checked: Boolean(u.checked),
-            createdAt: u.created_at
-        })),
-        serverTime: now
+        activeVote
     };
 }
 
@@ -399,7 +442,7 @@ async function dispatchNikoAchievement(env, db, fam, actor, eventType, payload =
     const today = getTodayDateStr();
     const others = await db.prepare(`
         SELECT tg_id, first_name FROM family_members
-        WHERE family_id = ? AND tg_id != ?
+        WHERE family_id = ? AND role != 'shopper_only' AND tg_id != ?
     `).bind(fam.id, actor.id).all();
 
     const recipients = others.results || [];
@@ -431,7 +474,7 @@ async function dispatchNikoAchievement(env, db, fam, actor, eventType, payload =
         // Жёсткий анти-спам: максимум 1 пуш о чужом достижении в сутки на получателя
         const already = await db.prepare(`
             SELECT id FROM family_achievement_pushes
-            WHERE recipient_tg_id = ? AND date_str = ? LIMIT 1
+            WHERE recipient_tg_id = ? AND date_str = ? AND event_type != 'dinner_ready' LIMIT 1
         `).bind(r.tg_id, today).first();
         if (already) continue;
 
@@ -597,6 +640,19 @@ async function getWeeklyPhotoCount(db, tgId) {
 }
 
 
+async function createSupportTicket(db, { id, first_name, username }, topic, now) {
+    for (let attempt = 0; attempt < 4; attempt++) {
+        const number = crypto.getRandomValues(new Uint32Array(1))[0];
+        const code = `NX-${String(number).padStart(10, "0")}`;
+        const result = await db.prepare(
+            `INSERT INTO support_tickets (code, user_tg_id, user_name, user_username, topic, status, admin_msg_id, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, 'open', 0, ?, ?) ON CONFLICT(code) DO NOTHING`
+        ).bind(code, id, first_name || "Пользователь", username || "", topic, now, now).run();
+        if (result?.meta?.changes !== 0) return { code, id: Number(result?.meta?.last_row_id || 0) };
+    }
+    throw new Error("Unable to allocate a support ticket number");
+}
+
 async function sendSupportBotMessage(env, chatId, text, replyMarkup = null) {
     const token = env.SUPPORT_BOT_TOKEN || env.TELEGRAM_BOT_TOKEN || env.BOT_TOKEN;
     if (!token || !chatId) return null;
@@ -649,7 +705,7 @@ function isAdminTgUser(tgId, env) {
     return admins.includes(id);
 }
 
-async function getUserProState(db, tgId, env) {
+export async function getUserProState(db, tgId, env) {
     const now = Date.now();
     let proUntil = 0;
     let source = "";
@@ -763,7 +819,7 @@ async function grantFamilyProDiscounts(env, db, buyerTgId, buyerName, purchaseTi
 
     const othersRes = await db.prepare(`
         SELECT tg_id, first_name, joined_at FROM family_members
-        WHERE family_id = ? AND tg_id != ? AND joined_at <= ?
+        WHERE family_id = ? AND role != 'shopper_only' AND tg_id != ? AND joined_at <= ?
     `).bind(fam.id, buyerTgId, joinedBeforeCutoff).all();
 
     const members = othersRes.results || [];
@@ -931,19 +987,25 @@ export async function handleAiPhoto(request, env) {
             const data = await res.json().catch(() => ({}));
             const raw = data?.choices?.[0]?.message?.content || "{}";
             const parsed = extractJsonObject(raw);
-            const fields = ["grams", "kcal", "protein", "fat", "carbs"];
-            if (!parsed || fields.some(k => parsed[k] === null || parsed[k] === "" || !Number.isFinite(Number(parsed[k])) || Number(parsed[k]) < 0 || Number(parsed[k]) > 10000) || Number(parsed.kcal) <= 0 || Number(parsed.grams) <= 0) continue;
+            const values = ["grams", "kcal", "protein", "fat", "carbs"].map(key => {
+                const value = parsed?.[key];
+                return typeof value === "number" || (typeof value === "string" && value.trim()) ? Number(value) : NaN;
+            });
+            const [grams, kcal, protein, fat, carbs] = values;
+            const macroMass = protein + fat + carbs;
+            if (values.some(value => !Number.isFinite(value) || value < 0 || value > 10000) ||
+                grams <= 0 || kcal > grams * 9 || macroMass > grams * 1.05 || (kcal === 0 && macroMass > 0)) continue;
             if (env.DB && tgIdNum) {
                 await env.DB.prepare(`INSERT INTO ai_photo_usage (id, tg_id, created_at) VALUES (?, ?, ?)`)
                     .bind(crypto.randomUUID(), tgIdNum, Date.now()).run().catch(() => {});
             }
             return jsonRes({
                 title: String(parsed.title || "Блюдо по фото").slice(0, 80),
-                grams: Math.max(20, Math.round(Number(parsed.grams) || 280)),
-                kcal: Math.max(10, Math.round(Number(parsed.kcal) || 360)),
-                protein: Math.max(0, Math.round(Number(parsed.protein))),
-                fat: Math.max(0, Math.round(Number(parsed.fat))),
-                carbs: Math.max(0, Math.round(Number(parsed.carbs))),
+                grams,
+                kcal,
+                protein,
+                fat,
+                carbs,
                 items: Array.isArray(parsed.items) ? parsed.items.slice(0, 8).map(s => String(s).slice(0, 48)) : [],
                 confidence: ["high", "medium", "low"].includes(parsed.confidence) ? parsed.confidence : "medium",
                 model,
@@ -967,16 +1029,24 @@ export async function handleAiPhoto(request, env) {
 /* =========================================================================
    УМНЫЕ CRON-УВЕДОМЛЕНИЯ НИКО (УТРО / ВЕЧЕР / ВОСКРЕСЕНЬЕ)
    ========================================================================= */
-async function runScheduledNikoPushes(env) {
+async function runScheduledNikoPushes(env, nowMs = Date.now()) {
     if (!env.DB || !(env.TELEGRAM_BOT_TOKEN || env.BOT_TOKEN)) return;
-    const nowMs = Date.now();
     const appUrl = env.BOT_USERNAME ? `https://t.me/${env.BOT_USERNAME}` : "https://xionix69.github.io/NutriX/";
 
     const rows = await env.DB.prepare(`
-        SELECT * FROM user_push_prefs
-        WHERE morning_enabled = 1 OR evening_enabled = 1 OR sunday_enabled = 1
-        LIMIT 500
-    `).all();
+        SELECT * FROM (
+            SELECT p.*, datetime(? / 1000 + p.tz_offset_min * 60, 'unixepoch') AS local_time
+            FROM user_push_prefs p
+            WHERE p.morning_enabled = 1 OR p.evening_enabled = 1 OR p.sunday_enabled = 1
+        )
+        WHERE (morning_enabled = 1 AND strftime('%H', local_time) BETWEEN '08' AND '09'
+            AND COALESCE(last_morning_date, '') <> date(local_time))
+          OR (evening_enabled = 1 AND strftime('%H', local_time) BETWEEN '20' AND '21'
+            AND COALESCE(last_evening_date, '') <> date(local_time) AND COALESCE(last_day_done_date, '') <> date(local_time))
+          OR (sunday_enabled = 1 AND strftime('%w', local_time) = '0'
+            AND strftime('%H', local_time) BETWEEN '17' AND '18' AND COALESCE(last_sunday_date, '') <> date(local_time))
+        ORDER BY tg_id LIMIT 500
+    `).bind(nowMs).all();
 
     for (const u of (rows.results || [])) {
         const offsetMin = Number.isFinite(Number(u.tz_offset_min)) ? Number(u.tz_offset_min) : 180;
@@ -1138,7 +1208,7 @@ export async function handleAiMenuPick(request, env) {
 
 export default {
     async scheduled(event, env, ctx) {
-        ctx.waitUntil(runScheduledNikoPushes(env));
+        ctx.waitUntil(runScheduledNikoPushes(env, event?.scheduledTime ?? Date.now()));
     },
 
     async fetch(request, env) {
@@ -1303,22 +1373,9 @@ export default {
                 `).bind(txId, tgUser.id, amountRub, discountPct, Date.now()).run();
 
                 const returnUrl = env.BOT_USERNAME ? `https://t.me/${env.BOT_USERNAME}` : "https://xionix69.github.io/NutriX/";
-                const pRes = await fetch("https://app.platega.io/transaction/process", {
-                    method: "POST",
-                    headers: {
-                        "Content-Type": "application/json",
-                        "X-MerchantId": env.PLATEGA_MERCHANT_ID,
-                        "X-Secret": env.PLATEGA_SECRET
-                    },
-                    body: JSON.stringify({
-                        paymentMethod: 2,
-                        paymentDetails: { amount: amountRub, currency: "RUB" },
-                        description: isYearly ? "NutriX PRO (1 год, выгода 34%)" : (discountPct ? "NutriX PRO (30 дней, семейная скидка 40%)" : "NutriX PRO (30 дней)"),
-                        return: returnUrl,
-                        failedUrl: returnUrl,
-                        payload: txId
-                    })
-                });
+                const pRes = await fetch(createPlategaRequest(env, {
+                    tgId: tgUser.id, txId, amountRub, isYearly, returnUrl
+                }));
                 if (!pRes.ok) {
                     return jsonRes({ error: "Платёжный шлюз Platega временно недоступен. Попробуй позже." }, 502);
                 }
@@ -1398,7 +1455,7 @@ export default {
                         morningEnabled: Boolean(row.morning_enabled),
                         eveningEnabled: Boolean(row.evening_enabled),
                         sundayEnabled: Boolean(row.sunday_enabled),
-                        tzOffsetMin: Number(row.tz_offset_min) || 180
+                        tzOffsetMin: row.tz_offset_min == null ? 180 : Number(row.tz_offset_min)
                     } : { morningEnabled: true, eveningEnabled: true, sundayEnabled: true, tzOffsetMin: 180 }
                 });
             }
@@ -1422,7 +1479,7 @@ export default {
                 `).bind(
                     tgUser.id,
                     tgUser.first_name,
-                    Math.max(-720, Math.min(840, Number(b.tzOffsetMin ?? 180))),
+                    Number.isFinite(Number(b.tzOffsetMin ?? 180)) ? Math.max(-720, Math.min(840, Math.round(Number(b.tzOffsetMin ?? 180)))) : 180,
                     b.morningEnabled === false ? 0 : 1,
                     b.eveningEnabled === false ? 0 : 1,
                     b.sundayEnabled === false ? 0 : 1,
@@ -1458,7 +1515,7 @@ export default {
         if (path === "/catalog/search" && request.method === "GET") {
             const rl = checkRateLimit(`cat:${clientIp}`, 60, 60 * 1000);
             if (!rl.allowed) return jsonRes({ error: "Слишком частые запросы" }, 429);
-            if (!env.DB) return jsonRes({ items: [] });
+            if (!env.DB) return catalogUnavailable();
             const q = String(url.searchParams.get("q") || "").trim().toLowerCase().slice(0, 80);
             const type = String(url.searchParams.get("type") || "all").trim();
             const limit = Math.max(1, Math.min(50, Number(url.searchParams.get("limit")) || 25));
@@ -1470,29 +1527,29 @@ export default {
                      FROM catalog_products
                      WHERE type = ? AND (? = '' OR search_text LIKE ?)
                      LIMIT ?`
-                ).bind(type, q, likeQ, limit).all().catch(() => ({ results: [] }));
+                ).bind(type, q, likeQ, limit).all().catch(() => null);
             } else {
                 rows = await env.DB.prepare(
                     `SELECT id, name, brand, category, type, barcode, serving_g, price_rub, kcal, p, f, c, fiber, micro_json
                      FROM catalog_products
                      WHERE (? = '' OR search_text LIKE ?)
                      LIMIT ?`
-                ).bind(q, likeQ, limit).all().catch(() => ({ results: [] }));
+                ).bind(q, likeQ, limit).all().catch(() => null);
             }
-            return jsonRes({ items: rows?.results || [] });
+            return Array.isArray(rows?.results) ? jsonRes({ items: rows.results }) : catalogUnavailable();
         }
 
         if (path === "/catalog/barcode" && request.method === "GET") {
             const rl = checkRateLimit(`cat:${clientIp}`, 60, 60 * 1000);
             if (!rl.allowed) return jsonRes({ error: "Слишком частые запросы" }, 429);
-            if (!env.DB) return jsonRes({ item: null });
+            if (!env.DB) return catalogUnavailable();
             const code = String(url.searchParams.get("code") || "").replace(/[^0-9]/g, "").slice(0, 20);
             if (!code) return jsonRes({ item: null });
             const item = await env.DB.prepare(
                 `SELECT id, name, brand, category, type, barcode, serving_g, price_rub, kcal, p, f, c, fiber, micro_json
                  FROM catalog_products WHERE barcode = ? LIMIT 1`
-            ).bind(code).first().catch(() => null);
-            return jsonRes({ item: item || null });
+            ).bind(code).first().catch(() => undefined);
+            return item === undefined ? catalogUnavailable() : jsonRes({ item });
         }
 
         // 3.7 Тикет-система бота «NutriX Поддержка» (/support/ticket и /support/webhook)
@@ -1509,12 +1566,7 @@ export default {
             if (text.length < 5) return jsonRes({ error: "Опиши вопрос подробнее (минимум 5 символов)." }, 400);
 
             const now = Date.now();
-            const code = `NX-${String(Math.floor(1000 + Math.random() * 9000))}`;
-            const ins = await env.DB.prepare(
-                `INSERT INTO support_tickets (code, user_tg_id, user_name, user_username, topic, status, admin_msg_id, created_at, updated_at)
-                 VALUES (?, ?, ?, ?, ?, 'open', 0, ?, ?)`
-            ).bind(code, tgUser.id, tgUser.first_name || "Пользователь", tgUser.username || "", topic, now, now).run();
-            const ticketId = Number(ins?.meta?.last_row_id || 0);
+            const { code, id: ticketId } = await createSupportTicket(env.DB, tgUser, topic, now);
 
             if (ticketId) {
                 await env.DB.prepare(
@@ -1643,14 +1695,10 @@ ${replyText}`);
             let isNew = false;
             if (!openTk) {
                 isNew = true;
-                const code = `NX-${String(Math.floor(1000 + Math.random() * 9000))}`;
                 const uName = msg.from.first_name || "Пользователь";
                 const uUser = msg.from.username || "";
-                const ins = await env.DB.prepare(
-                    `INSERT INTO support_tickets (code, user_tg_id, user_name, user_username, topic, status, admin_msg_id, created_at, updated_at)
-                     VALUES (?, ?, ?, ?, 'Чат бота', 'open', 0, ?, ?)`
-                ).bind(code, fromId, uName, uUser, now, now).run();
-                openTk = { id: Number(ins?.meta?.last_row_id || 0), code, user_tg_id: fromId, user_name: uName, user_username: uUser };
+                const ticket = await createSupportTicket(env.DB, { id: fromId, first_name: uName, username: uUser }, "Чат бота", now);
+                openTk = { ...ticket, user_tg_id: fromId, user_name: uName, user_username: uUser };
             }
 
             if (openTk.id) {
@@ -1844,7 +1892,7 @@ ${text}
                     ? body.sharedSlots.filter(s => ["breakfast", "lunch", "snack", "dinner"].includes(s))
                     : ["dinner"];
                 const famId = crypto.randomUUID();
-                const code = randomCode(6);
+                const code = crypto.randomUUID();
 
                 await db.prepare(`
                     INSERT INTO families (id, name, invite_code, owner_tg_id, shared_slots_json, coop_streak, created_at)
@@ -1874,34 +1922,23 @@ ${text}
                     return jsonRes({ error: "Слишком много попыток ввода кода. Попробуй через 5 минут." }, 429, _activeCorsHeaders, { "Retry-After": String(rl.retryAfter) });
                 }
                 const code = String(body.inviteCode || "").trim().toUpperCase().replace(/^FAM_/, "");
-                if (!code || code.length < 4) return jsonRes({ error: "Неверный код приглашения" }, 400);
+                if (!/^[0-9A-F]{16}$/.test(code)) return jsonRes({ error: "Неверный код приглашения" }, 400);
 
-                const fam = await db.prepare(`SELECT * FROM families WHERE invite_code = ?`).bind(code).first();
-                if (!fam) return jsonRes({ error: "Семья по этому коду не найдена" }, 404);
-
-                const prev = await getUserFamilyRow(db, tgUser.id);
-                if (prev && prev.id !== fam.id) {
-                    return jsonRes({ error: "Сначала выйди из текущей семьи, чтобы вступить в новую" }, 409);
-                }
-
-                const countRow = await db.prepare(`SELECT COUNT(*) AS c FROM family_members WHERE family_id = ?`).bind(fam.id).first();
-                if (!prev && (countRow?.c || 0) >= 4) {
-                    return jsonRes({ error: "В семье уже максимум участников (4)" }, 409);
-                }
-
-                if (!prev) {
-                    await db.prepare(`
-                        INSERT INTO family_members (family_id, tg_id, first_name, username, role, daily_kcal, meals_count, preferences_text, streak_days, share_wins, joined_at, updated_at)
-                        VALUES (?, ?, ?, ?, 'member', ?, ?, ?, ?, 1, ?, ?)
-                    `).bind(
-                        fam.id, tgUser.id, tgUser.first_name, tgUser.username,
-                        Math.max(1000, Math.min(6000, Number(body.dailyKcal) || 2000)),
-                        Number(body.mealsCount) || 4,
-                        String(body.preferencesText || "").slice(0, 200),
-                        Number(body.streakDays) || 0,
-                        now, now
-                    ).run();
-
+                const fam = await db.prepare(`SELECT f.* FROM family_invites i JOIN families f ON f.id=i.family_id
+                    WHERE i.code=? AND i.expires_at>?`).bind(code, now).first();
+                if (!fam) return jsonRes({ error: "Приглашение недействительно" }, 404);
+                const countRow = await db.prepare("SELECT COUNT(*) AS c FROM family_members WHERE family_id = ?").bind(fam.id).first();
+                if (countRow.c >= 4) return jsonRes({ error: "В семье уже 4 человека" }, 409);
+                const [joined] = await db.batch([
+                    db.prepare(`INSERT INTO family_members(family_id,tg_id,first_name,username,role,joined_at,updated_at)
+                        SELECT family_id,?,?,?,role,?,? FROM family_invites WHERE code=? AND expires_at>?
+                        AND NOT EXISTS (SELECT 1 FROM family_members WHERE tg_id=?)
+                        AND (SELECT COUNT(*) FROM family_members WHERE family_id=?)<4`)
+                        .bind(tgUser.id, tgUser.first_name, tgUser.username, now, now, code, now, tgUser.id, fam.id),
+                    db.prepare("DELETE FROM family_invites WHERE code=? AND changes()=1").bind(code)
+                ]);
+                if (!joined.meta.changes) return jsonRes({ error: "Не удалось вступить в семью. Проверь приглашение и состав семьи." }, 409);
+                {
                     // Нико уведомляет владельца о новом участнике
                     await sendTelegramMessage(
                         env,
@@ -1918,16 +1955,41 @@ ${text}
             const myFam = await getUserFamilyRow(db, tgUser.id);
             if (!myFam) return jsonRes({ error: "Ты не состоишь в семье" }, 404);
 
-            // POST /family/leave
-            if (path === "/family/leave" && request.method === "POST") {
-                await db.prepare(`DELETE FROM family_members WHERE family_id = ? AND tg_id = ?`).bind(myFam.id, tgUser.id).run();
-                const left = await db.prepare(`SELECT tg_id FROM family_members WHERE family_id = ? ORDER BY joined_at ASC LIMIT 1`).bind(myFam.id).first();
-                if (!left) {
-                    await db.prepare(`DELETE FROM families WHERE id = ?`).bind(myFam.id).run();
-                } else if (myFam.owner_tg_id === tgUser.id) {
-                    await db.prepare(`UPDATE families SET owner_tg_id = ? WHERE id = ?`).bind(left.tg_id, myFam.id).run();
-                    await db.prepare(`UPDATE family_members SET role = 'owner' WHERE family_id = ? AND tg_id = ?`).bind(myFam.id, left.tg_id).run();
+            if (myFam.my_role === "shopper_only" && path !== "/family/leave" && path !== "/family/grocery/sync") {
+                return jsonRes({ error: "Доступен только список покупок" }, 403);
+            }
+            if (path === "/family/invite" || path === "/family/revoke-invite") {
+                if (request.method !== "POST" || myFam.owner_tg_id !== tgUser.id) return jsonRes({ error: "Только владелец семьи" }, 403);
+                if (path === "/family/invite") {
+                    if (!["shopper_only", "member"].includes(body.role)) return jsonRes({ error: "Выбери роль" }, 400);
+                    const code = crypto.randomUUID().replaceAll("-", "").slice(0, 16).toUpperCase();
+                    await db.prepare(`INSERT INTO family_invites(family_id,code,role,expires_at)
+                        SELECT id,?,?,? FROM families WHERE id=? AND owner_tg_id=?
+                        ON CONFLICT(family_id,role) DO UPDATE SET code=excluded.code, expires_at=excluded.expires_at`)
+                        .bind(code, body.role, now + 86400000, myFam.id, tgUser.id).run();
+                } else {
+                    await db.prepare("DELETE FROM family_invites WHERE family_id=? AND code=?")
+                        .bind(myFam.id, String(body.inviteCode || "")).run();
                 }
+                return jsonRes({ family: await buildFamilySnapshot(db, myFam.id, tgUser.id, botUser) });
+            }
+            if (path === "/family/guest-portions" && request.method === "POST") {
+                const saved = await savePortion(db, myFam.id, tgUser.id, body, now);
+                if (saved === null) return jsonRes({ code: "meal_changed", error: "Блюдо изменилось. Обнови меню." }, 409);
+                if (!saved) return jsonRes({ error: "Проверь дату, блюдо и вес порции" }, 400);
+                return jsonRes({ family: await buildFamilySnapshot(db, myFam.id, tgUser.id, botUser) });
+            }
+            if (path === "/family/leave" && request.method === "POST") {
+                await db.batch([
+                    db.prepare("DELETE FROM family_members WHERE family_id=? AND tg_id=?").bind(myFam.id, tgUser.id),
+                    db.prepare(`UPDATE families SET owner_tg_id=(SELECT tg_id FROM family_members WHERE family_id=? AND role='member'
+                        ORDER BY joined_at,tg_id LIMIT 1) WHERE id=? AND owner_tg_id=?
+                        AND EXISTS (SELECT 1 FROM family_members WHERE family_id=? AND role='member')`)
+                        .bind(myFam.id, myFam.id, tgUser.id, myFam.id),
+                    db.prepare("UPDATE family_members SET role='owner' WHERE family_id=? AND tg_id=(SELECT owner_tg_id FROM families WHERE id=?)")
+                        .bind(myFam.id, myFam.id),
+                    db.prepare("DELETE FROM families WHERE id=? AND owner_tg_id=?").bind(myFam.id, tgUser.id)
+                ]);
                 return jsonRes({ family: null });
             }
 
@@ -1943,6 +2005,9 @@ ${text}
 
             // POST /family/settings
             if (path === "/family/settings" && request.method === "POST") {
+                if (body.myRole != null || ((body.name || body.sharedSlots) && myFam.owner_tg_id !== tgUser.id)) {
+                    return jsonRes({ error: "Изменить состав семьи может владелец" }, 403);
+                }
                 if (body.name && myFam.owner_tg_id === tgUser.id) {
                     await db.prepare(`UPDATE families SET name = ? WHERE id = ?`).bind(String(body.name).trim().slice(0, 32), myFam.id).run();
                 }
@@ -1954,10 +2019,6 @@ ${text}
                     await db.prepare(`UPDATE family_members SET share_wins = ?, updated_at = ? WHERE family_id = ? AND tg_id = ?`)
                         .bind(body.shareWins ? 1 : 0, now, myFam.id, tgUser.id).run();
                 }
-                if (body.myRole && ["member", "shopper_only"].includes(body.myRole) && myFam.owner_tg_id !== tgUser.id) {
-                    await db.prepare(`UPDATE family_members SET role = ?, updated_at = ? WHERE family_id = ? AND tg_id = ?`)
-                        .bind(body.myRole, now, myFam.id, tgUser.id).run();
-                }
                 const snap = await buildFamilySnapshot(db, myFam.id, tgUser.id, botUser);
                 return jsonRes({ family: snap });
             }
@@ -1968,7 +2029,7 @@ ${text}
                 const mealsCount = Number(body.mealsCount) || 4;
                 const prefs = String(body.preferencesText || "").slice(0, 200);
                 const streak = Number(body.streakDays) || 0;
-                const contrib = Array.isArray(body.groceryContrib) ? body.groceryContrib.slice(0, 120) : [];
+                const contrib = groceryRows(body.groceryContrib).slice(0, 120);
                 const dayDoneDate = body.todayCompleted ? getTodayDateStr() : "";
 
                 await db.prepare(`
@@ -2056,10 +2117,17 @@ ${text}
 
             // POST /family/vote/start
             if (path === "/family/vote/start" && request.method === "POST") {
-                const dayIndex = Math.max(0, Math.min(6, Number(body.dayIndex) || 0));
+                const dayIndex = body.dayIndex;
                 const slotKey = String(body.slotKey || "dinner");
-                const candidates = Array.isArray(body.candidates) ? body.candidates.slice(0, 5) : [];
-                if (candidates.length < 2) return jsonRes({ error: "Нужно минимум 2 варианта блюд" }, 400);
+                const candidates = body.candidates;
+                if (!Number.isInteger(dayIndex)||dayIndex<0||dayIndex>6||slotKey!=="dinner"||
+                    !safeJsonParse(myFam.shared_slots_json,[]).includes(slotKey)||
+                    !Array.isArray(candidates)||candidates.length!==2||
+                    candidates.some(c=>typeof c?.recipe_id!=="string"||!c.recipe_id.trim()||c.recipe_id.length>120||
+                        typeof c.title_ru!=="string"||!c.title_ru.trim()||c.title_ru.length>140)||
+                    candidates[0].recipe_id===candidates[1].recipe_id) {
+                    return jsonRes({error:"Нужны два разных блюда для общего ужина"},400);
+                }
 
                 await db.prepare(`UPDATE family_dinner_votes SET status = 'applied' WHERE family_id = ? AND status = 'open'`).bind(myFam.id).run();
                 const voteId = crypto.randomUUID();
@@ -2068,7 +2136,7 @@ ${text}
                     VALUES (?, ?, ?, ?, 'open', ?, '{}', ?, ?, ?)
                 `).bind(voteId, myFam.id, dayIndex, slotKey, JSON.stringify(candidates), tgUser.id, now, now).run();
 
-                const others = await db.prepare(`SELECT tg_id FROM family_members WHERE family_id = ? AND tg_id != ?`).bind(myFam.id, tgUser.id).all();
+                const others = await db.prepare(`SELECT tg_id FROM family_members WHERE family_id = ? AND role != 'shopper_only' AND tg_id != ?`).bind(myFam.id, tgUser.id).all();
                 for (const r of (others.results || [])) {
                     await sendTelegramMessage(
                         env,
@@ -2085,17 +2153,22 @@ ${text}
             if (path === "/family/vote/cast" && request.method === "POST") {
                 const voteId = String(body.voteId || "");
                 const recipeId = String(body.recipeId || "");
-                const score = [-1, 1, 2].includes(Number(body.score)) ? Number(body.score) : 1;
+                const score = Number(body.score);
+                if(![-1,1,2].includes(score))return jsonRes({error:"Проверьте оценку"},400);
 
                 const voteRow = await db.prepare(`SELECT * FROM family_dinner_votes WHERE id = ? AND family_id = ?`).bind(voteId, myFam.id).first();
                 if (!voteRow) return jsonRes({ error: "Голосование не найдено" }, 404);
 
-                const votes = safeJsonParse(voteRow.votes_json, {});
-                if (!votes[String(tgUser.id)]) votes[String(tgUser.id)] = {};
-                votes[String(tgUser.id)][recipeId] = score;
-
-                await db.prepare(`UPDATE family_dinner_votes SET votes_json = ?, updated_at = ? WHERE id = ?`)
-                    .bind(JSON.stringify(votes), now, voteId).run();
+                const candidates = safeJsonParse(voteRow.candidates_json, []);
+                if (!candidates.some(c => (c.recipe_id ?? c.recipeId) === recipeId)) {
+                    return jsonRes({ error: "Такого блюда нет в голосовании" }, 400);
+                }
+                // JSON patch обновляет голос одного участника, сохраняя параллельные голоса.
+                const update = await db.prepare(`
+                    UPDATE family_dinner_votes SET votes_json = json_patch(votes_json, ?), updated_at = ?
+                    WHERE id = ? AND family_id = ? AND status = 'open'
+                `).bind(JSON.stringify({ [tgUser.id]: { [recipeId]: score } }), now, voteId, myFam.id).run();
+                if (!update.meta.changes) return jsonRes({ error: "Голосование завершено" }, 409);
 
                 const snap = await buildFamilySnapshot(db, myFam.id, tgUser.id, botUser);
                 return jsonRes({ family: snap });
@@ -2105,21 +2178,39 @@ ${text}
             if (path === "/family/vote/apply" && request.method === "POST") {
                 const voteId = String(body.voteId || "");
                 const winnerRecipeId = String(body.recipeId || "");
-                const winnerTitle = String(body.dishTitle || "").slice(0, 140);
 
                 const voteRow = await db.prepare(`SELECT * FROM family_dinner_votes WHERE id = ? AND family_id = ?`).bind(voteId, myFam.id).first();
                 if (!voteRow) return jsonRes({ error: "Голосование не найдено" }, 404);
 
-                await db.prepare(`UPDATE family_dinner_votes SET status = 'applied', updated_at = ? WHERE id = ?`).bind(now, voteId).run();
-                await db.prepare(`
-                    INSERT INTO family_shared_meals (family_id, day_index, slot_key, recipe_id, dish_title, updated_by, updated_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?)
-                    ON CONFLICT(family_id, day_index, slot_key) DO UPDATE SET
-                        recipe_id = excluded.recipe_id,
-                        dish_title = excluded.dish_title,
-                        updated_by = excluded.updated_by,
-                        updated_at = excluded.updated_at
-                `).bind(myFam.id, voteRow.day_index, voteRow.slot_key, winnerRecipeId, winnerTitle, tgUser.id, now).run();
+                if (voteRow.status !== "open") return jsonRes({ error: "Голосование завершено" }, 409);
+                const candidates = safeJsonParse(voteRow.candidates_json, []);
+                const winner = candidates.find(c => (c.recipe_id ?? c.recipeId) === winnerRecipeId);
+                if (!winner) return jsonRes({ error: "Такого блюда нет в голосовании" }, 400);
+                const ballots=Object.values(safeJsonParse(voteRow.votes_json,{}));
+                const points=c=>ballots.reduce((sum,b)=>sum+(Number(b?.[c.recipe_id??c.recipeId])||0),0);
+                const best=points(winner);
+                if(best<=0||candidates.some(c=>c!==winner&&points(c)>=best)||
+                    !safeJsonParse(myFam.shared_slots_json,[]).includes(voteRow.slot_key)){
+                    return jsonRes({error:"Проверьте результат голосования"},409);
+                }
+                const winnerTitle = String(winner.title_ru || winner.dishTitle || "").slice(0, 140);
+
+                // D1 выполняет batch одной транзакцией. Повтор не меняет уже выбранный ужин.
+                const [, closed] = await db.batch([
+                    db.prepare(`
+                        INSERT INTO family_shared_meals (family_id, day_index, slot_key, recipe_id, dish_title, updated_by, updated_at)
+                        SELECT family_id, day_index, slot_key, ?, ?, ?, ? FROM family_dinner_votes
+                        WHERE id = ? AND family_id = ? AND status = 'open' AND votes_json = ?
+                        ON CONFLICT(family_id, day_index, slot_key) DO UPDATE SET
+                            recipe_id = excluded.recipe_id, dish_title = excluded.dish_title,
+                            updated_by = excluded.updated_by, updated_at = excluded.updated_at
+                    `).bind(winnerRecipeId, winnerTitle, tgUser.id, now, voteId, myFam.id, voteRow.votes_json),
+                    db.prepare(`
+                        UPDATE family_dinner_votes SET status = 'applied', updated_at = ?
+                        WHERE id = ? AND family_id = ? AND status = 'open' AND votes_json = ?
+                    `).bind(now, voteId, myFam.id, voteRow.votes_json)
+                ]);
+                if (!closed.meta.changes) return jsonRes({ error: "Голосование изменилось. Обновите результаты." }, 409);
 
                 const snap = await buildFamilySnapshot(db, myFam.id, tgUser.id, botUser);
                 return jsonRes({ family: snap });
@@ -2127,12 +2218,22 @@ ${text}
 
             // POST /family/grocery/sync (галочки, срочные товары, статус «Я в магазине»)
             if (path === "/family/grocery/sync" && request.method === "POST") {
+                if (body.expectedFamilyId != null && String(body.expectedFamilyId) !== String(myFam.id)) {
+                    return jsonRes({ code: "family_scope_changed", error: "Семейный список изменился. Обнови его и повтори." }, 409);
+                }
+                if ((body.toggleCheck || body.toggleUrgentId) && body.expectedFamilyId !== myFam.id) {
+                    return jsonRes({ code: "family_scope_changed", error: "Обнови семейный список" }, 409);
+                }
+                const actions = [body.toggleCheck, body.toggleUrgentId, body.clearChecks, body.addUrgent, typeof body.inStore === "boolean"];
+                if ((myFam.my_role === "shopper_only" && (!(body.toggleCheck || body.toggleUrgentId) || body.addUrgent || body.clearChecks || body.inStore != null))
+                    || (body.clearChecks && myFam.owner_tg_id !== tgUser.id)) return jsonRes({ error: "Нет доступа" }, 403);
+                if (actions.filter(Boolean).length !== 1) return jsonRes({ error: "Выбери одно действие" }, 400);
                 if (typeof body.inStore === "boolean") {
                     const ts = body.inStore ? now : 0;
                     await db.prepare(`UPDATE family_members SET in_store_since = ?, updated_at = ? WHERE family_id = ? AND tg_id = ?`)
                         .bind(ts, now, myFam.id, tgUser.id).run();
                     if (body.inStore) {
-                        const others = await db.prepare(`SELECT tg_id FROM family_members WHERE family_id = ? AND tg_id != ?`).bind(myFam.id, tgUser.id).all();
+                        const others = await db.prepare(`SELECT tg_id FROM family_members WHERE family_id = ? AND role != 'shopper_only' AND tg_id != ?`).bind(myFam.id, tgUser.id).all();
                         for (const r of (others.results || [])) {
                             await sendTelegramMessage(
                                 env,
@@ -2143,23 +2244,25 @@ ${text}
                     }
                 }
 
-                if (body.toggleCheck && body.itemKey) {
-                    const key = String(body.itemKey).slice(0, 120);
-                    const checked = body.checked ? 1 : 0;
-                    await db.prepare(`
-                        INSERT INTO family_grocery_checks (family_id, item_key, checked, actor_tg_id, actor_name, updated_at)
-                        VALUES (?, ?, ?, ?, ?, ?)
-                        ON CONFLICT(family_id, item_key) DO UPDATE SET
-                            checked = excluded.checked,
-                            actor_tg_id = excluded.actor_tg_id,
-                            actor_name = excluded.actor_name,
-                            updated_at = excluded.updated_at
-                    `).bind(myFam.id, key, checked, tgUser.id, tgUser.first_name, now).run();
+                if (body.toggleCheck || body.toggleUrgentId) {
+                    if(myFam.my_role==="shopper_only"&&body.toggleUrgentId){
+                        const alias=/^u_(\d+)_(\d+)$/.exec(body.toggleUrgentId);
+                        const row=alias&&await db.prepare("SELECT id FROM family_grocery_urgent WHERE family_id=? AND rowid=? AND created_at=?")
+                            .bind(myFam.id,alias[1],alias[2]).first();
+                        if(!row)return jsonRes({code:"grocery_conflict",error:"Товар больше не доступен"},409);
+                        body.toggleUrgentId=row.id;
+                    }
+                    const status = await applyCheck(db, myFam.id, tgUser, body, now);
+                    if (status === 400) return jsonRes({ error: "Проверь товар и версию списка" }, 400);
+                    if (status === 409) return jsonRes({ code: "grocery_conflict", error: "Отметка изменилась. Обнови список.",
+                        family: await buildFamilySnapshot(db, myFam.id, tgUser.id, botUser) }, 409);
                 }
-
                 if (body.clearChecks) {
-                    await db.prepare(`DELETE FROM family_grocery_checks WHERE family_id = ?`).bind(myFam.id).run();
-                    await db.prepare(`DELETE FROM family_grocery_urgent WHERE family_id = ? AND checked = 1`).bind(myFam.id).run();
+                    await db.batch([
+                        db.prepare("UPDATE family_check_versions SET version=version+1 WHERE family_id=?").bind(myFam.id),
+                        db.prepare("DELETE FROM family_grocery_checks WHERE family_id=?").bind(myFam.id),
+                        db.prepare("DELETE FROM family_grocery_urgent WHERE family_id=? AND checked=1").bind(myFam.id)
+                    ]);
                 }
 
                 if (body.addUrgent && body.name) {
@@ -2185,13 +2288,6 @@ ${text}
                     }
                 }
 
-                if (body.toggleUrgentId) {
-                    await db.prepare(`
-                        UPDATE family_grocery_urgent SET checked = ?, updated_at = ?
-                        WHERE id = ? AND family_id = ?
-                    `).bind(body.checked ? 1 : 0, now, String(body.toggleUrgentId), myFam.id).run();
-                }
-
                 const snap = await buildFamilySnapshot(db, myFam.id, tgUser.id, botUser);
                 return jsonRes({ family: snap });
             }
@@ -2200,13 +2296,27 @@ ${text}
             if (path === "/family/notify/dinner-ready" && request.method === "POST") {
                 const dishTitle = String(body.dishTitle || "Общий ужин").slice(0, 140);
                 const portions = Array.isArray(body.portions) ? body.portions.slice(0, 6) : [];
-                const famMembersRes = await db.prepare(`SELECT tg_id FROM family_members WHERE family_id = ?`).bind(myFam.id).all();
+                const famMembersRes = await db.prepare(`SELECT tg_id FROM family_members WHERE family_id = ? AND role != 'shopper_only'`).bind(myFam.id).all();
                 const allowedMemberIds = new Set((famMembersRes.results || []).map(r => Number(r.tg_id)));
                 let sent = 0;
 
+                let duplicate = false;
+                let failed = false;
+                const day = getTodayDateStr();
+                const dishKey = await sha256Hex(dishTitle);
                 for (const p of portions) {
                     const targetId = Number(p.tgId);
                     if (!targetId || targetId === tgUser.id || !allowedMemberIds.has(targetId)) continue;
+                    const id = `dinner:${myFam.id}:${tgUser.id}:${targetId}:${day}:${dishKey}`;
+                    const claim = await db.prepare(`
+                        INSERT OR IGNORE INTO family_achievement_pushes
+                            (id, family_id, actor_tg_id, recipient_tg_id, event_type, date_str, created_at)
+                        VALUES (?, ?, ?, ?, 'dinner_ready', ?, ?)
+                    `).bind(id, myFam.id, tgUser.id, targetId, day, now).run();
+                    if (!claim.meta.changes) {
+                        duplicate = true;
+                        continue;
+                    }
                     const safeGrams = Math.max(0, Math.min(3000, Math.round(Number(p.grams) || 0)));
                     const safePct = Math.max(0, Math.min(100, Math.round(Number(p.pct) || 0)));
                     const portionText = safeGrams ? `Твоя порция — <b>${safeGrams} г</b> (${safePct}%).` : "";
@@ -2217,8 +2327,13 @@ ${text}
                         { inline_keyboard: [[{ text: "Сказать спасибо", callback_data: `thx:${tgUser.id}:dinner` }]] }
                     );
                     if (ok) sent++;
+                    else {
+                        failed = true;
+                        await db.prepare(`DELETE FROM family_achievement_pushes WHERE id = ?`).bind(id).run();
+                    }
                 }
-                return jsonRes({ ok: true, sent });
+                if (failed) return jsonRes({ error: "Не все получили уведомление. Повторите отправку." }, 503);
+                return jsonRes({ ok: true, sent, duplicate });
             }
 
             // POST /family/notify/achievement

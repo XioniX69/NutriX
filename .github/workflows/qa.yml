@@ -1,0 +1,25 @@
+name: NutriX QA
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NUTRIX_BROWSER_CHANNEL: chromium
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Install Chromium and Linux dependencies
+        run: npx playwright-core install --with-deps chromium
+      - name: Run the same QA gate as local development
+        run: npm run qa

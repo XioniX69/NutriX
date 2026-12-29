@@ -59,7 +59,7 @@ export const GOALS_V4 = [
     { val: "healthy",  title: "Просто здоровое питание", sub: "Сбалансированный рацион, энергия и полезные жиры без строгих диет" },
     { val: "cut",      title: "Похудение / Сушка",       sub: "Умеренный дефицит −15…22% и высокий белок для защиты мышц" },
     { val: "maintain", title: "Поддержание формы",       sub: "Ровный баланс калорий для стабильного веса и рекомпозиции" },
-    { val: "bulk",     title: "Набор мышечной массы",    sub: "Контролируемый профицит +10…15% для качественного роста мышц" }
+    { val: "bulk",     title: "Набор мышечной массы",    sub: "При расчёте прибавим к расходу энергии 8% или 13% в зависимости от замеров" }
 ];
 
 export const APPETITE_LEVELS = {
@@ -579,16 +579,6 @@ export function palToActivityScore(pal) {
     return Math.max(1, Math.min(10, Number((1 + ((p - 1.20) / 0.80) * 9).toFixed(1))));
 }
 
-export function computePrecisionScore(u) {
-    let s = 72;
-    const sports = getUserSportTypes(u);
-    if (sports.length) s += 3;
-    if (u?.preferencesText?.trim()) s += 3;
-    if (u?.bodyFatPct) s += 9;
-    if (u?.leanBodyMass) s += 8;
-    if (u?.waistCm) s += 4;
-    return Math.min(99, s);
-}
 
 export function calculateTargets(user) {
     const bounded = (value, min, max, fallback) => Number.isFinite(Number(value)) && Number(value) > 0 ? Math.max(min, Math.min(max, Number(value))) : fallback;
@@ -656,7 +646,7 @@ export function calculateTargets(user) {
 
     return {
         bmr, tdee, dailyKcal: exactKcal, protein, fat, carbs,
-        formulaName, precisionScore: computePrecisionScore(user),
+        formulaName,
         derivedLbm, derivedBf,
         goalFactorPct: Math.round((goalFactor - 1) * 100),
         proteinPerKg: (protein / weight).toFixed(1),

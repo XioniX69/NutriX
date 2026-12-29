@@ -44,8 +44,8 @@ function makeStatefulMockDb(seed = {}) {
                 bind(...args) {
                     return {
                         async first() {
-                            if (s.includes("FROM families WHERE invite_code")) {
-                                return state.families.find(f => f.invite_code === args[0]) || null;
+                            if (s.includes("FROM family_invites i JOIN families f")) {
+                                return args[0]==="ABCDEF0123456789"?state.families[0]:null;
                             }
                             if (s.includes("JOIN families f") && s.includes("WHERE m.tg_id")) {
                                 const m = state.family_members.find(x => Number(x.tg_id) === Number(args[0]));
@@ -214,7 +214,7 @@ test("1. Family member cap is 4: blocks 5th member with 409", async () => {
             "X-Telegram-Init-Data": fifthInit,
             "Content-Type": "application/json"
         },
-        body: JSON.stringify({ inviteCode: "JOIN42" })
+        body: JSON.stringify({ inviteCode: "ABCDEF0123456789" })
     }), env);
     assert.equal(res.status, 409);
     const body = await res.json();
@@ -483,7 +483,32 @@ test("7. Yearly PRO plan: returns 1190 RUB / 790 Stars savings and grants 365 da
     }
 });
 
-test("8. Weekly Niko AI Digest computes adherence, protein gap, hardest day & 2 tailored actions", async () => {
+test("weekly summary compares logged days to their own targets and ignores missing or future observations",async()=>{
+    const {computeWeeklyNikoDigest,weightRecords}=await import("../src/smartTools.js");
+    const {formatDateYmd}=await import("../src/math.js");
+    const day=i=>{const d=new Date();d.setDate(d.getDate()+i);return formatDateYmd(d)};
+    const history={
+        [day(-1)]:{eatenKcal:2000,goalKcal:2000,p:80,targetProtein:80},
+        [day(-3)]:{eatenKcal:1800,goalKcal:1800,p:110,targetProtein:110}
+    };
+    const d=computeWeeklyNikoDigest(history,[],{dailyKcal:2600,protein:175},{weight:80,targetWeight:75});
+    assert.equal(d.goalKcal,1900);
+    assert.equal(d.kcalAdherencePct,100);
+    assert.equal(d.proteinGapG,0);
+    assert.equal(d.weightDeltaKg,null);
+    assert.doesNotMatch(d.etaText,/через|недел|достигнете/);
+    const weights=weightRecords({weightHistory:[{date:day(-20),weight:90},{date:day(-1),weight:70}],
+        checkIns:[{date:day(-1),weight:80},{date:day(-4),weight:81},{date:day(1),weight:59}]});
+    assert.deepEqual(weights.map(w=>w.weight),[90,81,80]);
+    const report=computeWeeklyNikoDigest(history,weights);
+    assert.equal(report.weightDeltaKg,-1);
+    assert.equal(report.weightCount,2);
+    const empty=computeWeeklyNikoDigest();
+    assert.equal(empty.actions.length,0);
+    assert.equal(empty.hardestDay,null);
+});
+
+test("8. Weekly Niko Digest computes adherence, protein gap, hardest day & 2 tailored actions", async () => {
     const { computeWeeklyNikoDigest } = await import("../src/smartTools.js");
     const fmt = (dt) => `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
     const now = new Date();
@@ -821,5 +846,32 @@ test('public AI routes: auth, photo confirmation, safety checks and provider cal
         assert.equal(sent.length,3);
         assert.ok(sent.every(payload => JSON.stringify(payload).includes('323-ФЗ')));
         assert.ok(sent.every(payload => !JSON.stringify(payload).includes(init)));
+    } finally { globalThis.fetch = realFetch; }
+});
+
+test('photo estimates preserve small portions and measured zero, reject incomplete or impossible input', async () => {
+    const db = makeStatefulMockDb({ user_subscriptions: { 888: {pro_until: Date.now()+86400000, source:'paid'} } });
+    const env = makeEnv(db);
+    const init = makeSignedInitData({id:888});
+    const headers = {Origin:'https://xionix69.github.io','X-Telegram-Init-Data':init,'Content-Type':'application/json'};
+    const jpeg = 'data:image/jpeg;base64,' + Buffer.concat([Buffer.from([0xff,0xd8,0xff,0xe0,0,16,0x4a,0x46,0x49,0x46,0,1]), Buffer.alloc(64), Buffer.from([0xff,0xd9])]).toString('base64');
+    const request = () => new Request('https://nutrix.workers.dev/ai/photo',{method:'POST',headers,body:JSON.stringify({image_base64:jpeg,external_ai_confirmed:true})});
+    const realFetch = globalThis.fetch;
+    let nutrients;
+    globalThis.fetch = async () => new Response(JSON.stringify({ choices:[{message:{content:JSON.stringify(nutrients)}}] }),{status:200});
+    const values = row => [row.grams,row.kcal,row.protein,row.fat,row.carbs];
+    try {
+        nutrients = { grams:7.5,kcal:2.5,protein:0.2,fat:0,carbs:0.4 };
+        let response = await worker.fetch(request(),env);
+        assert.equal(response.status,200);
+        assert.deepEqual(values(await response.json()), values(nutrients));
+        nutrients = { grams:15,kcal:0,protein:0,fat:0,carbs:0 };
+        response = await worker.fetch(request(),env);
+        assert.equal(response.status,200);
+        assert.deepEqual(values(await response.json()), values(nutrients));
+        for (const bad of [{kcal:false},{protein:null},{protein:2,kcal:0},{grams:5,kcal:50},{grams:10,kcal:30,carbs:12}]) {
+            nutrients = { grams:15,kcal:0,protein:0,fat:0,carbs:0,...bad };
+            assert.ok((await worker.fetch(request(),env)).status >= 400, JSON.stringify(bad));
+        }
     } finally { globalThis.fetch = realFetch; }
 });

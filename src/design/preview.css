@@ -1,4 +1,8 @@
 @import "./niko.css";
+#nx-week-hint:not([hidden]){display:flex;align-items:center;gap:6px;margin-block:6px}
+#nx-week-hint button{min-height:44px;white-space:normal}
+#nx-week-hint .btn-small{flex:1}
+#nx-week-hint .text-btn{width:44px;font-size:23px}
 /* Интерактивный просмотр и сборка redesign. Цвета согласованы с разделом «Детали». */
 :root.dt-preview {
   --nx-bg:#101011;--nx-surface:#1d1d1f;--nx-surface-2:#2b2b2d;--nx-text:#f6f6f6;

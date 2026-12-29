@@ -238,7 +238,7 @@ export function openWeekSheet(view){
     }
     async function weekly(tool){
         const {showWeeklyTool}=await import("./weeklyViews.js");
-        if(dialog.open) showWeeklyTool(tool,{root,week,page,button,note,title,select,save,plans,go});
+        if(dialog.open) showWeeklyTool(tool,{root,week,page,button,note,title,select,save,plans,go,close});
     }
     function plans(){
         page("Планы и повторы");
@@ -288,6 +288,7 @@ export function openWeekSheet(view){
         }
         button("Моя обычная неделя",()=>weekly("routine"));
         button("Готовлю дважды",()=>weekly("kitchen"));
+        button("Напоминания",()=>weekly("reminders"));
         button("Поделиться меню",()=>share("menu"));
     }
     function nextMeal(mode){
@@ -380,7 +381,7 @@ export function openWeekSheet(view){
     syncTelegramBackButton(true);
     try{
         const open={meal:mealPage,fast:compare,cook:cooking,plans,today:todayPage,demo,share:()=>share("shopping"),story:()=>story().catch(failed)};
-        if(view==="prices"||view==="family") weekly(view).catch(failed);
+        if(["prices","family","stock","breakfast","reminders"].includes(view)) weekly(view).catch(failed);
         else open[view]();
     }catch(e){failed(e);}
 }

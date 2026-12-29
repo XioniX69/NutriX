@@ -1,4 +1,5 @@
 import { groceryIdentity } from "./groceryLedger.js";
+import { renderWeekHint, finishHint } from "./weekHints.js";
 import { setGroceryPurchase, getGroceryPurchaseRow } from "./planner.js";
 import { USDA_REFERENCE, scaleUsdaReference } from "./usda-reference.js";
 import { findPlanConflicts } from "./plan-conflicts.js";
@@ -1397,6 +1398,7 @@ function swapChosenMeal(cur, idx, keepsWeeklyPin) {
         return;
     }
 
+    if (replaced.slotKey === "breakfast" && !replaced.isExtra && store.selectedDayIndex === getTodayDayIndex()+1) finishHint("breakfast");
     rebuildGroceryList();
     saveState();
     if (!replaced.isCustom && isSlotSharedInFamily(replaced.slotKey)) {
@@ -1574,6 +1576,7 @@ function formatPlanTargetSummary({ planned, goal }, meals) {
 
 export function renderHomeOverview() {
     if (!appState.user) return;
+    renderWeekHint();
     const todayIdx = getTodayDayIndex();
     const stats = getDayNutritionStats(todayIdx);
 

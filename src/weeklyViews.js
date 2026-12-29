@@ -4,8 +4,10 @@ import {getGroceryRangeLabel,previewGroceries} from "./planner.js";
 import {isFamilyActive,familyStore,toggleEatingOutApi,setGuestPortionsApi,FAMILY_SLOT_LABELS,isSlotSharedInFamily} from "./family.js";
 import {compareGroceries} from "./dayChange.js";
 import {add,check,fold} from "./mealControls.js";
-import {shortDate,dateOf,preferences} from "./weekActions.js";
-import {guestOrder,familyWeek,copyDinner,copySharedMenu,routinePreview,commitRoutine,kitchenPlan,cookingResult,priceReport,gear} from "./weeklyTools.js";
+import {parseReceipt,verifiedPrices} from "./receiptDraft.js";
+import {shortDate,dateOf,preferences,repeatBreakfast,allowed} from "./weekActions.js";
+import {dueHint,finishHint,renderWeekHint,stockChoices,tomorrowBreakfast} from "./weekHints.js";
+import {guestOrder,familyWeek,sharedCooking,divideDish,copyDinner,copySharedMenu,routinePreview,commitRoutine,kitchenPlan,cookingResult,priceReport,gear} from "./weeklyTools.js";
 
 const days=["Пн","Вт","Ср","Чт","Пт","Сб","Вс"];
 const label=i=>days[i]+" · "+shortDate(i);
@@ -18,7 +20,7 @@ function input(parent,text,type="number"){
     return node;
 }
 export function showWeeklyTool(tool,ui){
-    const {root,week,page,button,note,title,select,save,plans}=ui;
+    const {root,week,page,button,note,title,select,save,plans,go,close}=ui;
     const tools=preferences();
     const familyId=familyStore.family?.id;
     if(familyId)root.closest("dialog").dataset.family="true";
@@ -31,6 +33,45 @@ export function showWeeklyTool(tool,ui){
         if(!changes.length){note("Список покупок не изменился.");return;}
         const detail=fold(root,"Покупки до воскресенья"+(rub==null?" · нет всех цен":" · "+(rub>0?"+":"")+rub+" ₽"));
         for(const c of changes)add(detail,"p",c.name+" · "+(c.grams===0?"фасовка без изменений":(c.grams>0?"+":"")+c.grams+" г"));
+    }
+    function cookTogether(row){
+        current();
+        const dish=sharedCooking(row);
+        page("Готовить вместе");
+        title(row.name);
+        note(label(row.day)+" · на всех ≈ "+(row.grams+row.extra)+" г");
+        const base=fold(root,"Продукты и приготовление");
+        for(const i of dish.ingredients)add(base,"p",i.name+" · "+i.weight+" г");
+        for(const [i,step] of dish.steps.entries())add(base,"p",(i+1)+". "+step);
+        const total=input(root,"Вес готового блюда без посуды, г");
+        total.value=String(row.grams+row.extra);
+        total.min=1;total.step=1;total.inputMode="numeric";
+        const edits=fold(root,"Доли и подача");
+        add(edits,"small","Вес порций задаёт пропорции. Изменения действуют только для этой подачи.");
+        const fields=dish.plates.map(p=>{
+            const weight=input(edits,p.name+" · порция по плану, г");
+            weight.value=p.grams;weight.min=1;weight.step=1;
+            const action=input(edits,p.name+" · как подать","text");
+            action.placeholder="Например, соус отдельно";
+            return {weight,action};
+        });
+        const result=add(root,"section");
+        result.setAttribute("aria-live","polite");
+        const calculate=button("Разделить блюдо",()=>{
+            current();
+            if(JSON.stringify(sharedCooking(row))!==JSON.stringify(dish))throw Error("Состав изменился. Вернитесь к общей неделе.");
+            const portions=divideDish(fields.map(f=>f.weight.valueAsNumber),total.valueAsNumber);
+            result.replaceChildren();
+            for(const [i,p] of dish.plates.entries()){
+                add(result,"strong",p.name+" · "+portions[i]+" г");
+                if(fields[i].action.value.trim())add(result,"p",fields[i].action.value.trim());
+            }
+            for(const step of dish.finish)add(result,"p",step);
+            result.scrollIntoView({block:"nearest"});
+        },true);
+        result.before(calculate);
+        edits.oninput=total.oninput=()=>result.replaceChildren();
+        button("К общей неделе",()=>family(row.day));
     }
     function family(day=getTodayDayIndex(),before){
         current();
@@ -46,6 +87,7 @@ export function showWeeklyTool(tool,ui){
             title(FAMILY_SLOT_LABELS[r.slot]+" · "+r.name);
             note("Едят · "+r.people+(r.grams==null?" · вес неизвестен":" · всего ≈ "+(r.grams+r.extra)+" г")+(r.mine?" · мне ≈ "+r.mine+" г":""));
             if(day>=getTodayDayIndex()){
+                if(r.grams>0&&(r.people>1||r.extra))button("Готовить вместе",()=>cookTogether(r));
                 const toggle=button(r.out?"Буду есть":"Пропущу этот приём",async()=>{
                     current();
                     const match=familyWeek().find(x=>x.slot===r.slot&&x.day===day);
@@ -217,14 +259,88 @@ export function showWeeklyTool(tool,ui){
             saveState();
         },true);
     }
+    function receipt(lines,apply,back){
+        page("Черновик чека");
+        note("По одному товару в строке, без реквизитов чека.");
+        const text=add(add(root,"label","Строки чека"),"textarea");
+        text.rows=4;text.maxLength=8000;text.spellcheck=false;text.autocomplete="off";
+        text.placeholder="Рис 500 г 2 × 90 = 180\nПаста 0,4 кг 110,50";
+        const preview=add(root,"section");
+        text.oninput=()=>preview.replaceChildren();
+        const parse=button("Проверить строки",()=>{
+            preview.replaceChildren();
+            const draft=parseReceipt(text.value,lines);
+            const options=[["","Пропустить"],...lines.map(r=>[r.id,r.name])];
+            const status=add(preview,"small");
+            status.setAttribute("role","status");
+            const fields=draft.map(r=>{
+                const item=fold(preview,r.raw);
+                item.open=!r.id||draft.length===1||Math.round(r.price*100)*r.count!==Math.round(r.total*100);
+                const pick=select(item,"Товар из покупок",options,r.id);
+                const grid=add(item,"div","","grid");
+                const inputs=[["grams","Пачка, г"],["count","Пачек, шт."],["price","Цена, ₽"],["total","Сумма, ₽"]].map(([key,label])=>{
+                    const el=input(grid,label);
+                    if(r[key]!=null)el.value=r[key];
+                    el.step=key==="grams"||key==="count"?1:0.01;
+                    el.min=el.step;
+                    return [key,el];
+                });
+                const sync=()=>{
+                    grid.hidden=!pick.value;
+                    item.querySelector("summary").textContent=(pick.value?pick.selectedOptions[0].text+" · ":"Пропустить · ")+r.raw;
+                };
+                sync();
+                pick.onchange=sync;
+                return {pick,inputs};
+            });
+            const update=()=>{
+                status.textContent="Выбрано "+fields.filter(f=>f.pick.value).length+" из "+fields.length+". Эти цены заменят ручной ввод в форме сравнения.";
+            };
+            preview.onchange=update;update();
+            button("Подставить цены",()=>{
+                const rows=fields.map(({pick,inputs})=>({id:pick.value,
+                    ...Object.fromEntries(inputs.map(([key,el])=>[key,el.valueAsNumber]))}));
+                apply(verifiedPrices(rows,lines));
+            },true,preview);
+            status.scrollIntoView({block:"center"});
+        },true);
+        preview.before(parse);
+        button("Отменить",back);
+    }
     function prices(){
         page("Сверить цены");
-        const lines=Array.from(previewGroceries(null,null).values()).filter(r=>!r.isChecked&&!r.isDeferred&&r.purchase.neededGrams>0);
+        const pending=()=>Array.from(previewGroceries(null,null).values()).filter(r=>!r.isChecked&&!r.isDeferred&&r.purchase.neededGrams>0);
+        const lines=pending();
         if(!lines.length){note("Нет товаров к покупке.");return;}
+        const signature=rows=>JSON.stringify([store.groceryScope,getGroceryRangeLabel(),rows.map(r=>[r.id,r.purchase.neededGrams,r.purchase.totalRub])]);
+        const before=signature(lines);
+        function checkBasket(){
+            current();
+            if(before!==signature(pending()))throw Error("Покупки изменились. Откройте цены заново.");
+        }
         note(getGroceryRangeLabel());
         const source=input(root,"Магазин и город","text");
         const date=input(root,"Дата цены","date");date.max=date.value=getTodayStr();
-        note("Ручная проверка. Введите цены на одинаковые товары и фасовки. Чек необязателен.");
+        const info=note("Введите цены вручную или вставьте текст чека.");
+        const counts=new Map();
+        button("Вставить чек",()=>{
+            checkBasket();
+            const previous=[...root.children];
+            const restore=()=>{page("Сверить цены");root.append(...previous);};
+            receipt(lines,rows=>{
+                checkBasket();
+                restore();
+                report.replaceChildren();
+                for(const row of rows){
+                    const [,w,p,c]=fields.find(([id])=>id===row.id);
+                    w.value=row.grams;p.value=row.price;c.value=row.total;
+                    counts.set(row.id,row.count);
+                    c.closest("label").firstChild.textContent="По чеку за "+row.count+" шт., ₽";
+                    w.closest("details").open=true;
+                }
+                info.textContent="Подставлено строк из чека · "+rows.length+". Сравните цены для нужного количества пачек.";
+            },restore);
+        });
         const fields=lines.map(r=>{
             const item=fold(root,r.name+" · "+r.purchase.neededGrams+" г");
             add(item,"small","Сейчас · "+(r.purchase.totalRub==null?"цена неизвестна":r.purchase.totalRub+" ₽"));
@@ -237,13 +353,14 @@ export function showWeeklyTool(tool,ui){
         const report=add(root,"section");
         report.setAttribute("aria-live","polite");
         const compare=button("Сравнить",()=>{
-            current();
+            checkBasket();
             if(!source.value.trim()||!date.value||!date.validity.valid)throw Error("Укажите магазин и дату цены.");
             for(const [, ...inputs] of fields)for(const el of inputs)if(!el.validity.valid){
                 for(let d=el.closest("details");d;d=d.parentElement.closest("details"))d.open=true;
                 el.focus();el.reportValidity();return;
             }
-            const quotes=Object.fromEntries(fields.map(([id,w,p,c,a])=>[id,{pack:w.valueAsNumber,price:p.valueAsNumber,receipt:c.valueAsNumber,after:a.valueAsNumber}]));
+            const quotes=Object.fromEntries(fields.map(([id,w,p,c,a])=>[id,{pack:w.valueAsNumber,price:p.valueAsNumber,
+                receipt:c.valueAsNumber,count:counts.get(id),after:a.valueAsNumber}]));
             const r=priceReport(lines,quotes);
             report.replaceChildren();
             add(report,"strong",source.value.trim()+" · "+date.value.split("-").reverse().join("."));
@@ -257,13 +374,91 @@ export function showWeeklyTool(tool,ui){
             if(r.compared){
                 add(report,"p","Отклонение от чека · строк "+r.compared);
                 add(report,"small","NutriX · "+r.baseError+" ₽ · магазин · "+r.sellerError+" ₽");
-            }else add(report,"small","Для сравнения нужен итог по товару из чека и обе цены.");
+            }else if(!r.differentCounts.length)add(report,"small","Для сравнения нужен итог по товару из чека и обе цены.");
+            if(r.differentCounts.length)add(report,"small","В чеке другое число пачек. Из сравнения сумм исключены товары · "+r.differentCounts.join(", ")+".");
             const detail=fold(report,"Расчёт по пачкам");
             for(const row of r.rows)if(row.units)add(detail,"p",row.name+" · "+row.units+" шт. · "+row.cost+" ₽");
             report.scrollIntoView({block:"center"});
         },true);
         report.before(compare);
-        root.oninput=()=>report.replaceChildren();
+        root.oninput=()=>{if(root.contains(source))report.replaceChildren();};
     }
-    ({routine,kitchen,prices,family})[tool]();
+    function reminders(){
+        page("Напоминания");
+        note("На главной, пока NutriX открыт. Время на этом устройстве.");
+        const prefs=tools.reminders||{};
+        const fields=[
+            ["shopping","К закупке",17],
+            ["stock","Сверить запасы дома",18],
+            ["breakfast","Завтрак на завтра",20]
+        ].map(([key,name,hour])=>{
+            const pref=prefs[key]||{};
+            const on=check(root,name,!!pref.enabled);
+            const options=add(root,"section");
+            const evening=key==="breakfast";
+            const day=evening?null:select(options,"День недели",days.map((n,i)=>[i,n]),pref.day??getTodayDayIndex());
+            const start=evening?18:7;
+            const time=select(options,evening?"Вечером с понедельника по субботу":key==="stock"?"Время сверки":"Время закупки",
+                Array.from({length:evening?6:15},(_,i)=>[start+i,String(start+i).padStart(2,"0")+":00"]),pref.hour??hour);
+            const toggle=()=>{options.hidden=!on.checked;};
+            on.onchange=toggle;toggle();
+            return {key,pref,on,day,time};
+        });
+        button("Сохранить напоминания",()=>{
+            current();
+            for(const {key,pref,on,day,time} of fields){
+                if(pref.enabled&&!on.checked)pref.disabled=(pref.disabled||0)+1;
+                prefs[key]={...pref,enabled:on.checked,hour:Number(time.value),day:day?Number(day.value):0};
+            }
+            tools.reminders=prefs;
+            saveState();renderWeekHint();
+            page("Напоминания");
+            note(fields.some(f=>f.on.checked)?"Настройки сохранены. Напоминания появятся на главной.":"Все напоминания выключены.");
+            button("К планам",plans);
+        },true);
+    }
+    function active(key){
+        current();
+        if(dueHint()!==key)throw Error("Задача изменилась. Вернитесь на главную.");
+    }
+    function stock(){
+        page("Сверить запасы");
+        active("stock");
+        const rows=stockChoices();
+        const product=select(root,"Что есть дома",rows.map(r=>[r.id,r.name+" · нужно "+r.weight+" г"]));
+        button("Указать запас",()=>{
+            active("stock");
+            const row=rows.find(r=>r.id===product.value);
+            if(!stockChoices().some(r=>r.id===row.id&&r.weight===row.weight))throw Error("Покупки изменились. Откройте запасы заново.");
+            close();
+            window.openGroceryInputs(encodeURIComponent(row.name),"stock");
+        },true);
+        button("Настроить напоминания",reminders);
+    }
+    function breakfast(){
+        page("Завтрак на завтра");
+        active("breakfast");
+        const index=getTodayDayIndex()+1;
+        const meal=tomorrowBreakfast();
+        const candidates=()=>[tools.breakfast,...appState.weekPlan.flatMap(d=>d.meals)].filter(m=>m?.slotKey==="breakfast"&&
+            !m.isOffPlan&&!m.isExtra&&!m.foodSource&&m.ingredients?.length&&(!m.isCustom||m.homeRecipe)&&allowed(m));
+        const unique=new Map([[meal.dishTitle,meal]]);
+        for(const m of candidates())if(!unique.has(m.dishTitle))unique.set(m.dishTitle,m);
+        const list=[...unique.values()];
+        const signature=JSON.stringify(list);
+        note(shortDate(index)+" · по плану "+meal.dishTitle);
+        const choice=select(root,"Блюдо",list.map((m,i)=>[i,m.dishTitle+" · "+Math.round(m.kcal)+" ккал"]));
+        const apply=button("Оставить по плану",()=>{
+            active("breakfast");
+            const selected=list[Number(choice.value)];
+            if(meal!==tomorrowBreakfast()||JSON.stringify(list)!==signature||selected!==meal&&!candidates().includes(selected))
+                throw Error("Меню изменилось. Выберите завтрак заново.");
+            if(selected!==meal){repeatBreakfast(index,selected);save();}
+            else{finishHint("breakfast");saveState();renderWeekHint();}
+            go(index);
+        },true);
+        choice.onchange=()=>apply.textContent=choice.value==="0"?"Оставить по плану":"Заменить завтрак";
+        button("Настроить напоминания",reminders);
+    }
+    ({routine,kitchen,prices,family,reminders,stock,breakfast})[tool]();
 }

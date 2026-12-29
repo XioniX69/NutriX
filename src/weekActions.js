@@ -6,6 +6,7 @@ import {getPlanExclusionError} from "./plannerAsync.js";
 import {isHeldPlanMeal,isSlotSharedInFamily,userForSlot,isFamilyActive,getPersonalGroceryConsumption} from "./family.js";
 import {getFamilyStoreUrgents} from "./storeMode.js";
 import {changeable,shoppingDelta} from "./dayChange.js";
+import {finishHint} from "./weekHints.js";
 import {recipePortion} from "./homeRecipe.js";
 import {groceryIdentity,remainingGroceryCredit} from "./groceryLedger.js";
 
@@ -18,7 +19,7 @@ const blocked=(r,without)=>without.some(key=>equipment[key]?.test([r.title_ru,r.
     ...(r.steps_structured||[]).map(s=>s.instruction)].join(" ")));
 const keyOf=m=>m.homeRecipe?"own:"+m.dishTitle:m.recipeId;
 const current=(idx,meal)=>appState.weekPlan[idx]?.meals?.includes(meal) && dateOf(idx)>=getTodayStr();
-const allowed=m=>!getPlanExclusionError(appState.user?.preferencesText) && !isHeldPlanMeal(m)
+export const allowed=m=>!getPlanExclusionError(appState.user?.preferencesText) && !isHeldPlanMeal(m)
     && recipeMatchesUserConstraints({title_ru:m.dishTitle,ingredients:m.ingredients,dietary_tags_ru:m.dietaryTags,allergens_ru:m.allergens},userForSlot(m.slotKey));
 const bought=r=>r&&!r.isDeferred&&!r.isChecked&&!r.purchase.covered?r.purchase.purchasedGrams:0;
 const contains=(r,food)=>!food || r.ingredients.some(i=>groceryIdentity(i.name).id===groceryIdentity(food).id);
@@ -77,6 +78,7 @@ export function applyOption(option,avoid=""){
             week:avoid==="week"?appState.weekStartDate:null}];
     }
     day.meals=meals;
+    if(meal.slotKey==="breakfast"&&!meal.isExtra&&dateOf(index-1)===getTodayStr())finishHint("breakfast");
 }
 
 export function stockAfterCooking(meal){
@@ -131,12 +133,14 @@ export function rememberChoice(meal){
     if(meal.slotKey!=="breakfast") throw Error("Выберите завтрак.");
     preferences().breakfast=template(meal);
 }
-export function repeatBreakfast(index){
+export function repeatBreakfast(index,source=preferences().breakfast){
     const day=appState.weekPlan[index];
     const original=day?.meals.find(m=>m.slotKey==="breakfast"&&!m.isExtra&&!m.isOffPlan);
     if(!original||!current(index,original)||!changeable(original)) throw Error("На эту дату нет доступного завтрака.");
-    const meal=template(preferences().breakfast);
+    if(source?.slotKey!=="breakfast") throw Error("Выберите завтрак.");
+    const meal=template(source);
     day.meals=day.meals.map(m=>m===original?{...meal,id:m.id,name:m.name}:m);
+    if(dateOf(index-1)===getTodayStr())finishHint("breakfast");
 }
 export function repeatNextWeek(){
     if(isFamilyActive()) throw Error("Повтор доступен для личной недели.");

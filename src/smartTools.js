@@ -1,5 +1,6 @@
 import { previewAdjustment, commitAdjustment, shortDate, weightRecords } from "./targetAdjustments.js";
 import { scheduleFamilyProfileSync } from "./family.js";
+import { finishHint } from "./weekHints.js";
 export { weightRecords };
 import { pluralDaysRu, renderStreakTreeSvg, renderHomeStreakTreeCard } from "./streak.js";
 export { renderStreakTreeSvg, renderHomeStreakTreeCard } from "./streak.js";
@@ -265,6 +266,7 @@ export function openGroceryInputs(encName, focusField = "") {
         if (appState.pantryItems) delete appState.pantryItems[name];
         if (Object.keys(input).length) appState.groceryInputs = { ...appState.groceryInputs, [name]: input };
         else if (appState.groceryInputs) delete appState.groceryInputs[name];
+        if (stock.value !== "" && store.groceryScope !== "family") finishHint("stock");
         rebuildGroceryList();
         saveState();
         closeSmartModal();

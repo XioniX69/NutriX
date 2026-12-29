@@ -1,10 +1,10 @@
 import {appState,store,getDayNutritionStats} from "./storage.js";
-import {getTodayDayIndex,getWeekStartDateStr,toRawStoreGrams} from "./math.js";
+import {getTodayDayIndex,getWeekStartDateStr,toRawStoreGrams,COOKING_WATER_NAME} from "./math.js";
 import {isRealRecipeIngredient,getMealDistribution,filterMasterRecipesForUser,scoreRecipeForUser,scaleMasterRecipeToMeal,isSlotPinned,buildDetailedCookingSteps} from "./planner.js";
 import {groceryIdentity} from "./groceryLedger.js";
 import {getPlanExclusionError} from "./plannerAsync.js";
 import {familyStore,userForSlot,getActiveParticipantsForSlot,computeFamilyPortionSplit,isSlotSharedInFamily,getSharedMealInfo,isMeEatingOut,isHeldPlanMeal} from "./family.js";
-import {dateOf} from "./weekActions.js";
+import {dateOf,allowed} from "./weekActions.js";
 
 const types={breakfast:["Завтрак"],lunch:["Обед"],dinner:["Ужин"],snack:["Перекус","Десерт","Завтрак"]};
 export function familyWeek(){
@@ -27,6 +27,49 @@ export function familyWeek(){
         }
     }
     return rows;
+}
+
+export function divideDish(weights,total){
+    const valid=n=>Number.isSafeInteger(n)&&n>0&&n<=100000;
+    if(!weights.length||!weights.every(valid)||!valid(total))throw Error("Укажите вес в целых граммах от 1 до 100 000.");
+    const sum=weights.reduce((a,b)=>a+b,0);
+    let used=0,served=0;
+    return weights.map(w=>{
+        used+=w;
+        const next=Math.round(total*used/sum),grams=next-served;
+        if(!grams)throw Error("Веса не хватает на все порции. Проверьте вес блюда.");
+        served=next;
+        return grams;
+    });
+}
+
+function splitSteps(meal,ingredients,dish){
+    if(meal.isCustom&&!meal.stepsStructured?.length)return;
+    for(const s of buildDetailedCookingSteps({...meal,ingredients})){
+        const serving=/подач|подайт|подавай|сервир/i.test((s.stage_name||"")+" "+s.instruction);
+        (serving?dish.finish:dish.steps).push(s.instruction);
+    }
+}
+
+export function sharedCooking(row){
+    const {day,slot,id,extra}=row;
+    const latest=familyWeek().find(r=>r.day===day&&r.slot===slot);
+    if(!latest||day<getTodayDayIndex()||JSON.stringify(latest)!==JSON.stringify(row))
+        throw Error("Порции изменились. Откройте общую неделю заново.");
+    const meal=appState.weekPlan[day].meals.find(m=>m.slotKey===slot&&!m.isExtra&&!m.isOffPlan&&m.recipeId===id);
+    if(!meal?.cookedWeightG||!meal.ingredients?.length||!allowed(meal)||getPlanExclusionError(userForSlot(slot)?.preferencesText))
+        throw Error("Проверьте состав и ограничения для общего блюда.");
+    const split=computeFamilyPortionSplit(meal,day);
+    const plates=split.splits.map((s,i)=>({name:s.isMe?"Мне":s.firstName||"Участник "+(i+1),grams:s.cookedGrams}));
+    if(extra)plates.push({name:"Гостям",grams:extra});
+    const factor=split.potMultiplier+extra/meal.cookedWeightG;
+    const ingredients=meal.ingredients.filter(i=>i.name===COOKING_WATER_NAME||isRealRecipeIngredient(i,meal))
+        .map(i=>({...i,state:"сырой",weight:Math.round(toRawStoreGrams(i)*factor)}));
+    if(!ingredients.length||!ingredients.every(i=>Number.isFinite(i.weight)&&i.weight>0))
+        throw Error("Для общей готовки нужен вес продуктов.");
+    const dish={plates,ingredients,steps:[],finish:[]};
+    splitSteps(meal,ingredients,dish);
+    return dish;
 }
 
 export function guestOrder(row,grams){
@@ -200,12 +243,7 @@ export function kitchenPlan(evenings,without,today=getTodayDayIndex()){
         const [first]=dish.batch;
         const ingredients=first.ingredients.map((ing,i)=>({...ing,state:"сырой",
             weight:dish.batch.reduce((sum,m)=>sum+toRawStoreGrams(m.ingredients[i]),0)}));
-        const tasks=first.isCustom&&!first.stepsStructured?.length?[]:
-            buildDetailedCookingSteps({...first,ingredients});
-        for(const s of tasks){
-            const serving=/подач|подайт|подавай|сервир/i.test((s.stage_name||"")+" "+s.instruction);
-            (serving?dish.finish:dish.steps).push(s.instruction);
-        }
+        splitSteps(first,ingredients,dish);
         delete dish.batch;
     }
     return {sessions,unassigned};
@@ -220,6 +258,7 @@ export function cookingResult(session,active,total,grams){
 const money=n=>Math.round(n*100)/100;
 export function priceReport(lines,quotes){
     let covered=0,seller=0,base=0,compared=0,check=0,quoted=0;
+    const differentCounts=[];
     let delta=0,changed=false;
     const rows=[];
     for(const row of lines){
@@ -234,12 +273,13 @@ export function priceReport(lines,quotes){
             delta+=valid?money(Math.ceil(q.after/q.pack)*q.price)-cost:NaN;
         }
         if(valid){seller+=cost;covered++;}
-        if(valid&&Number.isFinite(totalRub)&&Number.isFinite(q.receipt)&&q.receipt>=0){
+        if(valid&&q.count!=null&&units!==q.count)differentCounts.push(row.name);
+        else if(valid&&Number.isFinite(totalRub)&&Number.isFinite(q.receipt)&&q.receipt>=0){
             compared++;base+=totalRub;quoted+=cost;check+=q.receipt;
         }
         rows.push({id:row.id,name:row.name,neededGrams,units,cost,base:totalRub});
     }
-    return {rows,covered,seller:money(seller),complete:!!rows.length&&covered===rows.length,compared,
+    return {rows,covered,seller:money(seller),complete:!!rows.length&&covered===rows.length,compared,differentCounts,
         delta:changed&&Number.isFinite(delta)?money(delta):null,
         sellerError:compared?money(Math.abs(quoted-check)):null,baseError:compared?money(Math.abs(base-check)):null};
 }

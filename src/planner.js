@@ -1,5 +1,6 @@
 import { groceryIdentity, groceryAmount, groceryCredit, groceryCreditKey, remainingGroceryCredit, familyGroceryPrefix, familyGroceryAmount } from "./groceryLedger.js";
 import { scoreTastePreferences, favoriteMatchCount } from "./taste.js";
+import { finishHint } from "./weekHints.js";
 import { restoreRecipe } from "./homeRecipe.js";
 /* =========================================================================
    NUTRIX v10 — src/planner.js
@@ -2035,6 +2036,7 @@ export function setGroceryPurchase(name, nextAmount, { onFamilyChange, currentSt
         if (next) entries[`i:${id}`] = credit;
         else delete entries[`i:${id}`];
     }
+    if(next) finishHint("shopping");
     return true;
 }
 

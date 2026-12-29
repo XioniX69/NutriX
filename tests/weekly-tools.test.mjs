@@ -18,6 +18,55 @@ function seed(){
  store.MASTER_RECIPES_DB=[rice,{...rice,recipe_id:"other",title_ru:"Щи",total_time_min:65}];
 }
 const rules={skip:[],minutes:20,usual:["rice"],limit:0,shared:false};
+test("hints are opt-in, respect the local hour, stop on action and return in the next cycle",async()=>{
+ seed();
+ const {dueHint,finishHint}=await import("../src/weekHints.js");
+ const now=new Date(2026,11,21,19,0),week=getWeekStartDateStr(now);
+ appState.weekStartDate=week;
+ store.groceryScope="personal";
+ appState.groceryList={a:[{name:"Рис",weight:600,purchase:{neededGrams:600}}]};
+ appState.groceryInputs={};
+ assert.equal(dueHint(now),null);
+ const hints=appState.weekTools.reminders={shopping:{enabled:true,day:0,hour:20},stock:{enabled:true,day:1,hour:7}};
+ assert.equal(dueHint(now),null);
+ now.setHours(20);
+ assert.equal(dueHint(now),"shopping");
+ finishHint("shopping","done",now);
+ assert.equal(dueHint(now),null);
+ now.setDate(22);
+ assert.equal(dueHint(now),"stock");
+ appState.groceryInputs={"Рис":{stockWeek:week,stockGrams:100}};
+ assert.equal(dueHint(now),null);
+ now.setDate(28);
+ assert.equal(dueHint(now),null);
+ appState.weekStartDate=getWeekStartDateStr(now);
+ assert.equal(dueHint(now),"shopping");
+ hints.shopping.enabled=false;
+ assert.equal(dueHint(now),null);
+ hints.breakfast={enabled:true,hour:19};
+ appState.weekPlan[1].meals=[{...meal,slotKey:"breakfast",name:"Завтрак"}];
+ assert.equal(dueHint(now),"breakfast");
+ finishHint("breakfast","skipped",now);
+ assert.equal(dueHint(now),null);
+});
+test("shared cooking scales raw food once, splits measured yield and rejects stale portions",async()=>{
+ seed();
+ const {sharedCooking,divideDish}=await import("../src/weeklyTools.js");
+ appState.weekPlan[today].meals=[meal];
+ const f=familyStore.family={id:"test",myTgId:1,sharedSlots:["dinner"],
+   members:[{tgId:1,portionWeight:0.5},{tgId:2,portionWeight:0.4},{tgId:3,role:"shopper_only"}],
+   sharedMeals:{[today+":dinner"]:{recipeId:"rice",dishTitle:meal.dishTitle}}};
+ const row=familyWeek()[0],batch=sharedCooking(row);
+ assert.deepEqual(batch.plates.map(p=>p.grams),[250,200]);
+ assert.equal(batch.ingredients[0].weight,180);
+ assert.deepEqual(divideDish([100,80],451),[251,200]);
+ assert.throws(()=>divideDish([100,0],451));
+ assert.equal(meal.ingredients[0].weight,100);
+ f.members[1].portionWeight=.5;
+ assert.throws(()=>sharedCooking(row));
+ f.members[0].role="shopper_only";
+ assert.throws(()=>sharedCooking(row));
+});
 test("family plates add up to cooked weight and use the original portion when the cook eats out",()=>{
  seed();
  const key=getWeekStartDateStr()+":dinner";
@@ -205,6 +254,9 @@ test("a shopping invitation shows only aggregate products, never mixes in my mea
 test("receipt compares full packs on identical lines only and flags missing quotes",()=>{
  const rows=[{id:"rice",name:"Рис",purchase:{neededGrams:501,totalRub:135}},{id:"tea",name:"Чай",purchase:{neededGrams:100,totalRub:null}}];
  const r=priceReport(rows,{rice:{pack:500,price:90,receipt:175}});
+ const different=priceReport(rows,{rice:{pack:500,price:90,receipt:90,count:1}});
+ assert.equal(different.compared,0);
+ assert.equal(different.differentCounts.length,1);
  assert.equal(r.seller,180);
  assert.equal(r.covered,1);
  assert.equal(r.rows[0].units,2);

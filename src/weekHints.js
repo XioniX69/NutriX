@@ -1,16 +1,11 @@
 import {appState,store,saveState} from "./storage.js";
-import {getWeekStartDateStr,formatDateYmd} from "./math.js";
+import {getWeekStartDateStr} from "./math.js";
+import {finishHint,hintCycle as cycle} from "./weekHintState.js";
 import {changeable} from "./dayChange.js";
 import {isHeldPlanMeal} from "./family.js";
 
 export const hintTitles={shopping:"Открыть покупки",stock:"Сверить запасы",breakfast:"Выбрать завтрак на завтра"};
-const cycle=(key,now)=>key==="breakfast"?formatDateYmd(now):getWeekStartDateStr(now);
-export function finishHint(key,action="done",now=new Date()){
-    const pref=appState.weekTools?.reminders?.[key];
-    if(!pref?.enabled||pref.completed===cycle(key,now))return;
-    pref.completed=cycle(key,now);
-    pref[action]=(pref[action]||0)+1;
-}
+export {finishHint};
 export function stockChoices(){
     if(store.groceryScope==="family")return [];
     return Object.values(appState.groceryList||{}).flat().filter(r=>r.weight>0&&!r.isDeferred&&!r.isChecked&&

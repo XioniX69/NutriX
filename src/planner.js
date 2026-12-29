@@ -1,6 +1,6 @@
 import { groceryIdentity, groceryAmount, groceryCredit, groceryCreditKey, remainingGroceryCredit, familyGroceryPrefix, familyGroceryAmount } from "./groceryLedger.js";
 import { scoreTastePreferences, favoriteMatchCount } from "./taste.js";
-import { finishHint } from "./weekHints.js";
+import { finishHint } from "./weekHintState.js";
 import { restoreRecipe } from "./homeRecipe.js";
 /* =========================================================================
    NUTRIX v10 — src/planner.js

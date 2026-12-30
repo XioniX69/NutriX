@@ -4647,6 +4647,7 @@ export async function openFamilyModal() {
 export function showPendingFamilyInvitePrompt() {
     const code = familyStore.pendingInviteCode;
     if (!code || isFamilyActive() || !appState.user) return;
+    if (!document.getElementById("family-join-prompt-modal")?.classList.contains("hidden")) return;
     const codeEl = document.getElementById("family-join-prompt-code");
     if (codeEl) codeEl.innerText = code;
     document.getElementById("family-join-prompt-modal")?.classList.remove("hidden");
@@ -4660,6 +4661,7 @@ export async function acceptPendingFamilyInvite() {
     if (btn) { btn.disabled = true; btn.innerText = "Подключаемся…"; }
     const ok = await joinFamilyApi(code);
     if (btn) { btn.disabled = false; btn.innerText = "Присоединиться"; }
+    if (!ok && !familyStore.pendingInviteCode) closeModal("family-join-prompt-modal");
     if (ok) {
         closeModal("family-join-prompt-modal");
         renderApp();

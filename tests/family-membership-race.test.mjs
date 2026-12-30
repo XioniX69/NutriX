@@ -5,6 +5,18 @@ const state = new Map();
 globalThis.localStorage = { getItem:key=>state.get(key)??null,setItem:(key,value)=>state.set(key,value),removeItem:key=>state.delete(key) };
 globalThis.window = { Telegram:{WebApp:{ initData:"synthetic", initDataUnsafe:{user:{id:104,first_name:"Test"}},ready(){},expand(){} }} };
 const {familyStore,fetchFamilyState,leaveFamilyApi,joinFamilyApi,syncMyFamilyProfile}=await import("../src/family.js");
+
+test("family links support the main app, previous links and typed codes without accepting other destinations",async()=>{
+    const {parseFamilyInvite,familyInviteLink}=await import("../src/family.js");
+    const code="ABCDEF0123456789";
+    const link=familyInviteLink(code);
+    assert.equal(link,"https://t.me/XioniXNutritionBot?startapp=fam_"+code);
+    for(const input of [link,link.replace("?","/app?"),code.toLowerCase()," fam_"+code+" "])
+        assert.equal(parseFamilyInvite(input),code);
+    for(const input of [link.replace("t.me/","t.me.other/"),link.replace("XioniXNutritionBot","OtherBot"),
+        link+"&startapp=fam_"+code,link.slice(0,-1),link.replace("fam_",""),"bad"])
+        assert.equal(parseFamilyInvite(input),"");
+});
 const {appState,store}=await import("../src/storage.js");
 appState.user={mealsCount:4};
 

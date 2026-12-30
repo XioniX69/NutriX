@@ -35,12 +35,15 @@
 .dt-preview :is(.dt-family,.dt-wizard) .dt-niko {position:absolute;right:14px;top:calc(50% - 37px)}
 .dt-preview .dt-family .form-group .form-label {color:var(--nx-text-muted);font-size:13px;margin-bottom:3px}
 .dt-preview .dt-family .form-group .form-input {width:100%;background:none;padding:0;border:0;border-bottom:1px dashed var(--nx-text-muted);border-radius:0;font-size:21px;font-weight:600}
-.dt-preview #family-join-code-input {font-family:var(--nx-font-mono);letter-spacing:.12em}
+.dt-preview #fam-pane-join .form-group {min-height:0;padding:12px 0;margin:0}
+.dt-preview #family-join-code-input {font-size:16px;min-height:44px}
 .dt-family #family-invitations {margin-block:12px}
 .dt-family #family-invitations summary {display:list-item;cursor:pointer;min-height:44px;padding-block:12px}
 .dt-family #family-invitations :is(.nx-row,.family-invite-hint > div) {display:flex;flex-wrap:wrap;gap:6px}
 .dt-family #family-invitations .btn-small {flex:1 1 105px;min-height:44px;white-space:normal;justify-content:center}
 .dt-family #family-invite-list code {display:block;user-select:all;overflow-wrap:anywhere;margin:6px 0;color:var(--nx-text);font-size:15px}
+.dt-family #family-invite-list .btn-small {flex:1 1 43%;padding:7px;line-height:1.2}
+.dt-family #family-invite-list .form-input {width:100%;margin-top:8px;min-height:44px;font-size:16px}
 .dt-preview #family-setup-pane .hint-ref-box,.dt-preview .dt-family .family-invite-hint {
   background:none;border:0;color:var(--nx-text-muted);font-size:13px;line-height:1.42;padding:0 2px;margin:10px 0;
 }

@@ -26,13 +26,9 @@ export function familyAndProfile(observe){
       heading.append(close)
     }
   }
-  for(const id of ["family-create-name","family-join-code-input"]){
-    const field=q("#"+id).closest(".form-group")
-    field.querySelector("label").htmlFor=id
-    nikoTicket(field,id==="family-create-name"?"guide":"idle")
-  }
-  q("#fam-pane-create .hint-ref-box").textContent="Близкие смогут присоединиться по ссылке или коду. У каждого останется своя норма КБЖУ."
-  q("#fam-pane-join .hint-ref-box").textContent="Попроси у создателя семьи код из раздела «Семья» или ссылку в Telegram."
+  const field=q("#family-create-name").closest(".form-group")
+  field.querySelector("label").htmlFor="family-create-name"
+  nikoTicket(field,"guide")
 
   const card=q("#wizard-card-container")
   q("#onboarding-view").classList.add("dt-wizard")

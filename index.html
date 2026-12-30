@@ -1615,7 +1615,7 @@
             <div id="family-setup-pane">
                 <div class="nx-seg-bar">
                     <button id="fam-tab-create" class="nx-seg-btn active" onclick="switchFamilySetupTab('create')">Создать семью</button>
-                    <button id="fam-tab-join" class="nx-seg-btn" onclick="switchFamilySetupTab('join')">Войти по коду</button>
+                    <button id="fam-tab-join" class="nx-seg-btn" onclick="switchFamilySetupTab('join')">Присоединиться</button>
                 </div>
 
                 <div id="fam-pane-create">
@@ -1631,18 +1631,18 @@
                         <button type="button" class="family-slot-pill active" data-slot="dinner" onclick="toggleFamilyDraftSlot('dinner', this)"><span>Ужин</span><svg class="nx-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></button>
                     </div>
                     <div class="hint-ref-box">
-                        В семью добавляются только пользователи NutriX по ссылке-приглашению в Telegram. Каждый сохраняет свой КБЖУ и приватность.
+                        Близкие смогут присоединиться по ссылке или коду. У каждого останется своя норма КБЖУ.
                     </div>
                     <button id="family-create-submit-btn" class="nx-cta-pill" onclick="submitCreateFamily()">Создать семью</button>
                 </div>
 
                 <div id="fam-pane-join" class="hidden">
                     <div class="form-group">
-                        <label class="form-label">Код приглашения из Telegram</label>
-                        <input type="text" id="family-join-code-input" class="form-input" placeholder="Код из приглашения" maxlength="16">
+                        <label class="form-label" for="family-join-code-input">Приглашение в семью</label>
+                        <input type="text" id="family-join-code-input" class="form-input" placeholder="Ссылка или код" maxlength="256" autocapitalize="off" autocomplete="off" spellcheck="false">
                     </div>
                     <div class="hint-ref-box">
-                        Попросите владельца семьи создать приглашение в разделе «Семья».
+                        Откройте ссылку в Telegram или вставьте сюда приглашение от владельца семьи.
                     </div>
                     <button id="family-join-submit-btn" class="nx-cta-pill" onclick="submitJoinFamilyByCode()">Присоединиться к семье</button>
                 </div>
@@ -1653,7 +1653,7 @@
                 <div id="family-member-controls">
                 <button class="btn-small" type="button" onclick="openWeekSheet('family')">Общая неделя</button>
                 <details id="family-invitations" class="nx-mb-8">
-                    <summary class="form-label">Пригласить по ссылке</summary>
+                    <summary class="form-label">Пригласить по ссылке или коду</summary>
                     <div class="family-invite-hint">Одна ссылка для одного человека. Действует 24 часа.</div>
                     <div class="nx-row">
                         <button class="btn-small" type="button" onclick="newFamilyInvite('shopper_only',this)">Только покупки</button>

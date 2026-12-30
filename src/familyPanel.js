@@ -3,7 +3,7 @@ import {getTodayStr,escapeHtml} from "./math.js";
 import {renderIcon} from "./icons.js";
 import {maybeShowNikoHint,showNikoMoment} from "./mascot.js";
 import {renderApp,showToast,closeModal,askForConfirmation} from "./ui.js";
-import {familyStore,fetchFamilyState,isFamilyActive,isFamilyOwner,getMyFamilyMember,shoppingOnly,changeInviteApi,
+import {familyStore,fetchFamilyState,isFamilyActive,isFamilyOwner,getMyFamilyMember,shoppingOnly,changeInviteApi,familyInviteLink,parseFamilyInvite,
     createFamilyApi,joinFamilyApi,leaveFamilyApi,removeFamilyMemberApi,updateFamilySettingsApi} from "./family.js";
 
 const familyDraftSlots=["dinner"];
@@ -33,13 +33,12 @@ function invitations(fam,owner){
         code.textContent=inviteCode;
         const controls=document.createElement("div");
         row.append(label,code,controls);
-        const bot=(fam.botUsername||familyStore.botUsername||"").replace(/^@/,"");
-        const link=/^[a-zA-Z0-9_]+$/.test(bot)?"https://t.me/"+bot+"/app?startapp=fam_"+inviteCode:"";
+        const link=familyInviteLink(inviteCode);
         function control(name,run){
             const btn=document.createElement("button");
             btn.type="button";btn.className="btn-small";btn.textContent=name;
             btn.onclick=async()=>{
-                if(expiresAt<=Date.now()||familyStore.family?.id!==fam.id||!familyStore.family.invites?.some(i=>i.inviteCode===inviteCode)){
+                if(!isFamilyOwner()||expiresAt<=Date.now()||familyStore.family?.id!==fam.id||!familyStore.family.invites?.some(i=>i.inviteCode===inviteCode&&i.role===role)){
                     renderFamilyModal();showToast("Приглашение больше не действует");return;
                 }
                 btn.disabled=true;
@@ -47,15 +46,31 @@ function invitations(fam,owner){
             };
             controls.append(btn);
         }
-        control(link?"Копировать ссылку":"Копировать код",async()=>{
-            try{await navigator.clipboard.writeText(link||inviteCode);showToast(link?"Ссылка скопирована":"Код скопирован");}
-            catch{showToast("Скопируйте код над кнопкой");}
-        });
-        if(tg?.openTelegramLink)control("Отправить",()=>{
-            const detail=role==="shopper_only"?"Список товаров и отметки покупок":"Общие блюда, порции и покупки";
-            const text="NutriX · "+detail+(link?"":" · код "+inviteCode);
-            tg.openTelegramLink("https://t.me/share/url?url="+encodeURIComponent(link||" ")+"&text="+encodeURIComponent(text));
-        });
+        async function copy(value){
+            try{
+                await navigator.clipboard.writeText(value);
+                showToast(value===link?"Ссылка скопирована":"Код скопирован");
+            }catch{
+                if(!row.isConnected)return;
+                const field=row.querySelector("input")||document.createElement("input");
+                field.readOnly=true;field.className="form-input";field.value=value;
+                field.setAttribute("aria-label",value===link?"Ссылка для приглашения":"Код приглашения");
+                row.append(field);field.focus();field.select();
+                showToast("Скопируйте выделенный текст");
+            }
+        }
+        if(link){
+            if(tg?.openTelegramLink||navigator.share)control("Отправить ссылку",async()=>{
+                const detail=role==="shopper_only"?"Список товаров и отметки покупок":"Общие блюда, порции и покупки";
+                const text="NutriX · "+detail+"\nКод приглашения · "+inviteCode;
+                try{
+                    if(tg?.openTelegramLink)tg.openTelegramLink("https://t.me/share/url?url="+encodeURIComponent(link)+"&text="+encodeURIComponent(text));
+                    else await navigator.share({text,url:link});
+                }catch(error){if(error.name!=="AbortError")await copy(link);}
+            });
+            control("Копировать ссылку",()=>copy(link));
+        }
+        control("Копировать код",()=>copy(inviteCode));
         control("Отозвать",async()=>{if(await changeInviteApi(role,inviteCode))renderFamilyModal();});
         list.append(row);
     }
@@ -105,12 +120,19 @@ export async function submitCreateFamily() {
 }
 
 export async function submitJoinFamilyByCode() {
-    const code = (document.getElementById("family-join-code-input")?.value || "").trim();
+    const field = document.getElementById("family-join-code-input");
+    const code = parseFamilyInvite(field?.value);
+    if (!code) {
+        showToast("Вставьте ссылку NutriX или код из 16 знаков");
+        field?.focus();
+        return;
+    }
     const btn = document.getElementById("family-join-submit-btn");
     if (btn) { btn.disabled = true; btn.innerText = "Подключаемся…"; }
     const ok = await joinFamilyApi(code);
     if (btn) { btn.disabled = false; btn.innerText = "Присоединиться к семье"; }
     if (ok) {
+        field.value="";
         renderFamilyModal();
         renderApp();
         showToast(shoppingOnly()?"Доступны общие покупки":`Ты в семье «${familyStore.family?.name || "Семья"}»`);

@@ -350,7 +350,8 @@ const quizHooks = {
         document.getElementById("bottom-nav")?.classList.remove("hidden");
         renderApp();
         switchTab("home");
-        setTimeout(() => startNikoOnboardingTour(false, true), 450);
+        if(familyStore.pendingInviteCode&&!isFamilyActive())showPendingFamilyInvitePrompt();
+        else setTimeout(() => startNikoOnboardingTour(false, true), 450);
     },
     onOpenFullOnboarding: () => showOnboarding(false)
 };
@@ -781,6 +782,7 @@ function showRestoredCloudDiary() {
     document.getElementById("bottom-nav").classList.remove("hidden");
     renderApp();
     switchTab("home");
+    if(familyStore.pendingInviteCode&&!isFamilyActive())showPendingFamilyInvitePrompt();
     checkNikoReturnGreeting();
 }
 

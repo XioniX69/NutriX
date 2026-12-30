@@ -10,7 +10,9 @@ test("two isolated clients agree on dinner, buy once and cook while text copy st
  const family={id:"synthetic",name:"Тест",ownerTgId:167,inviteCode:"DEMO12",sharedSlots:["dinner"],
    members:[{tgId:167,firstName:"Один",role:"owner"},{tgId:168,firstName:"Два"}],
    sharedMeals:{},groceryChecks:{},urgentItems:[],eatingOut:{}};
- const errors=[],ready=[],writes=[];
+ const errors=[],ready=[],writes=[],joins=[];
+ const inviteCode="1234567890ABCDEF";
+ const inviteLink="https://t.me/XioniXNutritionBot?startapp=fam_"+inviteCode;
  let restricted=false;
  let browser;
  async function client(actor){
@@ -20,7 +22,9 @@ test("two isolated clients agree on dinner, buy once and cook while text copy st
   await p.clock.setFixedTime(new Date("2026-12-21T11:00:00"));
   await p.addInitScript(id=>{
     const noop=()=>{};
-    window.Telegram={WebApp:{initData:"synthetic",initDataUnsafe:{user:{id}},ready:noop,expand:noop,onEvent:noop,offEvent:noop,
+    Object.defineProperty(navigator,"clipboard",{value:{writeText:async text=>{window.copied=text}}});
+    window.Telegram={WebApp:{initData:"synthetic",initDataUnsafe:{user:{id},start_param:id===169?"fam_1234567890ABCDEF":""},
+     openTelegramLink:url=>{window.shareUrl=url},ready:noop,expand:noop,onEvent:noop,offEvent:noop,
      themeParams:{},platform:"android",HapticFeedback:{impactOccurred:noop,selectionChanged:noop,notificationOccurred:noop},
      BackButton:{show:noop,hide:noop,onClick:noop,offClick:noop}}};
   },actor);
@@ -31,6 +35,10 @@ test("two isolated clients agree on dinner, buy once and cook while text copy st
     if(u.pathname==="/pro/status")return route.fulfill({json:{ok:true,isPro:true}});
     if(u.pathname==="/legal/consent")return route.fulfill({json:{ok:true,logged:2}});
     if(!u.pathname.startsWith("/family/"))return route.fulfill({json:{ok:true}});
+    if(actor===169){
+      if(u.pathname==="/family/join")joins.push(req.postDataJSON());
+      return route.fulfill({json:{family:joins.length?{id:"synthetic",myRole:"shopper_only",groceryChecks:{},urgentItems:[],groceryContrib:[]}:null}});
+    }
     if(restricted&&actor===167){
       return route.fulfill({json:{family:{id:family.id,myRole:"shopper_only",groceryChecks:{},urgentItems:[],
         groceryContrib:[{n:"Огурцы",d:"Овощи",g:333,w:"2026-12-21",u:0}]}}});
@@ -77,6 +85,20 @@ test("two isolated clients agree on dinner, buy once and cook while text copy st
   await invites.locator("summary").click();
   await invites.getByRole("button",{name:"Только покупки"}).click();
   await invites.getByText("1234567890ABCDEF").waitFor();
+  await invites.getByRole("button",{name:"Копировать ссылку"}).click();
+  assert.equal(await buyer.evaluate(()=>window.copied),inviteLink);
+  await invites.getByRole("button",{name:"Отправить ссылку"}).click();
+  assert.equal(new URL(await buyer.evaluate(()=>window.shareUrl)).searchParams.get("url"),inviteLink);
+  await invites.getByRole("button",{name:"Копировать код"}).click();
+  assert.equal(await buyer.evaluate(()=>window.copied),inviteCode);
+  const guest=await client(169);
+  const prompt=guest.locator("#family-join-prompt-modal");
+  await prompt.waitFor({state:"visible"});
+  assert.deepEqual(joins,[]);
+  await prompt.locator("#family-join-prompt-btn").click();
+  await prompt.waitFor({state:"hidden"});
+  assert.deepEqual(joins,[{inviteCode}]);
+  await guest.close();
   await invites.getByRole("button",{name:"Отозвать"}).click();
   await invites.getByText("1234567890ABCDEF").waitFor({state:"detached"});
   await buyer.evaluate(()=>closeModal("family-modal"));

@@ -102,6 +102,32 @@ function persistCachedFamily(fam) {
     }
 }
 
+const invitePattern=/^fam_([a-f0-9]{16})$/i;
+function inviteBot(){
+    const name=String(familyStore.family?.botUsername||familyStore.botUsername||"").trim().replace(/^@/,"");
+    if(/^[a-z0-9_]{5,32}$/i.test(name))return name;
+    return import.meta.env?.VITE_NUTRIX_STAGE==="test"?"":"XioniXNutritionBot";
+}
+
+export function familyInviteLink(code){
+    const bot=inviteBot();
+    return bot&&/^[a-f0-9]{16}$/i.test(code)?"https://t.me/"+bot+"?startapp=fam_"+code.toUpperCase():"";
+}
+
+export function parseFamilyInvite(value){
+    const raw=String(value||"").trim();
+    if(/^[a-f0-9]{16}$/i.test(raw))return raw.toUpperCase();
+    if(invitePattern.test(raw))return raw.slice(4).toUpperCase();
+    try{
+        const url=new URL(raw);
+        const bot=inviteBot().toLowerCase();
+        const path=url.pathname.toLowerCase().replace(/\/$/,"");
+        if(!bot||url.origin!=="https://t.me"||url.username||url.password||
+            !["/"+bot,"/"+bot+"/app"].includes(path)||url.searchParams.getAll("startapp").length!==1)return "";
+        return invitePattern.exec(url.searchParams.get("startapp"))?.[1].toUpperCase()||"";
+    }catch{return "";}
+}
+
 export function detectFamilyInviteParam() {
     let rawParam = "";
     try {
@@ -113,7 +139,7 @@ export function detectFamilyInviteParam() {
             rawParam = sp.get("startapp") || sp.get("tgWebAppStartParam") || "";
         } catch (e) {}
     }
-    const m = /^fam_([A-Za-z0-9]{4,16})$/i.exec(String(rawParam || "").trim());
+    const m = invitePattern.exec(String(rawParam || "").trim());
     if (m) {
         const code = m[1].toUpperCase();
         familyStore.pendingInviteCode = code;

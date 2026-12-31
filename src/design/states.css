@@ -8,6 +8,9 @@
   padding:13px 18px;border-radius:16px 25px 16px 16px;transition:opacity .15s,transform .15s ease-out;
 }
 .dt-preview body:has(.nx-demo-banner) #nx-toast {top:calc(31px + var(--nx-safe-top))}
+.dt-preview body:has(#main-view:not(.hidden) #local-save-warning:not([hidden])) #nx-toast {
+  top:auto;bottom:calc(80px + var(--nx-safe-bottom))
+}
 .dt-preview #nx-toast:not(.show) {transform:translate(-50%,-12px)}
 .dt-preview #store-offline-bar {background:var(--nx-surface);border:1px dashed var(--nx-border-strong);color:var(--nx-text);padding:11px 12px;line-height:1.35;font-size:13px;border-radius:14px;gap:8px;font-weight:500}
 .dt-preview #store-offline-bar svg {color:var(--nx-text-muted);flex:none}

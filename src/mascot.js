@@ -13,7 +13,7 @@
 
 import { renderIcon } from "./icons.js";
 import { getTodayStr } from "./math.js";
-import { tg, appState, saveState, haptic, hapticSelect, NutriXPerf } from "./storage.js";
+import { tg, appState, store, saveState, haptic, hapticSelect, NutriXPerf } from "./storage.js";
 
 export const NIKO_POSES = {
     idle: "./assets/niko/idle.webp",           // 01_waving — приветствие
@@ -788,7 +788,7 @@ function handleDismissAction() {
    ========================================================================= */
 export function startNikoOnboardingTour(force = false, goalConfirmed = false) {
     const ms = ensureMascotState();
-    if (!force && (ms.muted || ms.seenTours.home_tour)) return false;
+    if (!force && (store.localSaveFailed || ms.muted || ms.seenTours.home_tour)) return false;
 
     clearTimeout(_hintDelayTimer);
     preloadNikoPoses(["idle", "guide", "support"]);

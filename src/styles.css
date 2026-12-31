@@ -2911,6 +2911,30 @@ html:has(#catalog-item-preview[open]) { overflow: hidden; }
     background: var(--swatch-accent);
 }
 
+#local-save-warning:not([hidden]) {
+    position: sticky;
+    top: var(--nx-safe-top);
+    z-index: 80;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 12px;
+    padding: 8px 10px;
+    background: var(--nx-surface);
+    border: 1px solid var(--nx-danger);
+    border-radius: 16px;
+    font-size: 14px;
+    line-height: 1.35;
+}
+#local-save-warning button {
+    min-height: 44px;
+    padding: 0 10px;
+    border-radius: 14px;
+    background: var(--nx-text);
+    color: var(--nx-surface);
+    font-weight: 600;
+}
+
 .cloud-status-card {
     background: var(--nx-surface);
     border: 1px solid var(--nx-border);

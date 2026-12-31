@@ -81,7 +81,8 @@ export const store = {
     activeDetailMealId: null,
     checkedStepsByMeal: {},
     cloudSyncStatus: "local", // "synced" | "local" | "readError" | "error" | "limit"
-    lastCloudSyncTime: null
+    lastCloudSyncTime: null,
+    localSaveFailed: false
 };
 
 export const appState = {
@@ -136,6 +137,7 @@ const hooks = {
     onApplyTheme: null,
     onToast: null,
     onCloudStatusChanged: null,
+    onLocalSaveChanged: null,
     onFamilyUpdated: null
 };
 
@@ -195,10 +197,11 @@ export async function recordOnboardingConsents(marketing = false) {
     const res = await fetchWithTimeout(`${getWorkerUrl()}/legal/consent`, {
         method: "POST", headers: getWorkerHeaders(true),
         body: JSON.stringify({ consents, document_version: "1.2", marketing_consent: marketing })
-    });
-    const receipt = await res.json().catch(() => null);
-    if (!res.ok || !receipt?.ok || receipt.logged !== consents.length) {
-        throw new Error("Согласие не сохранилось. Проверь соединение и попробуй снова.");
+    }).catch(() => null);
+    const receipt = res?.ok ? await res.json().catch(() => null) : null;
+    if (res?.status === 401) throw new Error("Открой NutriX заново через Telegram и повтори попытку.");
+    if (!receipt?.ok || receipt.logged !== consents.length) {
+        throw new Error("Нет подтверждения от сервера. Проверь соединение и попробуй снова.");
     }
 }
 
@@ -531,31 +534,31 @@ export async function initMasterDatabase() {
 /* =========================================================================
    ТРЕНИРОВОЧНЫЕ ДНИ (ДИНАМИЧЕСКИЕ ПОД МУЛЬТИ-СПОРТ), КБЖУ ДНЯ И СЕРИЯ
    ========================================================================= */
-export function getTrainingDaysMap() {
-    if (!appState.user) return {};
-    const sports = getUserSportTypes(appState.user).filter(s => s !== "none");
+export function getTrainingDaysMap(user = appState.user) {
+    if (!user) return {};
+    const sports = getUserSportTypes(user).filter(s => s !== "none");
     if (!sports.length) {
-        appState.user.trainingDays = {};
-        return appState.user.trainingDays;
+        user.trainingDays = {};
+        return user.trainingDays;
     }
-    if (!appState.user.trainingDays || typeof appState.user.trainingDays !== "object") {
+    if (!user.trainingDays || typeof user.trainingDays !== "object") {
         const s0 = sports[0];
         const s1 = sports[1] || sports[0];
-        appState.user.trainingDays = { 0: s0, 2: s1, 4: s0 };
+        user.trainingDays = { 0: s0, 2: s1, 4: s0 };
     }
     // Чистим дни с видами спорта, которые пользователь убрал из профиля
-    Object.keys(appState.user.trainingDays).forEach(k => {
-        let val = appState.user.trainingDays[k];
-        if (val === "sport") { val = "team"; appState.user.trainingDays[k] = val; }
+    Object.keys(user.trainingDays).forEach(k => {
+        let val = user.trainingDays[k];
+        if (val === "sport") { val = "team"; user.trainingDays[k] = val; }
         if (val !== "rest" && !sports.includes(val)) {
-            delete appState.user.trainingDays[k];
+            delete user.trainingDays[k];
         }
     });
-    return appState.user.trainingDays;
+    return user.trainingDays;
 }
 
-export function getDayTypeTargets(dayIdx, base = appState.activeTargets || appState.targets, correction = appState.rebalance) {
-    const target = weekdayTargets(dayIdx % 7, base);
+export function getDayTypeTargets(dayIdx, base = appState.activeTargets || appState.targets, correction = appState.rebalance, user = appState.user) {
+    const target = weekdayTargets(dayIdx % 7, base, user);
     if (!correction?.start || !correction.end) return target;
     const date = getDateStrForWeekDay(dayIdx, appState.weekStartDate);
     const offset = Number(correction.dailyOffset);
@@ -567,9 +570,9 @@ export function getDayTypeTargets(dayIdx, base = appState.activeTargets || appSt
     return { ...(scaled.dailyKcal < target.dailyKcal ? scaled : target), manualRebalance: true };
 }
 
-function weekdayTargets(dayIdx, base) {
+function weekdayTargets(dayIdx, base, user) {
     if (!base) return { dayType: "rest", dailyKcal: 2000, protein: 120, fat: 65, carbs: 230 };
-    const map = getTrainingDaysMap();
+    const map = getTrainingDaysMap(user);
     const trainIndices = Object.keys(map).map(Number).filter(i => map[i] && map[i] !== "rest");
     const nTrain = trainIndices.length;
     const nRest = 7 - nTrain;
@@ -899,6 +902,8 @@ function storedCloudBase() {
 
 function saveCloudBase(revision, localTs) {
     const base = { revision, localTs: localTs ?? null };
+    // The disk copy must never claim a cloud revision that it did not save.
+    if (store.localSaveFailed) return base;
     try { localStorage.setItem(accountKey("nutrix_cloud_base_v2"), JSON.stringify(base)); } catch (_) {}
     return base;
 }
@@ -997,14 +1002,14 @@ export const CloudSync = {
             return false;
         }
         appState.weekPlan = res.weekPlan;
+        ensureCurrentWeekRollover();
+        syncSelectedDayMeals();
+        hooks.rebuildGroceryList?.();
+        persistLocalDiary();
         if (pending) {
             this._base = saveCloudBase(pending.revision, pending.localTs);
             setCloudStatus("synced");
         }
-        ensureCurrentWeekRollover();
-        syncSelectedDayMeals();
-        hooks.rebuildGroceryList?.();
-        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(appState)); } catch (e) {}
         hooks.onCloudRehydrated?.();
         return true;
     },
@@ -1285,7 +1290,7 @@ export const CloudSync = {
                 hooks.rebuildGroceryList?.();
 
                 if (!degradedWeek) {
-                    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(appState)); } catch (e) {}
+                    persistLocalDiary();
                     this._base = saveCloudBase(data.revision, appState.updatedAt);
                 }
                 hooks.onApplyTheme?.(appState.theme, false);
@@ -1301,15 +1306,28 @@ export const CloudSync = {
 
 let _cloudPushTimer = null;
 export function scheduleCloudPush() {
-    appState.updatedAt = Date.now();
     clearTimeout(_cloudPushTimer);
     _cloudPushTimer = setTimeout(() => CloudSync.push(), 900);
+}
+
+// Retry the current snapshot without replaying the action or advancing its timestamp.
+export function persistLocalDiary() {
+    let failed = false;
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(appState)); }
+    catch (_) { failed = true; }
+    if (failed !== store.localSaveFailed) {
+        store.localSaveFailed = failed;
+        const base = CloudSync._base;
+        if (!failed && base) saveCloudBase(base.revision, base.localTs);
+        hooks.onLocalSaveChanged?.(failed);
+    }
+    return !failed;
 }
 
 export function saveState() {
     recordTodaySnapshot();
     appState.updatedAt = Date.now();
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(appState)); } catch (e) {}
+    persistLocalDiary();
     scheduleCloudPush();
 }
 
@@ -1440,9 +1458,7 @@ export function loadState() {
         }
         syncSelectedDayMeals();
         hooks.rebuildGroceryList?.();
-        if (repairedCatalog) {
-            try { localStorage.setItem(STORAGE_KEY, JSON.stringify(appState)); } catch (_) {}
-        }
+        if (repairedCatalog) persistLocalDiary();
         return true;
     } catch (e) {
         for (const key of Object.keys(appState)) delete appState[key];

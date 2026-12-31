@@ -49,6 +49,10 @@
 .dt-preview .nx-quiz-shell .nx-quiz-field input,.dt-preview .dt-wizard .wizard-bio-cell input {text-align:center;min-width:0;width:100%;padding:3px 0;font-weight:600;font-size:24px;color:var(--nx-text);background:none;border:none;min-height:44px}
 .dt-preview .dt-wizard .wizard-bio-cell .wb-unit {margin:0;font-size:13px}
 .dt-preview #nx-q-target-weight::placeholder {font-size:14px;font-weight:400;color:var(--nx-text-muted);opacity:1}
+#nx-quiz-status:empty {display:none}
+#nx-quiz-status {font-size:14px;line-height:1.4;text-align:center}
+.dt-preview #nx-q-error:not(:empty) {margin:8px 0;color:var(--nx-danger);font-size:14px;line-height:1.4}
+.dt-preview .nx-quiz-field:has([aria-invalid=true]) {outline:2px solid var(--nx-danger)}
 .dt-preview .nx-quiz-shell .nx-quiz-range {display:block;border:1px solid var(--nx-border);background:var(--nx-surface);padding:15px;border-radius:17px 26px 17px 17px;margin-top:12px}
 .dt-preview .nx-quiz-range input {accent-color:var(--dt-action);height:44px;margin:0;width:100%}
 .dt-preview .nx-quiz-range .nx-quiz-range-head {font-size:14px;font-weight:500}

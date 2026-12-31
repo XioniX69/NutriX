@@ -26,7 +26,6 @@ export function intro(observe){
   for(const item of features.querySelectorAll(".welcome-pillar")){
     disclosure(item,q(".wp-icon",item),q(".wp-title",item),q(".wp-desc",item))
   }
-  q(".welcome-lead").after(features)
   shell.append(q(".nx-legal-disclaimer"),q(".welcome-footnote"))
   nikoTicket(q("#nx-global-loader .nx-loader-card"),"thinking")
   const message=q("#nx-loader-text")
@@ -86,10 +85,6 @@ export function styleQuiz(root){
   const hero=q(".nx-quiz-hero",root)
   if(!hero)return
   hero.classList.add("dt-ticket")
-  if(q(".nx-quiz-step-num",root).textContent==="1/4"){
-    q(".nx-quiz-title",root).textContent="Какая у тебя цель?"
-    q(".nx-quiz-subtitle",root).textContent="От цели зависят дневная норма калорий и размер порций."
-  }
   for(const b of root.querySelectorAll(".nx-quiz-option,.nx-quiz-seg-btn,.nx-quiz-chip")){
     b.setAttribute("aria-pressed",String(b.classList.contains("is-selected")))
   }

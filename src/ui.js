@@ -328,7 +328,6 @@ export function showWelcomeScreen() {
 }
 
 export function startFromWelcome() {
-    try { localStorage.setItem(WELCOME_KEY, "1"); } catch (e) {}
     document.getElementById("welcome-view")?.classList.add("hidden");
     if (appState.user) {
         document.getElementById("main-view")?.classList.remove("hidden");
@@ -404,6 +403,7 @@ export function toggleDraftSport(sportKey) {
 }
 
 export function showOnboarding(canCancel = false) {
+    syncTelegramBackButton(true);
     wizardSingleEditField = null;
     wizardStepIdx = 0;
     wizardDraft = createDefaultDraft();
@@ -413,10 +413,11 @@ export function showOnboarding(canCancel = false) {
     document.getElementById("bottom-nav").classList.add("hidden");
     document.getElementById("onboarding-view").classList.remove("hidden");
     document.getElementById("cancel-onboarding-btn").classList.toggle("hidden", !canCancel);
-    renderWizardStep();
+    renderWizardStep(true);
 }
 
 export function openSingleStepEditor(fieldKey) {
+    syncTelegramBackButton(true);
     wizardSingleEditField = fieldKey;
     wizardStepIdx = 0;
     wizardDraft = createDefaultDraft();
@@ -425,11 +426,17 @@ export function openSingleStepEditor(fieldKey) {
     document.getElementById("bottom-nav").classList.add("hidden");
     document.getElementById("onboarding-view").classList.remove("hidden");
     document.getElementById("cancel-onboarding-btn").classList.remove("hidden");
-    renderWizardStep();
+    renderWizardStep(true);
     haptic("light");
 }
 
 export function cancelOnboarding() {
+    syncTelegramBackButton(false);
+    if (!appState.user) {
+        showWelcomeScreen();
+        document.querySelector('#welcome-view [onclick="startFromWelcome()"]')?.focus();
+        return;
+    }
     document.getElementById("onboarding-view").classList.add("hidden");
     document.getElementById("main-view").classList.remove("hidden");
     document.getElementById("bottom-nav").classList.remove("hidden");
@@ -441,7 +448,10 @@ export function setDraftVal(key, val, autoAdvance = false) {
     hapticSelect();
     if (autoAdvance && !wizardSingleEditField) {
         renderWizardStep();
-        setTimeout(() => wizardNextStep(), 150);
+        const step = document.querySelector("#wizard-card-container .nx-cta-pill");
+        setTimeout(() => {
+            if (step?.isConnected && step.closest("#onboarding-view:not(.hidden)")) wizardNextStep();
+        }, 150);
     } else {
         renderWizardStep();
     }
@@ -529,7 +539,7 @@ export function setActivityScoreExact(n) {
 }
 
 
-export function renderWizardStep() {
+export function renderWizardStep(enter = false) {
     const isSingle = Boolean(wizardSingleEditField);
     const key = isSingle ? wizardSingleEditField : WIZARD_STEPS[wizardStepIdx];
     if (document.documentElement.classList.contains("dt-preview")) document.getElementById("onboarding-view").classList.toggle("dt-single", isSingle);
@@ -539,7 +549,6 @@ export function renderWizardStep() {
         ? "Редактирование параметра"
         : `Шаг ${wizardStepIdx + 1} из ${total}`;
     document.getElementById("wizard-progress-fill").style.width = `${isSingle ? 100 : Math.round(((wizardStepIdx + 1) / total) * 100)}%`;
-    document.getElementById("wizard-back-btn").style.visibility = (!isSingle && wizardStepIdx === 0) ? "hidden" : "visible";
 
     let bodyHtml = "";
     const isOptionalSingle = isSingle && ["preferencesText", "bodyFatPct", "leanBodyMass", "waistCm"].includes(key);
@@ -547,9 +556,9 @@ export function renderWizardStep() {
     if (key === "biometrics") {
         bodyHtml = `
             <div>
-                <span class="wizard-badge">Базовая биометрия</span>
-                <h2 class="wizard-q-title">Ваши параметры</h2>
-                <p class="wizard-q-desc">По этим данным рассчитаем базовый обмен, норму белка и воды.</p>
+                <span class="wizard-badge">Расчёт порций</span>
+                <h2 class="wizard-q-title">Твои параметры</h2>
+                <p class="wizard-q-desc">Проверь возраст, рост и вес. Целевой вес можно пропустить.</p>
                 <div class="form-label">Пол</div>
                 <div class="wizard-gender-row">
                     <button type="button" class="wizard-gender-btn ${wizardDraft.gender === "male" ? "active" : ""}" onclick="setDraftVal('gender','male',false)">Мужской</button>
@@ -558,21 +567,21 @@ export function renderWizardStep() {
                 <div class="wizard-bio-grid">
                     <div class="wizard-bio-cell">
                         <label for="wb-age">Возраст</label>
-                        <input id="wb-age" type="number" min="14" max="90" value="${Number(wizardDraft.age) || 20}" oninput="setDraftNum('age', this.value)">
+                        <input id="wb-age" type="number" min="14" max="90" value="${wizardDraft.age === "" ? "" : Number(wizardDraft.age)}" oninput="setDraftNum('age', this.value)">
                         <div class="wb-unit">лет</div>
                     </div>
                     <div class="wizard-bio-cell">
                         <label for="wb-height">Рост</label>
-                        <input id="wb-height" type="number" min="130" max="225" value="${Number(wizardDraft.height) || 178}" oninput="setDraftNum('height', this.value)">
+                        <input id="wb-height" type="number" min="130" max="225" value="${wizardDraft.height === "" ? "" : Number(wizardDraft.height)}" oninput="setDraftNum('height', this.value)">
                         <div class="wb-unit">см</div>
                     </div>
                     <div class="wizard-bio-cell">
                         <label for="wb-weight">Вес</label>
-                        <input id="wb-weight" type="number" step="0.1" min="35" max="220" value="${Number(wizardDraft.weight) || 70}" oninput="setDraftNum('weight', this.value)">
+                        <input id="wb-weight" type="number" step="0.1" min="35" max="220" value="${wizardDraft.weight === "" ? "" : Number(wizardDraft.weight)}" oninput="setDraftNum('weight', this.value)">
                         <div class="wb-unit">кг</div>
                     </div>
                     <div class="wizard-bio-cell">
-                        <label for="wb-target-weight">Цель (опц.)</label>
+                        <label for="wb-target-weight">Целевой вес</label>
                         <input id="wb-target-weight" type="number" step="0.1" min="35" max="220" placeholder="—" value="${wizardDraft.targetWeight ? Number(wizardDraft.targetWeight) : ""}" oninput="setDraftNum('targetWeight', this.value)">
                         <div class="wb-unit">кг</div>
                     </div>
@@ -857,16 +866,24 @@ export function renderWizardStep() {
             ${isOptionalSingle ? `<button class="nx-btn-ghost" onclick="wizardSkipStep()">Очистить значение</button>` : ""}
         </div>`;
 
-    document.getElementById("wizard-card-container").innerHTML = bodyHtml + footerHtml;
+    const card = document.getElementById("wizard-card-container");
+    card.innerHTML = bodyHtml + footerHtml;
+    if (enter === true) {
+        window.scrollTo({top:0,behavior:"instant"});
+        const title = card.querySelector(".wizard-q-title");
+        if (title) {
+            title.tabIndex = -1;
+            title.focus({preventScroll:true});
+        }
+    }
 }
 
 export function wizardPrevStep() {
-    if (wizardSingleEditField) { cancelOnboarding(); return; }
-    if (wizardStepIdx > 0) {
-        wizardStepIdx--;
-        renderWizardStep();
-        haptic("light");
-    }
+    if (document.querySelector("#wizard-card-container .nx-cta-pill:disabled")) return;
+    if (wizardSingleEditField || wizardStepIdx === 0) { cancelOnboarding(); return; }
+    wizardStepIdx--;
+    renderWizardStep(true);
+    haptic("light");
 }
 
 export function wizardSkipStep() {
@@ -908,7 +925,7 @@ export function wizardNextStep() {
         return;
     }
     wizardStepIdx++;
-    renderWizardStep();
+    renderWizardStep(true);
 }
 
 export async function finishOnboardingWizard() {
@@ -924,12 +941,19 @@ export async function finishOnboardingWizard() {
             return;
         }
         if (submit) submit.disabled = true;
+        status.textContent = "Ждём подтверждения…";
+        const fields = document.querySelectorAll("#wizard-card-container :is(input,textarea,button):enabled");
+        fields.forEach(field => { field.disabled = true; });
         try {
             await recordOnboardingConsents();
+            if (!submit?.isConnected || document.getElementById("onboarding-view").classList.contains("hidden")) return;
+            status.textContent = "";
         } catch (error) {
             status.textContent = error.message;
             if (submit) submit.disabled = false;
             return;
+        } finally {
+            fields.forEach(field => { field.disabled = false; });
         }
     }
     if (submit) submit.disabled = true;
@@ -994,6 +1018,9 @@ export async function finishOnboardingWizard() {
         saveState();
         renderApp();
         switchTab(isSingle ? "profile" : "home");
+        if (!wasExistingUser) {
+            try { localStorage.setItem(WELCOME_KEY, "1"); } catch (_) {}
+        }
         if (wasExistingUser && goalChanged) showNikoReaction("set-goal");
         if (isSingle) showToast("Параметр обновлён");
         if (isFamilyActive()) {
@@ -1041,6 +1068,8 @@ function handleTelegramBackButton() {
     if (editor?.open) editor.close();
     else if (document.getElementById("water-modal")?.open) {
         closeModal("water-modal");
+    } else if (document.querySelector("#onboarding-view:not(.hidden)")) {
+        wizardPrevStep();
     } else if (store.activeDetailMealId) {
         const sheet = document.querySelector("#edit-meal-modal:not(.hidden), #substitution-modal:not(.hidden)");
         if (sheet) closeModal(sheet.id);
@@ -1631,7 +1660,7 @@ export function renderHomeOverview() {
         if (ringMode === "pct") {
             if (ringSub) {
                 ringSub.innerText = "выполнено сегодня";
-                ringSub.style.color = "var(--nx-mint)";
+                ringSub.style.color = "var(--nx-text)";
             }
             if (remEl) {
                 setMetric(remEl, stats.pctKcal, "%");
@@ -1645,7 +1674,7 @@ export function renderHomeOverview() {
         }
         if (pctLabel) {
             pctLabel.innerText = `${stats.pctKcal.toLocaleString("ru-RU")}% от цели`;
-            pctLabel.style.color = stats.pctKcal >= 85 ? "var(--nx-mint)" : "var(--nx-text-muted)";
+            pctLabel.style.color = stats.pctKcal >= 85 ? "var(--nx-text)" : "var(--nx-text-muted)";
         }
     }
 
@@ -1700,7 +1729,7 @@ export function renderHomeOverview() {
     const tier = ACTIVITY_LEVEL_TIERS[Math.round(actScore)] || ACTIVITY_LEVEL_TIERS[5];
     document.getElementById("home-act-score").innerText = Number.isInteger(actScore) ? String(actScore) : actScore.toFixed(1);
     document.getElementById("home-act-meter").style.width = `${Math.max(0, Math.min(100, actScore * 10))}%`;
-    document.getElementById("home-act-pal").innerText = `PAL ×${Number(appState.user.activityLevel || 1.5).toFixed(2)} · ${tier.title.split(" ")[0]}`;
+    document.getElementById("home-act-pal").innerText = tier.title;
 }
 
 /* =========================================================================
@@ -3005,10 +3034,15 @@ export function renderCloudStatusCard() {
     backupButton.classList.toggle("hidden", !CloudSync.getRecoveryBackup());
     const supported = CloudSync.isSupported();
     const st = store.cloudSyncStatus;
-    card.classList.toggle("error", ["readError", "error", "limit", "conflict", "conflictMany"].includes(st));
+    card.classList.toggle("error", store.localSaveFailed || ["readError", "error", "limit", "conflict", "conflictMany"].includes(st));
     if (btn) btn.textContent = st === "conflict" ? "Восстановить" : "Повторить";
 
-    if (!supported) {
+    if (store.localSaveFailed && (!supported || st === "local")) {
+        if (iconEl) iconEl.innerHTML = renderIcon("alertTriangle", { size: 18, active: true });
+        titleEl.innerText = "Изменения не сохранены на устройстве";
+        subEl.innerText = "Проверь свободное место и повтори сохранение вверху экрана.";
+        btn?.classList.toggle("hidden", !supported);
+    } else if (!supported) {
         if (iconEl) iconEl.innerHTML = renderIcon("hardDrive", { size: 18, active: true });
         titleEl.innerText = "Сохранено на этом устройстве";
         subEl.innerText = "Открой NutriX через бота в Telegram, чтобы включить автоматический перенос профиля между телефоном и ПК.";
@@ -3033,7 +3067,7 @@ export function renderCloudStatusCard() {
     } else if (st === "error") {
         if (iconEl) iconEl.innerHTML = renderIcon("cloudOff", { size: 18 });
         titleEl.innerText = "Не удалось сохранить в облако";
-        subEl.innerText = "Локальная копия в порядке — нажми «Повторить», когда вернётся стабильная сеть.";
+        subEl.innerText = "Проверь соединение и нажми «Повторить».";
         btn?.classList.remove("hidden");
     } else if (st === "limit") {
         if (iconEl) iconEl.innerHTML = renderIcon("alertTriangle", { size: 18, active: true });
@@ -3042,7 +3076,7 @@ export function renderCloudStatusCard() {
         btn?.classList.remove("hidden");
     } else {
         if (iconEl) iconEl.innerHTML = renderIcon("cloudCheck", { size: 18, active: true });
-        titleEl.innerText = "Данные синхронизированы";
+        titleEl.innerText = store.localSaveFailed ? "Копия в Telegram обновлена" : "Данные синхронизированы";
         const timeNote = store.lastCloudSyncTime ? ` · обновлено в ${store.lastCloudSyncTime}` : "";
         subEl.innerText = `Облако Telegram${timeNote}`;
         btn?.classList.add("hidden");
@@ -3073,7 +3107,7 @@ export function renderProfileTab() {
     if (twEl) twEl.innerText = u.targetWeight ? `${u.targetWeight} кг` : "Задать";
     document.getElementById("prof-pal").innerText = `${Number.isInteger(actScore) ? actScore : actScore.toFixed(1)} / 10`;
     document.getElementById("prof-sport").innerText = sportsLabel;
-    document.getElementById("prof-goal-short").innerText = goalObj.title.split(" ").slice(0, 2).join(" ");
+    document.getElementById("prof-goal-short").innerText = goalObj.title;
     document.getElementById("prof-meals-count").innerText = `${formatCountRu(u.mealsCount, "приём", "приёма", "приёмов")} в день`;
     document.getElementById("prof-appetite").innerText = `${u.appetiteLevel || 3} / 5 · ${appObj.title.split(" ")[0]}`;
     document.getElementById("prof-prefs-short").innerText = u.preferencesText ? u.preferencesText.slice(0, 18) : "Без ограничений";

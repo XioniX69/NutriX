@@ -14,7 +14,7 @@ import {
     TELEGRAM_TEST_MODE,
     STORAGE_KEY, WELCOME_KEY,
     appState, store,
-    ensureCurrentWeekRollover, syncSelectedDayMeals, saveState,
+    ensureCurrentWeekRollover, syncSelectedDayMeals, saveState, persistLocalDiary,
     haptic,
     hapticSelect,
     NutriXPerf,
@@ -270,7 +270,15 @@ registerStorageHooks({
     },
     onApplyTheme: applyTheme,
     onToast: showToast,
-    onCloudStatusChanged: renderCloudStatusCard
+    onCloudStatusChanged: renderCloudStatusCard,
+    onLocalSaveChanged(failed) {
+        const warning = document.getElementById("local-save-warning");
+        warning.hidden = !failed;
+        if (failed) warning.querySelector("button").onclick = () => {
+            showToast(persistLocalDiary() ? "Сохранено на устройстве" : "Проверь свободное место и доступ к хранилищу");
+        };
+        renderCloudStatusCard();
+    }
 });
 
 registerFamilyHooks({
